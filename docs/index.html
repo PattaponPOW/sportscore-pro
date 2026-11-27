@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128c" />
+  <link rel="stylesheet" href="./styles.css?v=20261128e" />
 </head>
 
 <body>
@@ -690,6 +690,25 @@
                     <input type="text" id="admSportIcon" class="text-input" value="🏅" />
                   </div>
                 </div>
+                <div class="form-group" style="margin-top:-6px;">
+                  <label style="font-size:0.78rem;color:var(--muted);">🎨 กดเลือกไอคอนกีฬา:</label>
+                  <div class="quick-time-chips" id="admQuickIconChips">
+                    <button type="button" class="chip-btn" data-icon="⚽" title="ฟุตบอล/ฟุตซอล">⚽ ฟุตบอล</button>
+                    <button type="button" class="chip-btn" data-icon="🏐" title="วอลเลย์บอล">🏐 วอลเลย์</button>
+                    <button type="button" class="chip-btn" data-icon="🏀" title="บาสเกตบอล">🏀 บาสฯ</button>
+                    <button type="button" class="chip-btn" data-icon="🏸" title="แบดมินตัน">🏸 แบดฯ</button>
+                    <button type="button" class="chip-btn" data-icon="🏓" title="ปิงปอง">🏓 ปิงปอง</button>
+                    <button type="button" class="chip-btn" data-icon="🟢" title="เซปักตะกร้อ">🟢 ตะกร้อ</button>
+                    <button type="button" class="chip-btn" data-icon="🟡" title="เปตอง">🟡 เปตอง</button>
+                    <button type="button" class="chip-btn" data-icon="🏃" title="กรีฑา">🏃 กรีฑา</button>
+                    <button type="button" class="chip-btn" data-icon="♟️" title="หมากรุก/หมากฮอส">♟️ หมากฯ</button>
+                    <button type="button" class="chip-btn" data-icon="🥋" title="เทควันโด/มวย">🥋 ต่อสู้</button>
+                    <button type="button" class="chip-btn" data-icon="🏊" title="ว่ายน้ำ">🏊 ว่ายน้ำ</button>
+                    <button type="button" class="chip-btn" data-icon="🎯" title="ยิงธนู/ปาเป้า">🎯 เป้า</button>
+                    <button type="button" class="chip-btn" data-icon="🏆" title="ถ้วยรางวัล">🏆</button>
+                    <button type="button" class="chip-btn" data-icon="🏅" title="เหรียญ">🏅</button>
+                  </div>
+                </div>
                 <div class="form-group">
                   <label>จำนวนสาย (กลุ่ม) ของกีฬานี้</label>
                   <input type="number" id="admSportGroups" class="text-input" value="2" min="1" max="26" />
@@ -1144,8 +1163,48 @@
     </div>
   </div>
 
+  <div id="editAthleteModal" class="hidden"
+    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
+    <div class="card" style="max-width:480px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
+      <h3 style="margin-bottom:12px;">✏️ แก้ไขข้อมูลนักกีฬา</h3>
+      <form id="editAthleteForm">
+        <input type="hidden" id="editAthId" />
+        <div class="form-group" id="editAthSchoolGroup">
+          <label>โรงเรียน</label>
+          <select id="editAthSchool" class="select-input"></select>
+        </div>
+        <div class="form-group">
+          <label>ชนิดกีฬา / ช่วงชั้น</label>
+          <select id="editAthSport" class="select-input" required></select>
+        </div>
+        <div class="form-group">
+          <label>ชื่อ-นามสกุล นักกีฬา</label>
+          <input type="text" id="editAthName" class="text-input" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>ระดับชั้น / ช่วงชั้น</label>
+            <input type="text" id="editAthGrade" class="text-input" required />
+          </div>
+          <div class="form-group">
+            <label>เบอร์เสื้อ</label>
+            <input type="text" id="editAthJersey" class="text-input" placeholder="ไม่ระบุก็ได้" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>ตำแหน่ง</label>
+          <input type="text" id="editAthPosition" class="text-input" placeholder="เช่น กองหน้า, ตัวตบ" />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+          <button type="button" class="btn btn-outline" id="editAthCancelBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary">💾 บันทึกการแก้ไข</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128c"></script>
+  <script type="module" src="./app.js?v=20261128e"></script>
 </body>
 
 </html>

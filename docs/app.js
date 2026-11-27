@@ -1078,7 +1078,10 @@ function renderOwnAthletes() {
               <br><span class="muted" style="font-size:0.78rem;">${esc(a.position)}</span></td>
             <td>${esc(a.grade)}</td>
             <td>${esc(a.jerseyNo || "-")}</td>
-            <td><button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button></td>
+            <td style="display:flex;gap:6px;">
+              <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>
+            </td>
           </tr>`;
         })
         .join("")
@@ -1320,7 +1323,10 @@ function renderAdminAthletesTable() {
         <td>${esc(a.grade)}</td>
         <td>${esc(a.jerseyNo || "-")}</td>
         <td>${esc(a.position || "-")}</td>
-        <td><button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button></td>
+        <td style="display:flex;gap:6px;">
+          <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>
+        </td>
       </tr>`;
         })
         .join("")
@@ -1330,6 +1336,67 @@ function renderAdminAthletesTable() {
 ["admAthSearch", "admAthSchoolFilter", "admAthSportFilter"].forEach((id) => {
   document.getElementById(id)?.addEventListener("input", renderAdminAthletesTable);
   document.getElementById(id)?.addEventListener("change", renderAdminAthletesTable);
+});
+
+window.openEditAthleteModal = (id) => {
+  const isAdmin = state.userProfile?.role === "admin";
+  const a = (isAdmin ? state.allAthletes : state.ownAthletes || []).find((x) => x.id === id)
+    || (state.ownAthletes || []).find((x) => x.id === id)
+    || (state.allAthletes || []).find((x) => x.id === id);
+  if (!a) return;
+
+  document.getElementById("editAthId").value = a.id;
+  const schoolGroup = document.getElementById("editAthSchoolGroup");
+  const schoolSel = document.getElementById("editAthSchool");
+  if (isAdmin) {
+    schoolGroup.classList.remove("hidden");
+    schoolSel.innerHTML = state.schools.map((s) => `<option value="${s.id}">${esc(s.shortName)} (${esc(s.name)})</option>`).join("");
+    schoolSel.value = a.schoolId || "";
+  } else {
+    schoolGroup.classList.add("hidden");
+  }
+
+  const sportSel = document.getElementById("editAthSport");
+  sportSel.innerHTML = state.sports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+  sportSel.value = a.sportId || "";
+
+  document.getElementById("editAthName").value = a.fullName || "";
+  document.getElementById("editAthGrade").value = a.grade || "";
+  document.getElementById("editAthJersey").value = a.jerseyNo || "";
+  document.getElementById("editAthPosition").value = a.position || "";
+
+  document.getElementById("editAthleteModal").classList.remove("hidden");
+};
+
+document.getElementById("editAthCancelBtn")?.addEventListener("click", () => {
+  document.getElementById("editAthleteModal").classList.add("hidden");
+});
+
+document.getElementById("editAthleteForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("editAthId").value;
+  const isAdmin = state.userProfile?.role === "admin";
+  const payload = {
+    sportId: document.getElementById("editAthSport").value,
+    fullName: document.getElementById("editAthName").value.trim(),
+    grade: document.getElementById("editAthGrade").value.trim(),
+    jerseyNo: document.getElementById("editAthJersey").value.trim(),
+    position: document.getElementById("editAthPosition").value.trim(),
+  };
+  if (isAdmin) {
+    const newSchoolId = document.getElementById("editAthSchool").value;
+    if (newSchoolId) payload.schoolId = newSchoolId;
+  }
+  if (!payload.fullName || !payload.grade) {
+    return showToast("กรุณากรอกชื่อและระดับชั้นให้ครบถ้วน", "error");
+  }
+  try {
+    await updateDoc(doc(db, "athletes", id), payload);
+    document.getElementById("editAthleteModal").classList.add("hidden");
+    showToast("แก้ไขข้อมูลนักกีฬาเรียบร้อย", "success");
+  } catch (err) {
+    showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
+  }
 });
 
 document.getElementById("admExportAthletesBtn")?.addEventListener("click", () => {
@@ -1749,6 +1816,15 @@ document.getElementById("bulkRefImportBtn")?.addEventListener("click", async () 
   } catch (err) {
     showToast(`นำเข้าได้ ${createdList.length} คน (ติดปัญหา: ${err.message})`, "error");
   }
+});
+
+document.getElementById("admQuickIconChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".chip-btn");
+  if (!btn?.dataset.icon) return;
+  const input = document.getElementById("admSportIcon");
+  if (input) input.value = btn.dataset.icon;
+  document.querySelectorAll("#admQuickIconChips .chip-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
 });
 
 document.getElementById("adminAddSportForm").addEventListener("submit", async (e) => {
