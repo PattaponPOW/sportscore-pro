@@ -221,6 +221,17 @@ function populateDropdowns() {
     }
   }
 
+  const refLoginSel = document.getElementById("refLoginSelect");
+  if (refLoginSel) {
+    const prevRefLogin = refLoginSel.value;
+    refLoginSel.innerHTML =
+      `<option value="">-- เลือกชื่อกรรมการ --</option>` +
+      state.referees.map((r) => `<option value="${r.id}">${esc(r.name)}${r.specialty ? ` (${esc(r.specialty)})` : ""}</option>`).join("");
+    if (prevRefLogin && [...refLoginSel.options].some((o) => o.value === prevRefLogin)) {
+      refLoginSel.value = prevRefLogin;
+    }
+  }
+
   document.getElementById("admMatchRef").innerHTML =
     `<option value="">-- ไม่ระบุ --</option>` +
     state.referees.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join("");
@@ -584,7 +595,13 @@ async function handleLogin(email, password, expectedRole) {
 
 document.getElementById("refLoginForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  handleLogin(document.getElementById("refEmailInput").value, document.getElementById("refPwdInput").value, "referee");
+  const refId = document.getElementById("refLoginSelect").value;
+  const ref = getReferee(refId);
+  if (!ref || !ref.loginEmail) {
+    showToast("กรุณาเลือกชื่อกรรมการให้ถูกต้อง", "error");
+    return;
+  }
+  handleLogin(ref.loginEmail, document.getElementById("refPwdInput").value, "referee");
 });
 
 document.getElementById("schoolLoginForm").addEventListener("submit", (e) => {
@@ -1527,12 +1544,20 @@ document.getElementById("bulkSchoolImportBtn")?.addEventListener("click", async 
   }
 });
 
+function generateRandomRefPass() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "REF";
+  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
 document.getElementById("adminAddRefForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = document.getElementById("admRefName").value.trim();
   const specialty = document.getElementById("admRefSpec").value.trim();
-  const email = document.getElementById("admRefEmail").value.trim();
-  const pass = document.getElementById("admRefPass").value;
+  const rawPass = document.getElementById("admRefPass").value.trim();
+  const pass = rawPass ? (rawPass.length >= 6 ? rawPass : `${rawPass}123456`.slice(0, 6)) : generateRandomRefPass();
+  const email = `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@sportscore.local`;
 
   try {
     const cred = await createUserWithEmailAndPassword(secondaryAuth, email, pass);
@@ -1542,7 +1567,12 @@ document.getElementById("adminAddRefForm").addEventListener("submit", async (e) 
     await setDoc(doc(db, "users", uid), { role: "referee", name, refereeId: uid, email });
     await setDoc(doc(db, "referees", uid), { name, specialty, loginEmail: email });
     e.target.reset();
-    showToast(`เพิ่มกรรมการ ${name} สำเร็จ!`, "success");
+    const resBox = document.getElementById("admRefCreateResult");
+    if (resBox) {
+      resBox.innerHTML = `<strong>✅ สร้างกรรมการสำเร็จ:</strong> ${esc(name)} | รหัสผ่าน: <code>${esc(pass)}</code>`;
+      resBox.classList.remove("hidden");
+    }
+    showToast(`เพิ่มกรรมการ ${name} สำเร็จ! (รหัสผ่าน: ${pass})`, "success");
   } catch (err) {
     showToast("เพิ่มกรรมการไม่สำเร็จ: " + err.message, "error");
   }
@@ -1556,7 +1586,7 @@ function parseBulkReferees(rawText) {
     if (!cols[0] || cols[0].startsWith("ชื่อ")) continue;
     items.push({
       name: cols[0],
-      pass: cols[1] || "ref1234",
+      pass: cols[1] || "",
       specialty: cols[2] || "ทั่วไป",
       email: cols[3] || "",
     });
@@ -1565,7 +1595,7 @@ function parseBulkReferees(rawText) {
 }
 
 document.getElementById("downloadRefCsvBtn")?.addEventListener("click", () => {
-  const csv = "\uFEFFชื่อ-นามสกุล,รหัสผ่าน,ความเชี่ยวชาญ,อีเมล(เว้นว่างได้)\nกรรมการ สมชาย ใจดี,ref1111,ฟุตบอล,\nกรรมการ มานี รักกีฬา,ref2222,วอลเลย์บอล,\n";
+  const csv = "\uFEFFชื่อ-นามสกุล,รหัสผ่าน(เว้นว่าง=สุ่มอัตโนมัติ),ความเชี่ยวชาญ\nกรรมการ สมชาย ใจดี,,ฟุตบอล\nกรรมการ มานี รักกีฬา,ref2222,วอลเลย์บอล\n";
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1590,23 +1620,28 @@ document.getElementById("csvRefFile")?.addEventListener("change", (e) => {
 document.getElementById("bulkRefImportBtn")?.addEventListener("click", async () => {
   const items = parseBulkReferees(document.getElementById("bulkRefText").value);
   if (!items.length) return showToast("กรุณาวางรายชื่อกรรมการหรือเลือกไฟล์ CSV ก่อน", "error");
-  let successCount = 0;
+  const createdList = [];
   try {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
+      const pass = it.pass ? (it.pass.length >= 6 ? it.pass : `${it.pass}123456`.slice(0, 6)) : generateRandomRefPass();
       const email = it.email || `ref_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}@sportscore.local`;
-      const pass = it.pass.length >= 6 ? it.pass : `${it.pass}123456`.slice(0, 6);
       const cred = await createUserWithEmailAndPassword(secondaryAuth, email, pass);
       const uid = cred.user.uid;
       await signOut(secondaryAuth);
       await setDoc(doc(db, "users", uid), { role: "referee", name: it.name, refereeId: uid, email });
       await setDoc(doc(db, "referees", uid), { name: it.name, specialty: it.specialty, loginEmail: email });
-      successCount++;
+      createdList.push(`${esc(it.name)}: <code>${esc(pass)}</code>`);
     }
     document.getElementById("bulkRefText").value = "";
-    showToast(`นำเข้ากรรมการสำเร็จ ${successCount} คน!`, "success");
+    const resBox = document.getElementById("admBulkRefResult");
+    if (resBox) {
+      resBox.innerHTML = `<strong>✅ รหัสผ่านกรรมการที่สร้าง:</strong><br>${createdList.join("<br>")}`;
+      resBox.classList.remove("hidden");
+    }
+    showToast(`นำเข้ากรรมการสำเร็จ ${createdList.length} คน!`, "success");
   } catch (err) {
-    showToast(`นำเข้าได้ ${successCount} คน (ติดปัญหา: ${err.message})`, "error");
+    showToast(`นำเข้าได้ ${createdList.length} คน (ติดปัญหา: ${err.message})`, "error");
   }
 });
 

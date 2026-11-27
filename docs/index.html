@@ -155,12 +155,14 @@
         <h3>เข้าสู่ระบบกรรมการ</h3>
         <form id="refLoginForm">
           <div class="form-group">
-            <label>อีเมลกรรมการ</label>
-            <input type="email" id="refEmailInput" class="text-input" placeholder="ref1@sport.com" required />
+            <label>เลือกชื่อกรรมการผู้ตัดสิน</label>
+            <select id="refLoginSelect" class="select-input" required>
+              <option value="">-- เลือกชื่อกรรมการ --</option>
+            </select>
           </div>
           <div class="form-group">
             <label>รหัสผ่าน</label>
-            <input type="password" id="refPwdInput" class="text-input" placeholder="รหัสผ่าน" required />
+            <input type="password" id="refPwdInput" class="text-input" placeholder="รหัสผ่านที่แอดมินกำหนด" required />
           </div>
           <button type="submit" class="btn btn-primary full-width">เข้าสู่หน้าตัดสิน</button>
         </form>
@@ -723,29 +725,24 @@
                   <label>ชื่อ-นามสกุล กรรมการ</label>
                   <input type="text" id="admRefName" class="text-input" placeholder="เช่น กรรมการ อนุชา" required />
                 </div>
-                <div class="form-group">
-                  <label>ความเชี่ยวชาญ</label>
-                  <input type="text" id="admRefSpec" class="text-input" placeholder="เช่น ฟุตบอล / ตะกร้อ" />
-                </div>
                 <div class="form-grid">
                   <div class="form-group">
-                    <label>อีเมลล็อกอินกรรมการ</label>
-                    <input type="email" id="admRefEmail" class="text-input" placeholder="ref1@sport.com" required />
+                    <label>ความเชี่ยวชาญ</label>
+                    <input type="text" id="admRefSpec" class="text-input" placeholder="เช่น ฟุตบอล / ตะกร้อ" />
                   </div>
                   <div class="form-group">
-                    <label>รหัสผ่าน (อย่างน้อย 6 ตัว)</label>
-                    <input type="text" id="admRefPass" class="text-input" placeholder="ref1234" minlength="6"
-                      required />
+                    <label>รหัสผ่าน (เว้นว่าง = สุ่มอัตโนมัติ)</label>
+                    <input type="text" id="admRefPass" class="text-input" placeholder="เช่น ref1234 หรือเว้นว่าง" minlength="6" />
                   </div>
                 </div>
-                <button type="submit" class="btn btn-primary full-width">เพิ่มกรรมการ &amp; บัญชี</button>
+                <button type="submit" class="btn btn-primary full-width">เพิ่มกรรมการ &amp; สร้างรหัสผ่าน</button>
               </form>
+              <div id="admRefCreateResult" class="demo-hint hidden" style="margin-top:10px;"></div>
 
               <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
               <h3>📥 เพิ่มกรรมการหลายคน (Excel / CSV)</h3>
               <p class="muted" style="margin-bottom: 10px;">
-                คอลัมน์: <code>ชื่อ-นามสกุล</code>, <code>รหัสผ่าน (6 ตัวขึ้นไป)</code>, <code>ความเชี่ยวชาญ</code>,
-                <code>อีเมล (เว้นว่างได้)</code>
+                คอลัมน์: <code>ชื่อ-นามสกุล</code>, <code>รหัสผ่าน 6 ตัว+ (เว้นว่าง=สุ่มอัตโนมัติ)</code>, <code>ความเชี่ยวชาญ</code>
               </p>
               <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
                 <button type="button" class="btn btn-outline btn-sm" id="downloadRefCsvBtn">📄 ดาวน์โหลดตัวอย่าง
@@ -757,10 +754,11 @@
               </div>
               <div class="form-group">
                 <textarea id="bulkRefText" class="text-input" rows="4"
-                  placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ได้เลย&#10;เช่น:&#10;กรรมการ สมชาย	ref1111	ฟุตบอล&#10;กรรมการ มานี	ref2222	วอลเลย์บอล"></textarea>
+                  placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ได้เลย (ถ้าเว้นช่องรหัสผ่าน ระบบจะสุ่มให้ทันที)&#10;เช่น:&#10;กรรมการ สมชาย		ฟุตบอล&#10;กรรมการ มานี	ref2222	วอลเลย์บอล"></textarea>
               </div>
               <button type="button" class="btn btn-success full-width" id="bulkRefImportBtn">📥
                 นำเข้ากรรมการทั้งหมด</button>
+              <div id="admBulkRefResult" class="demo-hint hidden" style="margin-top:10px;"></div>
             </div>
             <div class="card">
               <h3>🧑‍⚖️ รายชื่อกรรมการ</h3>
