@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128f" />
+  <link rel="stylesheet" href="./styles.css?v=20261128g" />
 </head>
 
 <body>
@@ -1189,8 +1189,14 @@
         </div>
         <div class="form-grid">
           <div class="form-group">
-            <label>ระดับชั้น / ช่วงชั้น</label>
-            <input type="text" id="editAthGrade" class="text-input" required />
+            <label>ระดับช่วงชั้น</label>
+            <select id="editAthGrade" class="select-input" required>
+              <option value="">-- เลือกช่วงชั้น --</option>
+              <option value="อนุบาล">อนุบาล</option>
+              <option value="ช่วงชั้นที่ 1">ช่วงชั้นที่ 1 (ป.1–ป.3)</option>
+              <option value="ช่วงชั้นที่ 2">ช่วงชั้นที่ 2 (ป.4–ป.6)</option>
+              <option value="ช่วงชั้นที่ 3">ช่วงชั้นที่ 3 (ม.1–ม.3)</option>
+            </select>
           </div>
           <div class="form-group">
             <label>เบอร์เสื้อ</label>
@@ -1210,7 +1216,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128f"></script>
+  <script type="module" src="./app.js?v=20261128g"></script>
 </body>
 
 </html>

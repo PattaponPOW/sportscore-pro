@@ -1419,7 +1419,15 @@ window.openEditAthleteModal = (id) => {
   sportSel.value = a.sportId || "";
 
   document.getElementById("editAthName").value = a.fullName || "";
-  document.getElementById("editAthGrade").value = a.grade || "";
+  const gradeSel = document.getElementById("editAthGrade");
+  const gVal = a.grade || "";
+  if (gVal && ![...gradeSel.options].some((o) => o.value === gVal)) {
+    const opt = document.createElement("option");
+    opt.value = gVal;
+    opt.textContent = gVal;
+    gradeSel.appendChild(opt);
+  }
+  gradeSel.value = gVal;
   document.getElementById("editAthJersey").value = a.jerseyNo || "";
   document.getElementById("editAthPosition").value = a.position || "";
 
