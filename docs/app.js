@@ -1048,7 +1048,34 @@ window.closeRefConsole = () => {
 
 // ==================== 4. SCHOOL ATHLETES (ISOLATED) ====================
 function renderOwnAthletes() {
-  document.getElementById("ownAthleteCount").textContent = state.ownAthletes.length;
+  const sportFilterEl = document.getElementById("ownAthSportFilter");
+  if (sportFilterEl) {
+    const prev = sportFilterEl.value || "ALL";
+    sportFilterEl.innerHTML =
+      `<option value="ALL">ทุกชนิดกีฬา / ทุกประเภท (${state.ownAthletes.length} คน)</option>` +
+      state.sports
+        .map((s) => {
+          const cnt = state.ownAthletes.filter((a) => a.sportId === s.id).length;
+          return `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)}) — ${cnt} คน</option>`;
+        })
+        .join("");
+    if ([...sportFilterEl.options].some((o) => o.value === prev)) sportFilterEl.value = prev;
+  }
+
+  const q = (document.getElementById("ownAthSearch")?.value || "").trim().toLowerCase();
+  const spFilter = sportFilterEl?.value || "ALL";
+
+  const filtered = state.ownAthletes.filter((a) => {
+    if (spFilter !== "ALL" && a.sportId !== spFilter) return false;
+    if (q && !(a.fullName || "").toLowerCase().includes(q) && !(a.jerseyNo || "").toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  document.getElementById("ownAthleteCount").textContent =
+    filtered.length === state.ownAthletes.length
+      ? state.ownAthletes.length
+      : `${filtered.length} / ${state.ownAthletes.length}`;
+
   const sportsByName = {};
   state.ownAthletes.forEach((a) => {
     const k = (a.fullName || "").trim();
@@ -1058,36 +1085,67 @@ function renderOwnAthletes() {
   const liveSchoolMatches = state.matches.filter(
     (m) => m.status === "LIVE" && (m.schoolAId === state.user?.uid || m.schoolBId === state.user?.uid)
   );
-  document.getElementById("ownAthletesBody").innerHTML = state.ownAthletes.length
-    ? state.ownAthletes
-        .map((a) => {
-          const sp = getSport(a.sportId);
-          const regSports = sportsByName[(a.fullName || "").trim()] || new Set();
-          const liveNow = liveSchoolMatches
-            .filter((m) => regSports.has(m.sportId))
-            .map((m) => {
-              const lsp = getSport(m.sportId);
-              return `${lsp.icon} ${lsp.name}${m.venue ? ` (${m.venue})` : ""}`;
-            });
-          return `
-          <tr>
-            <td>${esc(sp.icon)} ${esc(sp.name)}</td>
-            <td><strong>${esc(a.fullName)}</strong>
-              ${regSports.size > 1 ? `<span class="badge badge-info">ลง ${regSports.size} กีฬา</span>` : ""}
-              ${liveNow.length ? `<br><span class="badge badge-live">🔴 กำลังแข่ง: ${esc(liveNow.join(", "))}</span>` : ""}
-              <br><span class="muted" style="font-size:0.78rem;">${esc(a.position)}</span></td>
-            <td>${esc(a.grade)}</td>
-            <td>${esc(a.jerseyNo || "-")}</td>
-            <td style="display:flex;gap:6px;">
-              <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>
-            </td>
-          </tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="5" class="empty-state">ยังไม่มีรายชื่อนักกีฬาของโรงเรียน</td></tr>`;
+
+  if (!filtered.length) {
+    document.getElementById("ownAthletesBody").innerHTML =
+      `<tr><td colspan="5" class="empty-state">${state.ownAthletes.length ? "ไม่พบรายชื่อนักกีฬาตามเงื่อนไขที่เลือก" : "ยังไม่มีรายชื่อนักกีฬาของโรงเรียน"}</td></tr>`;
+    populateCertOptions();
+    return;
+  }
+
+  // Group athletes by sportId so each sport/category is clearly separated
+  const grouped = new Map();
+  filtered.forEach((a) => {
+    const key = a.sportId || "_none";
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(a);
+  });
+
+  let htmlRows = "";
+  for (const [sportId, list] of grouped.entries()) {
+    const sp = getSport(sportId);
+    htmlRows += `
+      <tr style="background:#eff6ff;">
+        <td colspan="5" style="font-weight:700;color:#1e3a8a;padding:8px 12px;">
+          ${esc(sp.icon)} ${esc(sp.name)} ${sp.category ? `— ${esc(sp.category)}` : ""}
+          <span class="badge badge-info" style="margin-left:6px;">${list.length} คน</span>
+        </td>
+      </tr>`;
+    htmlRows += list
+      .map((a) => {
+        const regSports = sportsByName[(a.fullName || "").trim()] || new Set();
+        const liveNow = liveSchoolMatches
+          .filter((m) => regSports.has(m.sportId))
+          .map((m) => {
+            const lsp = getSport(m.sportId);
+            return `${lsp.icon} ${lsp.name}${m.venue ? ` (${m.venue})` : ""}`;
+          });
+        return `
+        <tr>
+          <td><span class="muted" style="font-size:0.8rem;">${esc(sp.icon)} ${esc(sp.name)}</span></td>
+          <td><strong>${esc(a.fullName)}</strong>
+            ${regSports.size > 1 ? `<span class="badge badge-info">ลง ${regSports.size} กีฬา</span>` : ""}
+            ${liveNow.length ? `<br><span class="badge badge-live">🔴 กำลังแข่ง: ${esc(liveNow.join(", "))}</span>` : ""}
+            ${a.position ? `<br><span class="muted" style="font-size:0.78rem;">${esc(a.position)}</span>` : ""}</td>
+          <td>${esc(a.grade)}</td>
+          <td>${esc(a.jerseyNo || "-")}</td>
+          <td style="display:flex;gap:6px;">
+            <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>
+          </td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  document.getElementById("ownAthletesBody").innerHTML = htmlRows;
   populateCertOptions();
 }
+
+["ownAthSearch", "ownAthSportFilter"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("input", renderOwnAthletes);
+  document.getElementById(id)?.addEventListener("change", renderOwnAthletes);
+});
 
 document.getElementById("addAthleteForm").addEventListener("submit", async (e) => {
   e.preventDefault();

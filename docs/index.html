@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128e" />
+  <link rel="stylesheet" href="./styles.css?v=20261128f" />
 </head>
 
 <body>
@@ -357,8 +357,14 @@
           </div>
 
           <div class="card">
-            <div class="card-header">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
               <h3>📋 รายชื่อนักกีฬาของโรงเรียน (<span id="ownAthleteCount">0</span> คน)</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">
+                <input type="text" id="ownAthSearch" class="text-input" placeholder="🔍 ค้นหาชื่อนักกีฬา..." style="flex:1;min-width:160px;" />
+                <select id="ownAthSportFilter" class="select-input" style="flex:1;min-width:180px;">
+                  <option value="ALL">ทุกชนิดกีฬา / ทุกประเภท</option>
+                </select>
+              </div>
             </div>
             <div class="table-wrap">
               <table class="data-table">
@@ -1204,7 +1210,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128e"></script>
+  <script type="module" src="./app.js?v=20261128f"></script>
 </body>
 
 </html>
