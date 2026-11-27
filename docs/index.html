@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128" />
+  <link rel="stylesheet" href="./styles.css?v=20261128b" />
 </head>
 
 <body>
@@ -597,12 +597,12 @@
                   </div>
                 </div>
                 <div class="form-group">
-                  <label>รหัสผ่านสำหรับโรงเรียนเข้าใช้งาน (อย่างน้อย 6 ตัว)</label>
-                  <input type="text" id="admSchoolPass" class="text-input" placeholder="เช่น skr1234" minlength="6"
-                    required />
+                  <label>รหัสผ่านสำหรับโรงเรียนเข้าใช้งาน (เว้นว่าง = สุ่ม 6 หลักอัตโนมัติ)</label>
+                  <input type="text" id="admSchoolPass" class="text-input" placeholder="เช่น skr1234 หรือเว้นว่าง" minlength="6" />
                 </div>
-                <button type="submit" class="btn btn-primary full-width">สร้างโรงเรียน &amp; บัญชี</button>
+                <button type="submit" class="btn btn-primary full-width">สร้างโรงเรียน &amp; สร้างรหัสผ่าน</button>
               </form>
+              <div id="admSchoolCreateResult" class="demo-hint hidden" style="margin-top:10px;"></div>
 
               <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
               <h3>📥 เพิ่มโรงเรียนหลายคน (Excel / CSV)</h3>
@@ -637,7 +637,8 @@
                     <tr>
                       <th>โรงเรียน</th>
                       <th>ผู้ประสานงาน</th>
-                      <th>ลบ</th>
+                      <th>รหัสผ่าน</th>
+                      <th>จัดการ</th>
                     </tr>
                   </thead>
                   <tbody id="admSchoolsBody"></tbody>
@@ -1143,7 +1144,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261128"></script>
+  <script type="module" src="./app.js?v=20261128b"></script>
 </body>
 
 </html>

@@ -1173,17 +1173,19 @@ function renderAdminTables() {
   if (state.userProfile?.role !== "admin") return;
 
   document.getElementById("admSchoolsBody").innerHTML = state.schools
-    .map(
-      (s) => `
+    .map((s) => {
+      const u = (state.allUsers || []).find((x) => x.id === s.id);
+      return `
     <tr>
       <td><strong>${esc(s.name)}</strong> (${esc(s.shortName)})</td>
       <td>${esc(s.coordinator || "-")}</td>
+      <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
       <td style="display:flex;gap:6px;">
         <button class="btn btn-outline btn-sm" onclick="editSchool('${s.id}')">✏️ แก้ไข</button>
         <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('schools', '${s.id}')">ลบ</button>
       </td>
-    </tr>`
-    )
+    </tr>`;
+    })
     .join("");
 
   document.getElementById("admSportsBody").innerHTML = state.sports
@@ -1340,14 +1342,44 @@ window.editSchool = async (id) => {
   if (newShort === null) return;
   const newCoord = prompt("แก้ไขชื่อผู้ประสานงาน:", sc.coordinator || "");
   if (newCoord === null) return;
+
+  const u = (state.allUsers || []).find((x) => x.id === id);
+  const oldPass = u?.accessCode || "";
+  const newPassInput = prompt(
+    "แก้ไขรหัสผ่าน (อย่างน้อย 6 ตัว, กด Cancel หรือเว้นว่างหากไม่เปลี่ยน):",
+    oldPass
+  );
+  const trimmedPass = newPassInput !== null ? newPassInput.trim() : "";
+
+  if (trimmedPass && trimmedPass.length < 6) {
+    return showToast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "error");
+  }
+
   try {
     await updateDoc(doc(db, "schools", id), {
       name: trimmedName,
       shortName: newShort.trim() || trimmedName,
       coordinator: newCoord.trim(),
     });
-    await updateDoc(doc(db, "users", id), { name: trimmedName }).catch(() => {});
-    showToast("แก้ไขข้อมูลโรงเรียนเรียบร้อย", "success");
+
+    const userUpdates = { name: trimmedName };
+    let passChanged = false;
+    if (trimmedPass && trimmedPass !== oldPass) {
+      if (!oldPass || !sc.loginEmail) {
+        showToast("บันทึกข้อมูลโรงเรียนแล้ว แต่เปลี่ยนรหัสผ่านไม่ได้เพราะไม่พบรหัสเดิม (แนะนำให้ลบแล้วสร้างใหม่)", "error");
+      } else {
+        const cred = await signInWithEmailAndPassword(secondaryAuth, sc.loginEmail, oldPass);
+        await updatePassword(cred.user, trimmedPass);
+        await signOut(secondaryAuth);
+        userUpdates.accessCode = trimmedPass;
+        passChanged = true;
+      }
+    }
+
+    await updateDoc(doc(db, "users", id), userUpdates).catch(() => {});
+    if (passChanged || !trimmedPass || trimmedPass === oldPass) {
+      showToast(passChanged ? "แก้ไขข้อมูลและรหัสผ่านโรงเรียนเรียบร้อย" : "แก้ไขข้อมูลโรงเรียนเรียบร้อย", "success");
+    }
   } catch (err) {
     showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
   }
@@ -1489,18 +1521,19 @@ window.deleteDocByCol = async (colName, id) => {
 document.getElementById("exportSchoolsCsvBtn")?.addEventListener("click", () => {
   const schools = state.schools || [];
   if (!schools.length) return showToast("ยังไม่มีรายชื่อโรงเรียนให้ส่งออก", "error");
-  const header = ["ชื่อโรงเรียน", "ชื่อย่อ", "อีเมลเข้าสู่ระบบ", "ผู้ประสานงาน"];
+  const header = ["ชื่อโรงเรียน", "ชื่อย่อ", "ผู้ประสานงาน", "รหัสผ่าน"];
   const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = schools.map((s) =>
-    [s.name, s.shortName, s.loginEmail || "", s.coordinator || ""].map(escCsv).join(",")
-  );
+  const rows = schools.map((s) => {
+    const u = (state.allUsers || []).find((x) => x.id === s.id);
+    return [s.name, s.shortName, s.coordinator || "", u?.accessCode || "-"].map(escCsv).join(",");
+  });
   const csv = "\uFEFF" + [header.map(escCsv).join(","), ...rows].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "schools_list.csv";
+  a.download = "schools_access_codes.csv";
   a.click();
-  showToast("ส่งออกรายชื่อโรงเรียนเรียบร้อย", "success");
+  showToast("ส่งออกรายชื่อโรงเรียนพร้อมรหัสผ่านเรียบร้อย", "success");
 });
 
 document.getElementById("adminAddSchoolForm").addEventListener("submit", async (e) => {
@@ -1508,7 +1541,8 @@ document.getElementById("adminAddSchoolForm").addEventListener("submit", async (
   const name = document.getElementById("admSchoolName").value.trim();
   const shortName = document.getElementById("admSchoolShort").value.trim() || name;
   const coordinator = document.getElementById("admSchoolCoord").value.trim();
-  const pass = document.getElementById("admSchoolPass").value;
+  const rawPass = document.getElementById("admSchoolPass").value.trim();
+  const pass = rawPass ? (rawPass.length >= 6 ? rawPass : `${rawPass}123456`.slice(0, 6)) : generateRandomSchoolPass();
   const email = `sch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@sportscore.local`;
 
   try {
@@ -1516,20 +1550,22 @@ document.getElementById("adminAddSchoolForm").addEventListener("submit", async (
     const uid = cred.user.uid;
     await signOut(secondaryAuth);
 
-    await setDoc(doc(db, "users", uid), { role: "school", name, schoolId: uid, email });
+    await setDoc(doc(db, "users", uid), { role: "school", name, schoolId: uid, email, accessCode: pass });
     await setDoc(doc(db, "schools", uid), { name, shortName, coordinator, loginEmail: email });
     e.target.reset();
-    showToast(`สร้างโรงเรียน ${shortName} สำเร็จ!`, "success");
+    const resBox = document.getElementById("admSchoolCreateResult");
+    if (resBox) {
+      resBox.innerHTML = `<strong>✅ สร้างโรงเรียนสำเร็จ:</strong> ${esc(shortName)} | รหัสผ่าน: <code>${esc(pass)}</code>`;
+      resBox.classList.remove("hidden");
+    }
+    showToast(`สร้างโรงเรียน ${shortName} สำเร็จ! (รหัสผ่าน: ${pass})`, "success");
   } catch (err) {
     showToast("สร้างโรงเรียนไม่สำเร็จ: " + err.message, "error");
   }
 });
 
 function generateRandomSchoolPass() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "SCH";
-  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
-  return code;
+  return String(Math.floor(100000 + Math.random() * 900000));
 }
 
 function parseBulkSchools(rawText) {
@@ -1583,7 +1619,7 @@ document.getElementById("bulkSchoolImportBtn")?.addEventListener("click", async 
       const cred = await createUserWithEmailAndPassword(secondaryAuth, email, pass);
       const uid = cred.user.uid;
       await signOut(secondaryAuth);
-      await setDoc(doc(db, "users", uid), { role: "school", name: it.name, schoolId: uid, email });
+      await setDoc(doc(db, "users", uid), { role: "school", name: it.name, schoolId: uid, email, accessCode: pass });
       await setDoc(doc(db, "schools", uid), { name: it.name, shortName: it.shortName, coordinator: it.coordinator, loginEmail: email });
       createdList.push(`${it.shortName}: <code>${esc(pass)}</code>`);
     }
