@@ -1383,6 +1383,23 @@ window.adminUnlockMatch = async (matchId) => {
   }
 };
 
+document.getElementById("exportRefCodesBtn")?.addEventListener("click", () => {
+  if (!state.referees.length) return showToast("ยังไม่มีรายชื่อกรรมการ", "error");
+  const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const header = ["ชื่อกรรมการ", "ความเชี่ยวชาญ", "รหัสผ่าน"].map(escCsv).join(",");
+  const rows = state.referees.map((r) => {
+    const u = (state.allUsers || []).find((x) => x.id === r.id);
+    return [r.name, r.specialty || "-", u?.accessCode || "-"].map(escCsv).join(",");
+  });
+  const csv = "\uFEFF" + [header, ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "referees_passwords.csv";
+  a.click();
+  showToast("ส่งออกรายชื่อกรรมการพร้อมรหัสผ่านเรียบร้อย", "success");
+});
+
 document.getElementById("exportMatchesCsvBtn")?.addEventListener("click", () => {
   if (!state.matches.length) return showToast("ยังไม่มีคู่แข่งขันให้ส่งออก", "error");
   const header = ["กีฬา", "ประเภท", "สาย/รอบ", "วันที่", "ลำดับคู่", "เวลาโดยประมาณ", "สนาม", "ทีม A", "คะแนน A", "คะแนน B", "ทีม B", "สถานะ", "ผู้ชนะ", "ผู้ตัดสิน", "หมายเหตุ"];
@@ -1552,10 +1569,7 @@ document.getElementById("bulkSchoolImportBtn")?.addEventListener("click", async 
 });
 
 function generateRandomRefPass() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "REF";
-  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
-  return code;
+  return String(Math.floor(100000 + Math.random() * 900000));
 }
 
 document.getElementById("adminAddRefForm").addEventListener("submit", async (e) => {
