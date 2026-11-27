@@ -512,11 +512,13 @@ function listenAuthState() {
     state.user = user;
     if (state.unsubOwnAthletes) { state.unsubOwnAthletes(); state.unsubOwnAthletes = null; }
     if (state.unsubAllAthletes) { state.unsubAllAthletes(); state.unsubAllAthletes = null; }
+    if (state.unsubAllUsers) { state.unsubAllUsers(); state.unsubAllUsers = null; }
     if (state.unsubStaffChat) { state.unsubStaffChat(); state.unsubStaffChat = null; }
 
     if (!user) {
       state.userProfile = null;
       state.ownAthletes = [];
+      state.allUsers = [];
       renderStaffChatMessages([]);
       updateAuthUI();
       return;
@@ -543,6 +545,10 @@ function listenAuthState() {
     } else if (state.userProfile?.role === "admin") {
       state.unsubAllAthletes = onSnapshot(collection(db, "athletes"), (s) => {
         state.allAthletes = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderAdminTables();
+      });
+      state.unsubAllUsers = onSnapshot(collection(db, "users"), (s) => {
+        state.allUsers = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderAdminTables();
       });
     }
@@ -1192,18 +1198,19 @@ function renderAdminTables() {
     .join("");
 
   document.getElementById("admRefsBody").innerHTML = state.referees
-    .map(
-      (r) => `
+    .map((r) => {
+      const u = (state.allUsers || []).find((x) => x.id === r.id);
+      return `
     <tr>
       <td><strong>${esc(r.name)}</strong></td>
       <td>${esc(r.specialty || "-")}</td>
-      <td><span class="code-pill">${esc(r.loginEmail || "-")}</span></td>
+      <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
       <td style="display:flex;gap:6px;">
         <button class="btn btn-outline btn-sm" onclick="editReferee('${r.id}')">✏️ แก้ไข</button>
         <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('referees', '${r.id}')">ลบ</button>
       </td>
-    </tr>`
-    )
+    </tr>`;
+    })
     .join("");
 
   document.getElementById("admMatchesBody").innerHTML = state.matches
@@ -1564,7 +1571,7 @@ document.getElementById("adminAddRefForm").addEventListener("submit", async (e) 
     const uid = cred.user.uid;
     await signOut(secondaryAuth);
 
-    await setDoc(doc(db, "users", uid), { role: "referee", name, refereeId: uid, email });
+    await setDoc(doc(db, "users", uid), { role: "referee", name, refereeId: uid, email, accessCode: pass });
     await setDoc(doc(db, "referees", uid), { name, specialty, loginEmail: email });
     e.target.reset();
     const resBox = document.getElementById("admRefCreateResult");
@@ -1629,7 +1636,7 @@ document.getElementById("bulkRefImportBtn")?.addEventListener("click", async () 
       const cred = await createUserWithEmailAndPassword(secondaryAuth, email, pass);
       const uid = cred.user.uid;
       await signOut(secondaryAuth);
-      await setDoc(doc(db, "users", uid), { role: "referee", name: it.name, refereeId: uid, email });
+      await setDoc(doc(db, "users", uid), { role: "referee", name: it.name, refereeId: uid, email, accessCode: pass });
       await setDoc(doc(db, "referees", uid), { name: it.name, specialty: it.specialty, loginEmail: email });
       createdList.push(`${esc(it.name)}: <code>${esc(pass)}</code>`);
     }
