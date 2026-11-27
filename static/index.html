@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ระบบรายงานผลคะแนนกีฬาออนไลน์ | SportScore Pro</title>
+  <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -12,8 +12,8 @@
       <div class="brand">
         <span class="brand-logo">🏆</span>
         <div>
-          <h1>SportScore Pro</h1>
-          <p class="subtitle">ระบบรายงานคะแนน &amp; จัดการแข่งขันกีฬานักเรียน</p>
+          <h1>กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล</h1>
+          <p class="subtitle">ระบบรายงานคะแนนสด &amp; จัดการแข่งขันกีฬาออนไลน์ (Real-time)</p>
         </div>
       </div>
       <nav class="nav-tabs" id="mainNav">
@@ -21,10 +21,10 @@
           <span class="live-dot-nav"></span> คะแนนสด &amp; ผลการแข่ง
         </button>
         <button class="nav-btn" data-tab="schedule">📅 ตารางแข่ง &amp; สายไขว้</button>
-        <button class="nav-btn" data-tab="cert">🏅 เกียรติบัตร</button>
-        <button class="nav-btn" data-tab="contacts">📞 ผู้ประสานงาน</button>
         <button class="nav-btn" data-tab="referee">🧑‍⚖️ กรรมการตัดสิน</button>
         <button class="nav-btn" data-tab="school">🏫 โรงเรียนส่งรายชื่อ</button>
+        <button class="nav-btn" data-tab="contacts">📞 ผู้ประสานงาน</button>
+        <button class="nav-btn" data-tab="cert">🏅 เกียรติบัตร</button>
         <button class="nav-btn" data-tab="admin">⚙️ แอดมิน</button>
       </nav>
     </div>
@@ -95,14 +95,17 @@
       <!-- Daily Schedule -->
       <div class="card">
         <div class="card-header">
-          <h3>🗓️ ตารางการแข่งขันแยกตามวัน</h3>
+          <div>
+            <h3>🗓️ ตารางการแข่งขันแยกตามวัน</h3>
+            <p class="muted" style="font-size:0.82rem;margin-top:2px;">💡 แข่งขันเรียงตามลำดับคู่ของแต่ละสนาม (คู่ต่อไปลงแข่งขันต่อเนื่องจากคู่ก่อนหน้า)</p>
+          </div>
           <div id="dateTabs" class="pill-tabs"></div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>เวลา</th>
+                <th>ลำดับคู่</th>
                 <th>ชนิดกีฬา</th>
                 <th>รอบ / สาย</th>
                 <th>คู่การแข่งขัน</th>
@@ -154,9 +157,6 @@
             <label>รหัส PIN กรรมการ</label>
             <input type="password" id="refPinInput" class="text-input" placeholder="กรอกรหัส PIN" />
           </div>
-        </div>
-        <div class="demo-hint">
-          <strong>💡 รหัสทดลอง (Demo):</strong> เลือกกรรมการอนุชา PIN: <code>1234</code> | ปิยะดา PIN: <code>2345</code> | ธนากร PIN: <code>3456</code>
         </div>
         <button class="btn btn-primary" id="refLoginBtn">เข้าสู่หน้าตัดสิน</button>
       </div>
@@ -271,14 +271,7 @@
         </div>
         <div class="form-group">
           <label>รหัสผ่านประจำโรงเรียน</label>
-          <input type="password" id="schoolPwdInput" class="text-input" placeholder="กรอกรหัสผ่าน เช่น SKR-101" />
-        </div>
-        <div class="demo-hint">
-          <strong>💡 ทดลองเลือกโรงเรียน + รหัสผ่าน:</strong>
-          <button class="chip-btn" onclick="fillSchoolCode(1, 'SKR-101')">สวนกุหลาบ (SKR-101)</button>
-          <button class="chip-btn" onclick="fillSchoolCode(2, 'DSR-202')">เทพศิรินทร์ (DSR-202)</button>
-          <button class="chip-btn" onclick="fillSchoolCode(3, 'AC-303')">อัสสัมชัญ (AC-303)</button>
-          <button class="chip-btn" onclick="fillSchoolCode(5, 'BD-505')">บดินทรเดชา (BD-505)</button>
+          <input type="password" id="schoolPwdInput" class="text-input" placeholder="กรอกรหัสผ่านประจำโรงเรียน" />
         </div>
         <button class="btn btn-primary full-width" id="schoolLoginBtn">เข้าสู่ระบบโรงเรียน</button>
       </div>
@@ -426,14 +419,46 @@
                     <input type="date" id="admMatchDate" class="text-input" value="2026-12-01" required />
                   </div>
                   <div class="form-group">
-                    <label>เวลา</label>
-                    <input type="time" id="admMatchTime" class="text-input" value="09:00" required />
+                    <label>ลำดับคู่แข่งขัน</label>
+                    <div style="display:flex;gap:6px;">
+                      <input type="text" id="admMatchTime" class="text-input" placeholder="เช่น คู่ที่ 1, คู่ที่ 2, คู่ที่ 3..." value="คู่ที่ 1" required />
+                      <button type="button" id="admNextMatchOrderBtn" class="btn btn-outline btn-sm" title="เลื่อนเป็นคู่ถัดไป" style="white-space:nowrap;">+1 คู่</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label>เวลาโดยประมาณ (ไม่ระบุก็ได้)</label>
+                    <input type="text" id="admMatchApproxTime" class="text-input" placeholder="เช่น 09:00 น. (เว้นว่างได้)" />
+                  </div>
+                </div>
+                <div class="form-group" style="margin-top:-6px;">
+                  <label style="font-size:0.78rem;color:var(--muted);">⚡ กดเลือกเวลาด่วน (เลือกชั่วโมง + นาที):</label>
+                  <div class="quick-time-chips" id="admQuickTimeChips" style="margin-bottom:6px;">
+                    <button type="button" class="chip-btn" data-hour="08">08:</button>
+                    <button type="button" class="chip-btn" data-hour="09">09:</button>
+                    <button type="button" class="chip-btn" data-hour="10">10:</button>
+                    <button type="button" class="chip-btn" data-hour="11">11:</button>
+                    <button type="button" class="chip-btn" data-hour="12">12:</button>
+                    <button type="button" class="chip-btn" data-hour="13">13:</button>
+                    <button type="button" class="chip-btn" data-hour="14">14:</button>
+                    <button type="button" class="chip-btn" data-hour="15">15:</button>
+                    <button type="button" class="chip-btn" data-hour="16">16:</button>
+                  </div>
+                  <div class="quick-time-chips" id="admQuickMinChips">
+                    <button type="button" class="chip-btn" data-min="00">:00</button>
+                    <button type="button" class="chip-btn" data-min="10">:10</button>
+                    <button type="button" class="chip-btn" data-min="15">:15</button>
+                    <button type="button" class="chip-btn" data-min="20">:20</button>
+                    <button type="button" class="chip-btn" data-min="30">:30</button>
+                    <button type="button" class="chip-btn" data-min="40">:40</button>
+                    <button type="button" class="chip-btn" data-min="45">:45</button>
+                    <button type="button" class="chip-btn" data-min="50">:50</button>
+                    <button type="button" class="chip-btn chip-clear" data-clear="1">✕ ล้าง</button>
                   </div>
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
-                    <label>สนามแข่งขัน</label>
-                    <input type="text" id="admMatchVenue" class="text-input" placeholder="เช่น สนามฟุตบอล 1" required />
+                    <label>สนามแข่งขัน (ไม่ระบุก็ได้)</label>
+                    <input type="text" id="admMatchVenue" class="text-input" placeholder="เช่น สนาม 1 (เว้นว่างได้)" />
                   </div>
                   <div class="form-group">
                     <label>รอบ / สาย</label>
@@ -454,6 +479,15 @@
                     </select>
                   </div>
                 </div>
+                <div class="form-group" style="margin-top:-6px;">
+                  <label style="font-size:0.78rem;color:var(--muted);">📍 กดเลือกสนามด่วน:</label>
+                  <div class="quick-time-chips" id="admQuickVenueChips">
+                    <button type="button" class="chip-btn" data-venue="สนาม 1 (โรงเรียนบ้านพัฒนาสามัคคี)">สนาม 1 (ร.ร.บ้านพัฒนาสามัคคี)</button>
+                    <button type="button" class="chip-btn" data-venue="สนาม 2 (โรงเรียนบ้านพัฒนาสามัคคี)">สนาม 2 (ร.ร.บ้านพัฒนาสามัคคี)</button>
+                    <button type="button" class="chip-btn" data-venue="สนาม 3 (โรงเรียนเจียงทองพิทยาคม)">สนาม 3 (ร.ร.เจียงทองพิทยาคม)</button>
+                    <button type="button" class="chip-btn chip-clear" data-venue="">✕ ล้าง</button>
+                  </div>
+                </div>
                 <div class="form-group">
                   <label>เพิ่มสาย/รอบใหม่ (กรณีไม่มีในรายการ)</label>
                   <div style="display:flex;gap:8px;">
@@ -464,10 +498,12 @@
                 <div class="form-grid">
                   <div class="form-group">
                     <label>โรงเรียนฝั่ง A</label>
+                    <input type="text" id="admMatchSearchA" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง A..." style="margin-bottom:6px;" />
                     <select id="admMatchTeamA" class="select-input"></select>
                   </div>
                   <div class="form-group">
                     <label>โรงเรียนฝั่ง B</label>
+                    <input type="text" id="admMatchSearchB" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง B..." style="margin-bottom:6px;" />
                     <select id="admMatchTeamB" class="select-input"></select>
                   </div>
                 </div>
@@ -490,7 +526,7 @@
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>วัน/เวลา</th>
+                      <th>วัน / ลำดับคู่</th>
                       <th>กีฬา/สาย</th>
                       <th>คู่แข่งขัน</th>
                       <th>กรรมการ</th>
@@ -516,8 +552,8 @@
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
-                    <label>ชื่อย่อ</label>
-                    <input type="text" id="admSchoolShort" class="text-input" placeholder="เช่น สาธิตฯ" required />
+                    <label>ชื่อย่อ (ไม่บังคับ)</label>
+                    <input type="text" id="admSchoolShort" class="text-input" placeholder="เช่น สาธิตฯ (ถ้าไม่ใส่จะใช้ชื่อเต็ม)" />
                   </div>
                   <div class="form-group">
                     <label>รหัสเข้าใช้งาน (เว้นว่างเพื่อสุ่ม)</label>
@@ -555,7 +591,10 @@
               <button type="button" class="btn btn-success full-width" id="bulkSchoolImportBtn">📥 นำเข้าโรงเรียนทั้งหมด</button>
             </div>
             <div class="card">
-              <h3>🏫 รายชื่อโรงเรียน &amp; รหัสลับ</h3>
+              <div class="card-header">
+                <h3>🏫 รายชื่อโรงเรียน &amp; รหัสลับ</h3>
+                <button type="button" class="btn btn-outline btn-sm" id="exportSchoolsCsvBtn">📥 ส่งออก Excel (CSV) พร้อมรหัสลับ</button>
+              </div>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
@@ -993,6 +1032,41 @@
       </div>
     </section>
   </main>
+
+  <!-- Floating Staff Chat Widget -->
+  <div id="staffChatFab" style="position:fixed;bottom:24px;right:24px;z-index:9990;">
+    <button type="button" id="staffChatToggleBtn" class="btn btn-primary" style="border-radius:50px;box-shadow:0 8px 24px rgba(0,0,0,0.22);padding:10px 18px;display:flex;align-items:center;gap:8px;font-size:0.95rem;">
+      <span>💬</span>
+      <span>แชตประสานงาน</span>
+      <span id="staffChatBadge" class="badge" style="background:#ef4444;color:#fff;border-radius:12px;padding:2px 6px;font-size:0.7rem;display:none;">ใหม่</span>
+    </button>
+  </div>
+
+  <div id="staffChatModal" class="hidden" style="position:fixed;bottom:80px;right:24px;z-index:9995;width:360px;max-width:calc(100vw - 32px);height:480px;max-height:calc(100vh - 120px);box-shadow:0 18px 40px rgba(0,0,0,0.25);border-radius:14px;background:var(--card-bg, #fff);border:1px solid var(--border, #e2e8f0);display:flex;flex-direction:column;overflow:hidden;">
+    <div style="background:#0f172a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:1.1rem;">💬</span>
+        <div>
+          <div style="font-weight:700;font-size:0.92rem;">แชตประสานงานเจ้าหน้าที่</div>
+          <div id="staffChatRoleDisplay" style="font-size:0.72rem;color:#94a3b8;">เฉพาะแอดมิน, กรรมการ, โรงเรียน</div>
+        </div>
+      </div>
+      <button type="button" id="staffChatCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:1.2rem;cursor:pointer;padding:0 4px;">&times;</button>
+    </div>
+
+    <div id="staffChatLoginNotice" class="hidden" style="background:#fef3c7;color:#92400e;padding:12px 14px;font-size:0.8rem;text-align:center;border-bottom:1px solid #fde68a;">
+      🔒 คุณยังไม่ได้เข้าสู่ระบบ (กรุณาเข้าสู่ระบบในแท็บแอดมิน, กรรมการ หรือโรงเรียน เพื่อร่วมพิมพ์ประสานงาน)
+    </div>
+
+    <div id="staffChatMessages" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f8fafc;">
+      <div class="empty-state" style="margin:auto;font-size:0.82rem;">ยังไม่มีข้อความประสานงาน</div>
+    </div>
+
+    <form id="staffChatForm" style="padding:10px 12px;background:#fff;border-top:1px solid #e2e8f0;display:flex;gap:6px;">
+      <input type="text" id="staffChatInput" class="text-input" placeholder="พิมพ์ข้อความประสานงาน..." style="flex:1;font-size:0.88rem;" required />
+      <button type="submit" class="btn btn-primary btn-sm" id="staffChatSendBtn" style="white-space:nowrap;">ส่ง</button>
+    </form>
+  </div>
 
   <div id="tiebreakerModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
     <div class="card" style="max-width:460px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">

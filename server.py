@@ -7,6 +7,7 @@ Zero-dependency Python backend using ThreadingHTTPServer + SQLite3.
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sqlite3
 import string
@@ -80,6 +81,7 @@ def init_db():
             sport_id INTEGER NOT NULL,
             match_date TEXT NOT NULL,
             match_time TEXT NOT NULL,
+            approx_time TEXT DEFAULT '',
             venue TEXT NOT NULL,
             stage TEXT NOT NULL,         -- e.g. 'สาย A', 'สาย B', 'รอบรองชนะเลิศ (ไขว้)', 'รอบชิงชนะเลิศ'
             school_a_id INTEGER,
@@ -94,6 +96,7 @@ def init_db():
             winner_school_id INTEGER,
             referee_id INTEGER,
             active_referee_id INTEGER,
+            last_updated_by_name TEXT DEFAULT '',
             FOREIGN KEY (sport_id) REFERENCES sports(id) ON DELETE CASCADE,
             FOREIGN KEY (school_a_id) REFERENCES schools(id) ON DELETE SET NULL,
             FOREIGN KEY (school_b_id) REFERENCES schools(id) ON DELETE SET NULL,
@@ -114,101 +117,25 @@ def init_db():
             line_id TEXT DEFAULT '',
             note TEXT DEFAULT ''
         );
+
+        CREATE TABLE IF NOT EXISTS staff_chat (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sender_role TEXT NOT NULL,
+            sender_name TEXT NOT NULL,
+            sender_id TEXT DEFAULT '',
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
         """
     )
 
     match_cols = {r[1] for r in cur.execute("PRAGMA table_info(matches)").fetchall()}
     if "active_referee_id" not in match_cols:
         cur.execute("ALTER TABLE matches ADD COLUMN active_referee_id INTEGER")
-
-    if cur.execute("SELECT COUNT(*) FROM coordinators").fetchone()[0] == 0:
-        cur.executemany(
-            "INSERT INTO coordinators (name, role_title, phone, line_id, note) VALUES (?, ?, ?, ?, ?)",
-            [
-                ("อ.สมพร จัดการดี", "ประธานฝ่ายจัดการแข่งขัน", "089-100-0001", "@somporn_sport", "ติดต่อเรื่องตารางแข่งและกฎกติกา"),
-                ("อ.ณรงค์ สนามหนึ่ง", "ผู้ประสานงานสนามฟุตบอล", "089-200-0002", "@narong_fb", "ประจำกองอำนวยการสนามฟุตบอล 1"),
-                ("พยาบาลสุนิสา ดูแลไว", "ฝ่ายปฐมพยาบาลฉุกเฉิน", "089-300-0003", "@med_sport", "ประจำจุดปฐมพยาบาลกลาง"),
-            ],
-        )
-
-    # Seed sample data if empty
-    if cur.execute("SELECT COUNT(*) FROM schools").fetchone()[0] == 0:
-        schools_seed = [
-            ("โรงเรียนสวนกุหลาบวิทยาลัย", "สวนกุหลาบ", "SKR-101", "อ.สมชาย ใจดี", "081-111-1001"),
-            ("โรงเรียนเทพศิรินทร์", "เทพศิรินทร์", "DSR-202", "อ.วิชัย รักกีฬา", "081-222-2002"),
-            ("โรงเรียนอัสสัมชัญ", "อัสสัมชัญ", "AC-303", "อ.มานะ พากเพียร", "081-333-3003"),
-            ("โรงเรียนกรุงเทพคริสเตียนวิทยาลัย", "กรุงเทพคริสเตียน", "BCC-404", "อ.สุรศักดิ์ กล้าหาญ", "081-444-4004"),
-            ("โรงเรียนบดินทรเดชา", "บดินทรเดชา", "BD-505", "อ.นภา สดใส", "081-555-5005"),
-            ("โรงเรียนเตรียมอุดมศึกษา", "เตรียมอุดมฯ", "TU-606", "อ.กิตติ มั่นคง", "081-666-6006"),
-        ]
-        cur.executemany(
-            "INSERT INTO schools (name, short_name, access_code, coordinator, phone) VALUES (?, ?, ?, ?, ?)",
-            schools_seed,
-        )
-
-        sports_seed = [
-            ("ฟุตบอล 7 คน", "ช่วงชั้นที่ 3 (ชาย)", "ประตู", "⚽"),
-            ("วอลเลย์บอล", "ช่วงชั้นที่ 3 (หญิง)", "เซ็ต", "🏐"),
-            ("บาสเกตบอล 5x5", "ช่วงชั้นที่ 2 (ชาย)", "แต้ม", "🏀"),
-            ("เซปักตะกร้อ", "ช่วงชั้นที่ 2 (ชาย)", "เซ็ต", "🥅"),
-        ]
-        cur.executemany(
-            "INSERT INTO sports (name, category, score_unit, icon) VALUES (?, ?, ?, ?)",
-            sports_seed,
-        )
-
-        referees_seed = [
-            ("กรรมการ อนุชา เปานกหวีด", "1234", "ฟุตบอล / ตะกร้อ"),
-            ("กรรมการ ปิยะดา แม่นกฎ", "2345", "วอลเลย์บอล"),
-            ("กรรมการ ธนากร ชัดเจน", "3456", "บาสเกตบอล"),
-        ]
-        cur.executemany(
-            "INSERT INTO referees (name, pin, specialty) VALUES (?, ?, ?)",
-            referees_seed,
-        )
-
-        athletes_seed = [
-            (1, 1, "ด.ช.ก้องภพ พลังเตะ", "ช่วงชั้นที่ 3", "10", "กองหน้า"),
-            (1, 1, "ด.ช.ธีรภัทร ว่องไว", "ช่วงชั้นที่ 3", "7", "กองกลาง"),
-            (1, 1, "ด.ช.ณัฐวุฒิ ป้องกัน", "ช่วงชั้นที่ 3", "1", "ผู้รักษาประตู"),
-            (2, 1, "ด.ช.ศุภชัย ยิงไกล", "ช่วงชั้นที่ 3", "9", "กองหน้า"),
-            (2, 1, "ด.ช.ปิยวัฒน์ แข็งแกร่ง", "ช่วงชั้นที่ 3", "4", "กองหลัง"),
-            (3, 1, "ด.ช.ธนดล รวดเร็ว", "ช่วงชั้นที่ 3", "11", "ปีกขวา"),
-            (5, 2, "น.ส.พิมพ์ชนก ตบหนัก", "ช่วงชั้นที่ 3", "8", "หัวเสา"),
-            (6, 2, "น.ส.กัญญาภัทร รับเหนียว", "ช่วงชั้นที่ 3", "2", "ตัวรับอิสระ"),
-        ]
-        cur.executemany(
-            "INSERT INTO athletes (school_id, sport_id, full_name, grade, jersey_no, position) VALUES (?, ?, ?, ?, ?, ?)",
-            athletes_seed,
-        )
-
-        # Matches: Group A (Schools 1, 2, 3), Group B (Schools 4, 5, 6) + Crossover Semifinals + Final
-        matches_seed = [
-            # Day 1 - 2026-12-01
-            (1, "2026-12-01", "09:00", "สนามฟุตบอล 1", "สาย A", 1, 2, "", "", 3, 1, "จบครึ่งหลัง (40')", "น.12 ก้องภพ ยิงนำ", "FINISHED", 1, 1),
-            (1, "2026-12-01", "10:30", "สนามฟุตบอล 1", "สาย B", 4, 5, "", "", 2, 2, "จบการแข่งขัน", "เสมอกันอย่างสูสี", "FINISHED", None, 1),
-            (2, "2026-12-01", "13:00", "โรงยิมเนเซียม A", "สาย A", 1, 3, "", "", 2, 1, "เซ็ต 3 (12-10)", "กำลังแข่งขันเซ็ตตัดสิน", "LIVE", None, 2),
-            (3, "2026-12-01", "14:30", "สนามบาสเกตบอล 1", "สาย B", 4, 6, "", "", 48, 42, "Q3 - 04:20", "เกมบุกเร็วทั้งสองทีม", "LIVE", None, 3),
-            # Day 2 - 2026-12-02
-            (1, "2026-12-02", "09:00", "สนามฟุตบอล 1", "สาย A", 2, 3, "", "", 0, 0, "", "", "UPCOMING", None, 1),
-            (1, "2026-12-02", "10:30", "สนามฟุตบอล 1", "สาย B", 5, 6, "", "", 0, 0, "", "", "UPCOMING", None, 1),
-            (1, "2026-12-02", "14:00", "สนามฟุตบอล 1", "สาย A", 1, 3, "", "", 0, 0, "", "", "UPCOMING", None, 1),
-            (1, "2026-12-02", "15:30", "สนามฟุตบอล 1", "สาย B", 4, 6, "", "", 0, 0, "", "", "UPCOMING", None, 1),
-            # Day 3 - 2026-12-03 (Crossover Knockout)
-            (1, "2026-12-03", "09:30", "สนามฟุตบอล 1", "รอบรองชนะเลิศ (ไขว้สาย)", None, None, "ที่ 1 สาย A", "ที่ 2 สาย B", 0, 0, "", "ไขว้สาย A1 พบ B2", "UPCOMING", None, 1),
-            (1, "2026-12-03", "11:00", "สนามฟุตบอล 1", "รอบรองชนะเลิศ (ไขว้สาย)", None, None, "ที่ 1 สาย B", "ที่ 2 สาย A", 0, 0, "", "ไขว้สาย B1 พบ A2", "UPCOMING", None, 1),
-            (1, "2026-12-03", "15:00", "สนามฟุตบอล 1", "รอบชิงชนะเลิศ", None, None, "ผู้ชนะคู่รองฯ 1", "ผู้ชนะคู่รองฯ 2", 0, 0, "", "ชิงถ้วยพระราชทาน", "UPCOMING", None, 1),
-        ]
-        cur.executemany(
-            """
-            INSERT INTO matches (
-                sport_id, match_date, match_time, venue, stage,
-                school_a_id, school_b_id, placeholder_a, placeholder_b,
-                score_a, score_b, period_info, notes, status, winner_school_id, referee_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            matches_seed,
-        )
+    if "last_updated_by_name" not in match_cols:
+        cur.execute("ALTER TABLE matches ADD COLUMN last_updated_by_name TEXT DEFAULT ''")
+    if "approx_time" not in match_cols:
+        cur.execute("ALTER TABLE matches ADD COLUMN approx_time TEXT DEFAULT ''")
 
     conn.commit()
     conn.close()
@@ -349,6 +276,19 @@ class SportsHandler(BaseHTTPRequestHandler):
     def handle_api_get(self, path, qs):
         conn = get_db()
         try:
+            if path == "/api/chat/messages":
+                cur = conn.cursor()
+                limit = 80
+                rows = [
+                    row_to_dict(r)
+                    for r in cur.execute(
+                        "SELECT * FROM staff_chat ORDER BY id DESC LIMIT ?", (limit,)
+                    ).fetchall()
+                ]
+                rows.reverse()
+                self._send_json({"messages": rows})
+                return
+
             if path == "/api/public/overview":
                 sports = [row_to_dict(r) for r in conn.execute("SELECT * FROM sports ORDER BY id")]
                 schools = [
@@ -381,6 +321,13 @@ class SportsHandler(BaseHTTPRequestHandler):
                         """
                     )
                 ]
+                matches.sort(
+                    key=lambda m: (
+                        m["match_date"] or "",
+                        [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", m["match_time"] or "")],
+                        m["id"],
+                    )
+                )
                 sport_id = int(qs.get("sport_id", [1])[0])
                 standings = compute_standings(conn, sport_id)
 
@@ -427,7 +374,7 @@ class SportsHandler(BaseHTTPRequestHandler):
                                 for lm in live_by_athlete.get(key, []):
                                     if lm["match_id"] != m["id"]:
                                         conflicts.append(
-                                            f"{a['full_name']} ({lm['school_name']}) กำลังแข่ง {lm['sport_icon']} {lm['sport_name']} ({lm['venue']})"
+                                            f"{a['full_name']} ({lm['school_name']}) กำลังแข่ง {lm['sport_icon']} {lm['sport_name']}" + (f" ({lm['venue']})" if lm['venue'] else "")
                                         )
                     m["conflicts"] = list(dict.fromkeys(conflicts))
 
@@ -480,7 +427,7 @@ class SportsHandler(BaseHTTPRequestHandler):
                     name_key = a["full_name"].strip()
                     reg_sports = ath_sports_by_name.get(name_key, set())
                     active_now = [
-                        f"{lm['sport_icon']} {lm['sport_name']} ({lm['venue']})"
+                        f"{lm['sport_icon']} {lm['sport_name']}" + (f" ({lm['venue']})" if lm['venue'] else "")
                         for lm in live_school_matches
                         if lm["sport_id"] in reg_sports
                     ]
@@ -664,6 +611,7 @@ class SportsHandler(BaseHTTPRequestHandler):
                 period_info = (data.get("period_info") or "").strip()
                 notes = (data.get("notes") or "").strip()
                 takeover = bool(data.get("takeover", False))
+                assist = bool(data.get("assist", False))
 
                 match = conn.execute("SELECT * FROM matches WHERE id = ?", (match_id,)).fetchone()
                 if not match:
@@ -675,13 +623,14 @@ class SportsHandler(BaseHTTPRequestHandler):
                     and match["active_referee_id"] is not None
                     and int(match["active_referee_id"]) != ref_id
                     and not takeover
+                    and not assist
                 ):
                     active_ref = conn.execute(
                         "SELECT name FROM referees WHERE id = ?", (match["active_referee_id"],)
                     ).fetchone()
                     active_name = active_ref["name"] if active_ref else "กรรมการท่านอื่น"
                     self._send_json(
-                        {"error": f"คู่นี้กำลังถูกตัดสินโดย {active_name} กรุณากดยืนยันรับช่วงต่อ (Takeover)"},
+                        {"error": f"คู่นี้กำลังถูกตัดสินโดย {active_name} กรุณากด 'ช่วยเหลือผู้ตัดสิน' หรือ 'รับช่วงต่อ'"},
                         409,
                     )
                     return
@@ -689,14 +638,22 @@ class SportsHandler(BaseHTTPRequestHandler):
                 winner_id = None
                 active_ref_id = match["active_referee_id"]
                 assigned_ref_id = match["referee_id"]
+                last_updated_by_name = ref["name"]
 
                 if status == "LIVE":
-                    active_ref_id = ref_id
-                    if assigned_ref_id is None or takeover:
-                        assigned_ref_id = ref_id
+                    if assist and active_ref_id is not None:
+                        # Keep main active_referee_id unchanged; record assistant as last_updated_by_name
+                        pass
+                    else:
+                        active_ref_id = ref_id
+                        if assigned_ref_id is None or takeover:
+                            assigned_ref_id = ref_id
                 elif status == "FINISHED":
+                    if assist and match["active_referee_id"] is not None:
+                        assigned_ref_id = match["active_referee_id"]
+                    else:
+                        assigned_ref_id = ref_id
                     active_ref_id = None
-                    assigned_ref_id = ref_id
                     if score_a > score_b:
                         winner_id = match["school_a_id"]
                     elif score_b > score_a:
@@ -714,12 +671,13 @@ class SportsHandler(BaseHTTPRequestHandler):
                     notes = ""
                     winner_id = None
                     active_ref_id = None
+                    last_updated_by_name = ""
 
                 conn.execute(
                     """
                     UPDATE matches
                     SET score_a = ?, score_b = ?, status = ?, period_info = ?, notes = ?,
-                        winner_school_id = ?, active_referee_id = ?, referee_id = ?
+                        winner_school_id = ?, active_referee_id = ?, referee_id = ?, last_updated_by_name = ?
                     WHERE id = ?
                     """,
                     (
@@ -731,8 +689,53 @@ class SportsHandler(BaseHTTPRequestHandler):
                         winner_id,
                         active_ref_id,
                         assigned_ref_id,
+                        last_updated_by_name,
                         match_id,
                     ),
+                )
+                conn.commit()
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/chat/messages":
+                sender_role = (data.get("sender_role") or "").strip()
+                sender_name = (data.get("sender_name") or "").strip()
+                sender_id = str(data.get("sender_id") or "").strip()
+                message = (data.get("message") or "").strip()
+                auth_token = (data.get("auth_token") or "").strip()
+
+                if not message:
+                    self._send_json({"error": "ข้อความว่างเปล่า"}, 400)
+                    return
+                if sender_role not in ("admin", "referee", "school"):
+                    self._send_json({"error": "เฉพาะเจ้าหน้าที่ที่เข้าสู่ระบบเท่านั้นที่ส่งข้อความได้"}, 403)
+                    return
+
+                # Validate identity token
+                valid = False
+                if sender_role == "admin":
+                    if auth_token == ADMIN_PASSWORD:
+                        valid = True
+                elif sender_role == "referee":
+                    ref = conn.execute("SELECT * FROM referees WHERE id = ? AND pin = ?", (sender_id, auth_token)).fetchone()
+                    if ref:
+                        valid = True
+                        sender_name = ref["name"]
+                elif sender_role == "school":
+                    sch = conn.execute("SELECT * FROM schools WHERE id = ? AND access_code = ?", (sender_id, auth_token)).fetchone()
+                    if sch:
+                        valid = True
+                        sender_name = f"{sch['short_name']} ({sch['coordinator'] or 'ครูผู้คุมทีม'})"
+
+                if not valid:
+                    self._send_json({"error": "ไม่มีสิทธิ์ส่งข้อความ (กรุณาเข้าสู่ระบบก่อน)"}, 401)
+                    return
+
+                import datetime
+                created_at = datetime.datetime.now().strftime("%H:%M")
+                conn.execute(
+                    "INSERT INTO staff_chat (sender_role, sender_name, sender_id, message, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (sender_role, sender_name, sender_id, message, created_at),
                 )
                 conn.commit()
                 self._send_json({"ok": True})
@@ -900,6 +903,7 @@ class SportsHandler(BaseHTTPRequestHandler):
                     sport_id = int(data.get("sport_id"))
                     match_date = data.get("match_date")
                     match_time = data.get("match_time")
+                    approx_time = (data.get("approx_time") or "").strip()
                     venue = (data.get("venue") or "").strip()
                     stage = (data.get("stage") or "สาย A").strip()
                     school_a_id = data.get("school_a_id") or None
@@ -911,12 +915,12 @@ class SportsHandler(BaseHTTPRequestHandler):
                     conn.execute(
                         """
                         INSERT INTO matches (
-                            sport_id, match_date, match_time, venue, stage,
+                            sport_id, match_date, match_time, approx_time, venue, stage,
                             school_a_id, school_b_id, placeholder_a, placeholder_b, referee_id
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
-                            sport_id, match_date, match_time, venue, stage,
+                            sport_id, match_date, match_time, approx_time, venue, stage,
                             int(school_a_id) if school_a_id else None,
                             int(school_b_id) if school_b_id else None,
                             placeholder_a, placeholder_b,
@@ -1049,6 +1053,7 @@ class SportsHandler(BaseHTTPRequestHandler):
                 sport_id = int(data.get("sport_id"))
                 match_date = data.get("match_date")
                 match_time = data.get("match_time")
+                approx_time = (data.get("approx_time") or "").strip()
                 venue = (data.get("venue") or "").strip()
                 stage = (data.get("stage") or "สาย A").strip()
                 school_a_id = data.get("school_a_id") or None
@@ -1057,7 +1062,7 @@ class SportsHandler(BaseHTTPRequestHandler):
                 conn.execute(
                     """
                     UPDATE matches
-                    SET sport_id = ?, match_date = ?, match_time = ?, venue = ?, stage = ?,
+                    SET sport_id = ?, match_date = ?, match_time = ?, approx_time = ?, venue = ?, stage = ?,
                         school_a_id = ?, school_b_id = ?, referee_id = ?
                     WHERE id = ?
                     """,
@@ -1065,6 +1070,7 @@ class SportsHandler(BaseHTTPRequestHandler):
                         sport_id,
                         match_date,
                         match_time,
+                        approx_time,
                         venue,
                         stage,
                         int(school_a_id) if school_a_id else None,

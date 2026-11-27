@@ -1,19 +1,21 @@
 <!DOCTYPE html>
 <html lang="th">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ระบบรายงานผลคะแนนกีฬาออนไลน์ | SportScore Pro (Firebase)</title>
+  <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
+
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
         <span class="brand-logo">🏆</span>
         <div>
-          <h1>SportScore Pro</h1>
-          <p class="subtitle">ระบบรายงานคะแนนสด &amp; จัดการแข่งขันกีฬาออนไลน์ (Real-time Firebase)</p>
+          <h1>กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล</h1>
+          <p class="subtitle">ระบบรายงานคะแนนสด &amp; จัดการแข่งขันกีฬาออนไลน์ (Real-time)</p>
         </div>
       </div>
       <nav class="nav-tabs" id="mainNav">
@@ -21,10 +23,10 @@
           <span class="live-dot-nav"></span> คะแนนสด &amp; ผลการแข่ง
         </button>
         <button class="nav-btn" data-tab="schedule">📅 ตารางแข่ง &amp; สายไขว้</button>
-        <button class="nav-btn" data-tab="cert">🏅 เกียรติบัตร</button>
-        <button class="nav-btn" data-tab="contacts">📞 ผู้ประสานงาน</button>
         <button class="nav-btn" data-tab="referee">🧑‍⚖️ กรรมการตัดสิน</button>
         <button class="nav-btn" data-tab="school">🏫 โรงเรียนส่งรายชื่อ</button>
+        <button class="nav-btn" data-tab="contacts">📞 ผู้ประสานงาน</button>
+        <button class="nav-btn" data-tab="cert">🏅 เกียรติบัตร</button>
         <button class="nav-btn" data-tab="admin">⚙️ แอดมิน</button>
       </nav>
     </div>
@@ -36,7 +38,8 @@
     <!-- Config Warning Banner -->
     <div id="configWarning" class="card hidden" style="border-color:#f59e0b;background:#fffbeb;">
       <h3 style="color:#b45309;">⚠️ ยังไม่ได้ตั้งค่า Firebase Config</h3>
-      <p>กรุณาเปิดไฟล์ <code>docs/firebase-config.js</code> แล้วนำค่า <code>firebaseConfig</code> จาก Firebase Console มาวางแทนที่ <code>YOUR_API_KEY</code> ก่อนใช้งานออนไลน์ครับ (ดูคู่มือในไฟล์ <code>README.md</code>)</p>
+      <p>กรุณาเปิดไฟล์ <code>docs/firebase-config.js</code> แล้วนำค่า <code>firebaseConfig</code> จาก Firebase Console
+        มาวางแทนที่ <code>YOUR_API_KEY</code> ก่อนใช้งานออนไลน์ครับ (ดูคู่มือในไฟล์ <code>README.md</code>)</p>
     </div>
 
     <!-- ==================== 1. LIVE SCORE & RESULTS ==================== -->
@@ -98,14 +101,18 @@
 
       <div class="card">
         <div class="card-header">
-          <h3>🗓️ ตารางการแข่งขันแยกตามวัน</h3>
+          <div>
+            <h3>🗓️ ตารางการแข่งขันแยกตามวัน</h3>
+            <p class="muted" style="font-size:0.82rem;margin-top:2px;">💡 แข่งขันเรียงตามลำดับคู่ของแต่ละสนาม
+              (คู่ต่อไปลงแข่งขันต่อเนื่องจากคู่ก่อนหน้า)</p>
+          </div>
           <div id="dateTabs" class="pill-tabs"></div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>เวลา</th>
+                <th>ลำดับคู่</th>
                 <th>ชนิดกีฬา</th>
                 <th>รอบ / สาย</th>
                 <th>คู่การแข่งขัน</th>
@@ -226,7 +233,8 @@
               <div class="form-grid" style="margin-top: 16px;">
                 <div class="form-group">
                   <label>ช่วงเวลา / เซ็ต / นาที</label>
-                  <input type="text" id="consolePeriod" class="text-input" placeholder="เช่น ครึ่งแรก น.25 หรือ เซ็ต 2" />
+                  <input type="text" id="consolePeriod" class="text-input"
+                    placeholder="เช่น ครึ่งแรก น.25 หรือ เซ็ต 2" />
                 </div>
                 <div class="form-group">
                   <label>บันทึกเหตุการณ์ / หมายเหตุ</label>
@@ -235,12 +243,16 @@
               </div>
 
               <div class="console-actions">
-                <button type="button" class="btn btn-danger" onclick="saveMatchScore('LIVE')">🔴 อัปเดตคะแนนสด (LIVE)</button>
-                <button type="button" class="btn btn-success" onclick="saveMatchScore('FINISHED')">✅ ยืนยันจบการแข่งขัน</button>
+                <button type="button" class="btn btn-danger" onclick="saveMatchScore('LIVE')">🔴 อัปเดตคะแนนสด
+                  (LIVE)</button>
+                <button type="button" class="btn btn-success" onclick="saveMatchScore('FINISHED')">✅
+                  ยืนยันจบการแข่งขัน</button>
               </div>
               <div class="console-actions" style="margin-top: 8px;">
-                <button type="button" class="btn btn-warning btn-sm" onclick="resetMatchToUpcoming()">🔄 ยกเลิกการแข่ง / รีเซ็ตกลับเป็นรอแข่ง</button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="closeRefConsole()">↩️ ปิดแผงตัดสิน / เลือกคู่ใหม่</button>
+                <button type="button" class="btn btn-warning btn-sm" onclick="resetMatchToUpcoming()">🔄 ยกเลิกการแข่ง /
+                  รีเซ็ตกลับเป็นรอแข่ง</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="closeRefConsole()">↩️ ปิดแผงตัดสิน /
+                  เลือกคู่ใหม่</button>
               </div>
             </div>
           </div>
@@ -253,7 +265,8 @@
       <div class="section-header">
         <div>
           <h2>🏫 ระบบส่งรายชื่อนักกีฬาประจำโรงเรียน</h2>
-          <p class="muted">ล็อกอินด้วยบัญชีโรงเรียน • ระบบ Firestore Security Rules ป้องกันไม่ให้เห็นหรือลบข้อมูลโรงเรียนอื่น</p>
+          <p class="muted">ล็อกอินด้วยบัญชีโรงเรียน • ระบบ Firestore Security Rules
+            ป้องกันไม่ให้เห็นหรือลบข้อมูลโรงเรียนอื่น</p>
         </div>
       </div>
 
@@ -268,7 +281,8 @@
           </div>
           <div class="form-group">
             <label>รหัสผ่านประจำโรงเรียน</label>
-            <input type="password" id="schoolPwdInput" class="text-input" placeholder="รหัสผ่านที่แอดมินออกให้" required />
+            <input type="password" id="schoolPwdInput" class="text-input" placeholder="รหัสผ่านที่แอดมินออกให้"
+              required />
           </div>
           <button type="submit" class="btn btn-primary full-width">เข้าสู่ระบบโรงเรียน</button>
         </form>
@@ -322,17 +336,20 @@
             <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
             <h3>📥 นำเข้าหลายคนพร้อมกัน (Excel / CSV)</h3>
             <p class="muted" style="margin-bottom: 10px;">
-              เลือก <strong>ชนิดกีฬา / ช่วงชั้น</strong> ด้านบนไว้ก่อน แล้วอัปโหลดไฟล์ <code>.csv</code> หรือก๊อปปี้จาก Excel มาวางได้ทันที
+              เลือก <strong>ชนิดกีฬา / ช่วงชั้น</strong> ด้านบนไว้ก่อน แล้วอัปโหลดไฟล์ <code>.csv</code> หรือก๊อปปี้จาก
+              Excel มาวางได้ทันที
             </p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-              <button type="button" class="btn btn-outline btn-sm" id="downloadCsvTplBtn">📄 ดาวน์โหลดไฟล์ตัวอย่าง (.csv)</button>
+              <button type="button" class="btn btn-outline btn-sm" id="downloadCsvTplBtn">📄 ดาวน์โหลดไฟล์ตัวอย่าง
+                (.csv)</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer;">
                 📂 เลือกไฟล์ .csv
                 <input type="file" id="csvAthleteFile" accept=".csv,.txt" style="display:none;" />
               </label>
             </div>
             <div class="form-group">
-              <textarea id="bulkAthleteText" class="text-input" rows="4" placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ (คอลัมน์: ชื่อ-นามสกุล, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง)&#10;เช่น:&#10;ด.ช.สมชาย ใจสู้	ช่วงชั้นที่ 2	10	กองหน้า&#10;ด.ช.สมศักดิ์ รักเรียน	ช่วงชั้นที่ 2	7	กองกลาง"></textarea>
+              <textarea id="bulkAthleteText" class="text-input" rows="4"
+                placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ (คอลัมน์: ชื่อ-นามสกุล, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง)&#10;เช่น:&#10;ด.ช.สมชาย ใจสู้	ช่วงชั้นที่ 2	10	กองหน้า&#10;ด.ช.สมศักดิ์ รักเรียน	ช่วงชั้นที่ 2	7	กองกลาง"></textarea>
             </div>
             <button type="button" class="btn btn-success full-width" id="bulkImportBtn">📥 นำเข้าข้อมูลทั้งหมด</button>
           </div>
@@ -417,14 +434,48 @@
                     <input type="date" id="admMatchDate" class="text-input" value="2026-12-01" required />
                   </div>
                   <div class="form-group">
-                    <label>เวลา</label>
-                    <input type="time" id="admMatchTime" class="text-input" value="09:00" required />
+                    <label>ลำดับคู่แข่งขัน</label>
+                    <div style="display:flex;gap:6px;">
+                      <input type="text" id="admMatchTime" class="text-input"
+                        placeholder="เช่น คู่ที่ 1, คู่ที่ 2, คู่ที่ 3..." value="คู่ที่ 1" required />
+                      <button type="button" id="admNextMatchOrderBtn" class="btn btn-outline btn-sm" title="เลื่อนเป็นคู่ถัดไป" style="white-space:nowrap;">+1 คู่</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label>เวลาโดยประมาณ (ไม่ระบุก็ได้)</label>
+                    <input type="text" id="admMatchApproxTime" class="text-input"
+                      placeholder="เช่น 09:00 น. (เว้นว่างได้)" />
+                  </div>
+                </div>
+                <div class="form-group" style="margin-top:-6px;">
+                  <label style="font-size:0.78rem;color:var(--muted);">⚡ กดเลือกเวลาด่วน (เลือกชั่วโมง + นาที):</label>
+                  <div class="quick-time-chips" id="admQuickTimeChips" style="margin-bottom:6px;">
+                    <button type="button" class="chip-btn" data-hour="08">08:</button>
+                    <button type="button" class="chip-btn" data-hour="09">09:</button>
+                    <button type="button" class="chip-btn" data-hour="10">10:</button>
+                    <button type="button" class="chip-btn" data-hour="11">11:</button>
+                    <button type="button" class="chip-btn" data-hour="12">12:</button>
+                    <button type="button" class="chip-btn" data-hour="13">13:</button>
+                    <button type="button" class="chip-btn" data-hour="14">14:</button>
+                    <button type="button" class="chip-btn" data-hour="15">15:</button>
+                    <button type="button" class="chip-btn" data-hour="16">16:</button>
+                  </div>
+                  <div class="quick-time-chips" id="admQuickMinChips">
+                    <button type="button" class="chip-btn" data-min="00">:00</button>
+                    <button type="button" class="chip-btn" data-min="10">:10</button>
+                    <button type="button" class="chip-btn" data-min="15">:15</button>
+                    <button type="button" class="chip-btn" data-min="20">:20</button>
+                    <button type="button" class="chip-btn" data-min="30">:30</button>
+                    <button type="button" class="chip-btn" data-min="40">:40</button>
+                    <button type="button" class="chip-btn" data-min="45">:45</button>
+                    <button type="button" class="chip-btn" data-min="50">:50</button>
+                    <button type="button" class="chip-btn chip-clear" data-clear="1">✕ ล้าง</button>
                   </div>
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
-                    <label>สนามแข่งขัน</label>
-                    <input type="text" id="admMatchVenue" class="text-input" placeholder="เช่น สนามฟุตบอล 1" required />
+                    <label>สนามแข่งขัน (ไม่ระบุก็ได้)</label>
+                    <input type="text" id="admMatchVenue" class="text-input" placeholder="เช่น สนาม 1 (เว้นว่างได้)" />
                   </div>
                   <div class="form-group">
                     <label>รอบ / สาย</label>
@@ -445,20 +496,33 @@
                     </select>
                   </div>
                 </div>
+                <div class="form-group" style="margin-top:-6px;">
+                  <label style="font-size:0.78rem;color:var(--muted);">📍 กดเลือกสนามด่วน:</label>
+                  <div class="quick-time-chips" id="admQuickVenueChips">
+                    <button type="button" class="chip-btn" data-venue="สนาม 1 (โรงเรียนบ้านพัฒนาสามัคคี)">สนาม 1 (ร.ร.บ้านพัฒนาสามัคคี)</button>
+                    <button type="button" class="chip-btn" data-venue="สนาม 2 (โรงเรียนบ้านพัฒนาสามัคคี)">สนาม 2 (ร.ร.บ้านพัฒนาสามัคคี)</button>
+                    <button type="button" class="chip-btn" data-venue="สนาม 3 (โรงเรียนเจียงทองพิทยาคม)">สนาม 3 (ร.ร.เจียงทองพิทยาคม)</button>
+                    <button type="button" class="chip-btn chip-clear" data-venue="">✕ ล้าง</button>
+                  </div>
+                </div>
                 <div class="form-group">
                   <label>เพิ่มสาย/รอบใหม่ (กรณีไม่มีในรายการ)</label>
                   <div style="display:flex;gap:8px;">
-                    <input type="text" id="admCustomStageInput" class="text-input" placeholder="เช่น สาย I, สาย 1, รอบคัดเลือก" />
-                    <button type="button" class="btn btn-outline btn-sm" id="admAddStageBtn" style="white-space:nowrap;">➕ เพิ่มสาย</button>
+                    <input type="text" id="admCustomStageInput" class="text-input"
+                      placeholder="เช่น สาย I, สาย 1, รอบคัดเลือก" />
+                    <button type="button" class="btn btn-outline btn-sm" id="admAddStageBtn"
+                      style="white-space:nowrap;">➕ เพิ่มสาย</button>
                   </div>
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
                     <label>โรงเรียนฝั่ง A</label>
+                    <input type="text" id="admMatchSearchA" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง A..." style="margin-bottom:6px;" />
                     <select id="admMatchTeamA" class="select-input"></select>
                   </div>
                   <div class="form-group">
                     <label>โรงเรียนฝั่ง B</label>
+                    <input type="text" id="admMatchSearchB" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง B..." style="margin-bottom:6px;" />
                     <select id="admMatchTeamB" class="select-input"></select>
                   </div>
                 </div>
@@ -477,21 +541,24 @@
                   <select id="admMatchRef" class="select-input"></select>
                 </div>
                 <div style="display:flex;gap:8px;">
-                  <button type="submit" class="btn btn-primary full-width" id="admMatchSubmitBtn">เพิ่มคู่แข่งขัน</button>
-                  <button type="button" class="btn btn-outline hidden" id="admMatchCancelEditBtn" style="white-space:nowrap;">ยกเลิก</button>
+                  <button type="submit" class="btn btn-primary full-width"
+                    id="admMatchSubmitBtn">เพิ่มคู่แข่งขัน</button>
+                  <button type="button" class="btn btn-outline hidden" id="admMatchCancelEditBtn"
+                    style="white-space:nowrap;">ยกเลิก</button>
                 </div>
               </form>
             </div>
             <div class="card">
               <div class="card-header">
                 <h3>📋 รายการแข่งขันทั้งหมด</h3>
-                <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 ส่งออกสรุปผลแข่ง (CSV)</button>
+                <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 ส่งออกสรุปผลแข่ง
+                  (CSV)</button>
               </div>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>วัน/เวลา</th>
+                      <th>วัน / ลำดับคู่</th>
                       <th>กีฬา/สาย</th>
                       <th>คู่แข่งขัน</th>
                       <th>กรรมการ</th>
@@ -513,12 +580,14 @@
               <form id="adminAddSchoolForm">
                 <div class="form-group">
                   <label>ชื่อโรงเรียนเต็ม</label>
-                  <input type="text" id="admSchoolName" class="text-input" placeholder="เช่น โรงเรียนสวนกุหลาบวิทยาลัย" required />
+                  <input type="text" id="admSchoolName" class="text-input" placeholder="เช่น โรงเรียนสวนกุหลาบวิทยาลัย"
+                    required />
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
-                    <label>ชื่อย่อ</label>
-                    <input type="text" id="admSchoolShort" class="text-input" placeholder="เช่น สวนกุหลาบ" required />
+                    <label>ชื่อย่อ (ไม่บังคับ)</label>
+                    <input type="text" id="admSchoolShort" class="text-input"
+                      placeholder="เช่น สาธิตฯ (ถ้าไม่ใส่จะใช้ชื่อเต็ม)" />
                   </div>
                   <div class="form-group">
                     <label>ผู้ประสานงาน</label>
@@ -527,7 +596,8 @@
                 </div>
                 <div class="form-group">
                   <label>รหัสผ่านสำหรับโรงเรียนเข้าใช้งาน (อย่างน้อย 6 ตัว)</label>
-                  <input type="text" id="admSchoolPass" class="text-input" placeholder="เช่น skr1234" minlength="6" required />
+                  <input type="text" id="admSchoolPass" class="text-input" placeholder="เช่น skr1234" minlength="6"
+                    required />
                 </div>
                 <button type="submit" class="btn btn-primary full-width">สร้างโรงเรียน &amp; บัญชี</button>
               </form>
@@ -535,23 +605,30 @@
               <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
               <h3>📥 เพิ่มโรงเรียนหลายคน (Excel / CSV)</h3>
               <p class="muted" style="margin-bottom: 10px;">
-                คอลัมน์: <code>ชื่อโรงเรียนเต็ม</code>, <code>ชื่อย่อ</code>, <code>รหัสผ่าน 6 ตัว+ (เว้นว่าง=สุ่มอัตโนมัติ)</code>, <code>ผู้ประสานงาน</code>
+                คอลัมน์: <code>ชื่อโรงเรียนเต็ม</code>, <code>ชื่อย่อ</code>,
+                <code>รหัสผ่าน 6 ตัว+ (เว้นว่าง=สุ่มอัตโนมัติ)</code>, <code>ผู้ประสานงาน</code>
               </p>
               <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <button type="button" class="btn btn-outline btn-sm" id="downloadSchoolCsvBtn">📄 ดาวน์โหลดตัวอย่าง (.csv)</button>
+                <button type="button" class="btn btn-outline btn-sm" id="downloadSchoolCsvBtn">📄 ดาวน์โหลดตัวอย่าง
+                  (.csv)</button>
                 <label class="btn btn-outline btn-sm" style="cursor:pointer;">
                   📂 เลือกไฟล์ .csv
                   <input type="file" id="csvSchoolFile" accept=".csv,.txt" style="display:none;" />
                 </label>
               </div>
               <div class="form-group">
-                <textarea id="bulkSchoolText" class="text-input" rows="4" placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ได้เลย (ถ้าเว้นช่องรหัสผ่าน ระบบจะสุ่มรหัสให้ทันที)&#10;เช่น:&#10;โรงเรียนสาธิตจุฬา	สาธิตจุฬา		อ.สมศรี&#10;โรงเรียนหอวัง	หอวัง	hw8080	อ.มานพ"></textarea>
+                <textarea id="bulkSchoolText" class="text-input" rows="4"
+                  placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ได้เลย (ถ้าเว้นช่องรหัสผ่าน ระบบจะสุ่มรหัสให้ทันที)&#10;เช่น:&#10;โรงเรียนสาธิตจุฬา	สาธิตจุฬา		อ.สมศรี&#10;โรงเรียนหอวัง	หอวัง	hw8080	อ.มานพ"></textarea>
               </div>
-              <button type="button" class="btn btn-success full-width" id="bulkSchoolImportBtn">📥 นำเข้าโรงเรียนทั้งหมด</button>
+              <button type="button" class="btn btn-success full-width" id="bulkSchoolImportBtn">📥
+                นำเข้าโรงเรียนทั้งหมด</button>
               <div id="admBulkSchoolResult" class="demo-hint hidden" style="margin-top:10px;"></div>
             </div>
             <div class="card">
-              <h3>🏫 รายชื่อโรงเรียน</h3>
+              <div class="card-header">
+                <h3>🏫 รายชื่อโรงเรียน</h3>
+                <button type="button" class="btn btn-outline btn-sm" id="exportSchoolsCsvBtn">📥 ส่งออก Excel (CSV)</button>
+              </div>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
@@ -581,7 +658,8 @@
                 <div class="form-grid">
                   <div class="form-group">
                     <label>ระดับช่วงชั้น (เลือกหรือพิมพ์เอง)</label>
-                    <input type="text" id="admSportCat" list="stageLevelList" class="text-input" placeholder="เช่น ช่วงชั้นที่ 2" required />
+                    <input type="text" id="admSportCat" list="stageLevelList" class="text-input"
+                      placeholder="เช่น ช่วงชั้นที่ 2" required />
                     <datalist id="stageLevelList">
                       <option value="อนุบาล">
                       <option value="ช่วงชั้นที่ 1">
@@ -656,7 +734,8 @@
                   </div>
                   <div class="form-group">
                     <label>รหัสผ่าน (อย่างน้อย 6 ตัว)</label>
-                    <input type="text" id="admRefPass" class="text-input" placeholder="ref1234" minlength="6" required />
+                    <input type="text" id="admRefPass" class="text-input" placeholder="ref1234" minlength="6"
+                      required />
                   </div>
                 </div>
                 <button type="submit" class="btn btn-primary full-width">เพิ่มกรรมการ &amp; บัญชี</button>
@@ -665,19 +744,23 @@
               <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
               <h3>📥 เพิ่มกรรมการหลายคน (Excel / CSV)</h3>
               <p class="muted" style="margin-bottom: 10px;">
-                คอลัมน์: <code>ชื่อ-นามสกุล</code>, <code>รหัสผ่าน (6 ตัวขึ้นไป)</code>, <code>ความเชี่ยวชาญ</code>, <code>อีเมล (เว้นว่างได้)</code>
+                คอลัมน์: <code>ชื่อ-นามสกุล</code>, <code>รหัสผ่าน (6 ตัวขึ้นไป)</code>, <code>ความเชี่ยวชาญ</code>,
+                <code>อีเมล (เว้นว่างได้)</code>
               </p>
               <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                <button type="button" class="btn btn-outline btn-sm" id="downloadRefCsvBtn">📄 ดาวน์โหลดตัวอย่าง (.csv)</button>
+                <button type="button" class="btn btn-outline btn-sm" id="downloadRefCsvBtn">📄 ดาวน์โหลดตัวอย่าง
+                  (.csv)</button>
                 <label class="btn btn-outline btn-sm" style="cursor:pointer;">
                   📂 เลือกไฟล์ .csv
                   <input type="file" id="csvRefFile" accept=".csv,.txt" style="display:none;" />
                 </label>
               </div>
               <div class="form-group">
-                <textarea id="bulkRefText" class="text-input" rows="4" placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ได้เลย&#10;เช่น:&#10;กรรมการ สมชาย	ref1111	ฟุตบอล&#10;กรรมการ มานี	ref2222	วอลเลย์บอล"></textarea>
+                <textarea id="bulkRefText" class="text-input" rows="4"
+                  placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ได้เลย&#10;เช่น:&#10;กรรมการ สมชาย	ref1111	ฟุตบอล&#10;กรรมการ มานี	ref2222	วอลเลย์บอล"></textarea>
               </div>
-              <button type="button" class="btn btn-success full-width" id="bulkRefImportBtn">📥 นำเข้ากรรมการทั้งหมด</button>
+              <button type="button" class="btn btn-success full-width" id="bulkRefImportBtn">📥
+                นำเข้ากรรมการทั้งหมด</button>
             </div>
             <div class="card">
               <h3>🧑‍⚖️ รายชื่อกรรมการ</h3>
@@ -704,9 +787,14 @@
             <div class="card-header">
               <h3>🏃 รายชื่อนักกีฬาที่ส่งเข้าแข่งขันทั้งหมด (<span id="admAthleteTotal">0</span> คน)</h3>
               <div class="controls-row">
-                <input type="text" id="admAthSearch" class="text-input" placeholder="🔍 ค้นหาชื่อ..." style="width:160px;" />
-                <select id="admAthSchoolFilter" class="select-input"><option value="ALL">ทุกโรงเรียน</option></select>
-                <select id="admAthSportFilter" class="select-input"><option value="ALL">ทุกชนิดกีฬา</option></select>
+                <input type="text" id="admAthSearch" class="text-input" placeholder="🔍 ค้นหาชื่อ..."
+                  style="width:160px;" />
+                <select id="admAthSchoolFilter" class="select-input">
+                  <option value="ALL">ทุกโรงเรียน</option>
+                </select>
+                <select id="admAthSportFilter" class="select-input">
+                  <option value="ALL">ทุกชนิดกีฬา</option>
+                </select>
                 <button type="button" class="btn btn-outline btn-sm" id="admExportAthletesBtn">📤 Export CSV</button>
               </div>
             </div>
@@ -734,7 +822,8 @@
           <div class="two-col-grid">
             <div class="card">
               <h3>🏅 ตั้งค่ารูปแบบและแม่แบบเกียรติบัตร (ส่วนกลาง)</h3>
-              <p class="muted" style="margin-bottom: 14px;">เมื่อแอดมินบันทึกแล้ว ทุกโรงเรียนจะใช้แม่แบบและข้อความนี้ในการสั่งพิมพ์เกียรติบัตร</p>
+              <p class="muted" style="margin-bottom: 14px;">เมื่อแอดมินบันทึกแล้ว
+                ทุกโรงเรียนจะใช้แม่แบบและข้อความนี้ในการสั่งพิมพ์เกียรติบัตร</p>
               <div class="form-group">
                 <label>🎨 รูปแบบเกียรติบัตร</label>
                 <select id="certTemplateMode" class="select-input">
@@ -753,7 +842,8 @@
                   <button type="button" class="btn btn-outline btn-sm" id="certClearBgBtn">ลบรูปแม่แบบ</button>
                   <span id="certBgStatus" class="muted"></span>
                 </div>
-                <input type="url" id="certBgUrlInput" class="text-input" placeholder="หรือวางลิงก์รูปภาพจากภายนอก เช่น https://.../certificate.png" />
+                <input type="url" id="certBgUrlInput" class="text-input"
+                  placeholder="หรือวางลิงก์รูปภาพจากภายนอก เช่น https://.../certificate.png" />
               </div>
               <div class="form-grid" style="align-items:center;">
                 <div class="form-group">
@@ -768,7 +858,8 @@
               </div>
               <div class="form-group">
                 <label>ชื่อรายการแข่งขัน</label>
-                <input type="text" id="certEvent" class="text-input" value="การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569" />
+                <input type="text" id="certEvent" class="text-input"
+                  value="การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569" />
               </div>
               <div class="form-grid">
                 <div class="form-group">
@@ -780,7 +871,8 @@
                   <input type="text" id="certSigner" class="text-input" value="ประธานคณะกรรมการจัดการแข่งขัน" />
                 </div>
               </div>
-              <button type="button" class="btn btn-primary full-width" id="saveCertConfigBtn">💾 บันทึกการตั้งค่าเกียรติบัตร</button>
+              <button type="button" class="btn btn-primary full-width" id="saveCertConfigBtn">💾
+                บันทึกการตั้งค่าเกียรติบัตร</button>
             </div>
 
             <div>
@@ -817,7 +909,8 @@
                 </div>
                 <div class="form-group">
                   <label>หน้าที่ / ตำแหน่ง / สนาม</label>
-                  <input type="text" id="coordRole" class="text-input" placeholder="เช่น ผู้ประสานงานสนามฟุตบอล" required />
+                  <input type="text" id="coordRole" class="text-input" placeholder="เช่น ผู้ประสานงานสนามฟุตบอล"
+                    required />
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
@@ -870,14 +963,18 @@
           <div id="certAuthGate">
             <h3>🔒 สงวนสิทธิ์เฉพาะโรงเรียนของตนเอง</h3>
             <p class="muted" style="margin-bottom:14px;">
-              ด้านขวาคือ <strong>ตัวอย่างเกียรติบัตร</strong> • กรุณาเข้าสู่ระบบด้วยบัญชีโรงเรียนของคุณเพื่อดึงรายชื่อนักกีฬาของโรงเรียนตนเองมาออกเกียรติบัตร (ที่ 1, 2, 3 หรือเข้าร่วมการแข่งขัน)
+              ด้านขวาคือ <strong>ตัวอย่างเกียรติบัตร</strong> •
+              กรุณาเข้าสู่ระบบด้วยบัญชีโรงเรียนของคุณเพื่อดึงรายชื่อนักกีฬาของโรงเรียนตนเองมาออกเกียรติบัตร (ที่ 1, 2, 3
+              หรือเข้าร่วมการแข่งขัน)
             </p>
-            <button type="button" class="btn btn-primary full-width" onclick="document.querySelector('[data-tab=school]').click()">🏫 ไปหน้าเข้าสู่ระบบโรงเรียน</button>
+            <button type="button" class="btn btn-primary full-width"
+              onclick="document.querySelector('[data-tab=school]').click()">🏫 ไปหน้าเข้าสู่ระบบโรงเรียน</button>
           </div>
 
           <div id="certSchoolControls" class="hidden">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-              <h3 style="margin:0;">🏅 ออกเกียรติบัตร: <span id="certSchoolTitle" style="color:var(--primary);"></span></h3>
+              <h3 style="margin:0;">🏅 ออกเกียรติบัตร: <span id="certSchoolTitle" style="color:var(--primary);"></span>
+              </h3>
             </div>
 
             <div class="form-group">
@@ -885,7 +982,8 @@
               <select id="certFilterSport" class="select-input" style="margin-bottom:8px;">
                 <option value="ALL">ทุกชนิดกีฬา</option>
               </select>
-              <div class="table-wrap" style="max-height:210px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;">
+              <div class="table-wrap"
+                style="max-height:210px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;">
                 <table class="data-table">
                   <thead>
                     <tr>
@@ -921,8 +1019,10 @@
             </div>
 
             <div style="display:flex;flex-direction:column;gap:8px;">
-              <button type="button" class="btn btn-outline full-width" onclick="printSingleCert()">🖨️ พิมพ์ใบนี้ (1 คน)</button>
-              <button type="button" class="btn btn-primary full-width" id="certBatchPrintBtn">🖨️ พิมพ์ที่เลือกทั้งหมด (<span id="certSelectedCount">0</span> คน)</button>
+              <button type="button" class="btn btn-outline full-width" onclick="printSingleCert()">🖨️ พิมพ์ใบนี้ (1
+                คน)</button>
+              <button type="button" class="btn btn-primary full-width" id="certBatchPrintBtn">🖨️ พิมพ์ที่เลือกทั้งหมด
+                (<span id="certSelectedCount">0</span> คน)</button>
             </div>
           </div>
         </div>
@@ -992,7 +1092,43 @@
     </section>
   </main>
 
-  <div id="tiebreakerModal" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
+  <!-- Floating Staff Chat Widget -->
+  <div id="staffChatFab" style="position:fixed;bottom:24px;right:24px;z-index:9990;">
+    <button type="button" id="staffChatToggleBtn" class="btn btn-primary" style="border-radius:50px;box-shadow:0 8px 24px rgba(0,0,0,0.22);padding:10px 18px;display:flex;align-items:center;gap:8px;font-size:0.95rem;">
+      <span>💬</span>
+      <span>แชตประสานงาน</span>
+      <span id="staffChatBadge" class="badge" style="background:#ef4444;color:#fff;border-radius:12px;padding:2px 6px;font-size:0.7rem;display:none;">ใหม่</span>
+    </button>
+  </div>
+
+  <div id="staffChatModal" class="hidden" style="position:fixed;bottom:80px;right:24px;z-index:9995;width:360px;max-width:calc(100vw - 32px);height:480px;max-height:calc(100vh - 120px);box-shadow:0 18px 40px rgba(0,0,0,0.25);border-radius:14px;background:var(--card-bg, #fff);border:1px solid var(--border, #e2e8f0);display:flex;flex-direction:column;overflow:hidden;">
+    <div style="background:#0f172a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:1.1rem;">💬</span>
+        <div>
+          <div style="font-weight:700;font-size:0.92rem;">แชตประสานงานเจ้าหน้าที่</div>
+          <div id="staffChatRoleDisplay" style="font-size:0.72rem;color:#94a3b8;">เฉพาะแอดมิน, กรรมการ, โรงเรียน</div>
+        </div>
+      </div>
+      <button type="button" id="staffChatCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:1.2rem;cursor:pointer;padding:0 4px;">&times;</button>
+    </div>
+
+    <div id="staffChatLoginNotice" class="hidden" style="background:#fef3c7;color:#92400e;padding:12px 14px;font-size:0.8rem;text-align:center;border-bottom:1px solid #fde68a;">
+      🔒 คุณยังไม่ได้เข้าสู่ระบบ (กรุณาเข้าสู่ระบบในแท็บแอดมิน, กรรมการ หรือโรงเรียน เพื่อร่วมพิมพ์ประสานงาน)
+    </div>
+
+    <div id="staffChatMessages" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f8fafc;">
+      <div class="empty-state" style="margin:auto;font-size:0.82rem;">ยังไม่มีข้อความประสานงาน</div>
+    </div>
+
+    <form id="staffChatForm" style="padding:10px 12px;background:#fff;border-top:1px solid #e2e8f0;display:flex;gap:6px;">
+      <input type="text" id="staffChatInput" class="text-input" placeholder="พิมพ์ข้อความประสานงาน..." style="flex:1;font-size:0.88rem;" required />
+      <button type="submit" class="btn btn-primary btn-sm" id="staffChatSendBtn" style="white-space:nowrap;">ส่ง</button>
+    </form>
+  </div>
+
+  <div id="tiebreakerModal" class="hidden"
+    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
     <div class="card" style="max-width:460px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
       <h3 style="margin-bottom:8px;">⚖️ ผลคะแนนเสมอกัน — เลือกผลตัดสิน</h3>
       <p id="tiebreakerDesc" class="muted" style="margin-bottom:16px;"></p>
@@ -1000,11 +1136,13 @@
         <button type="button" class="btn btn-primary" id="tieBtnA"></button>
         <button type="button" class="btn btn-primary" id="tieBtnB"></button>
         <button type="button" class="btn btn-outline" id="tieBtnDraw">🤝 เสมอ (ไม่มีผู้ชนะ / แบ่งแต้มในสาย)</button>
-        <button type="button" class="btn btn-sm" id="tieBtnCancel" style="background:#f1f5f9;color:#475569;">ยกเลิก</button>
+        <button type="button" class="btn btn-sm" id="tieBtnCancel"
+          style="background:#f1f5f9;color:#475569;">ยกเลิก</button>
       </div>
     </div>
   </div>
 
   <script type="module" src="./app.js"></script>
 </body>
+
 </html>

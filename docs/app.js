@@ -120,7 +120,7 @@ function startRealtimePublicListeners() {
   onSnapshot(collection(db, "matches"), (snap) => {
     state.matches = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (a.matchDate + a.matchTime).localeCompare(b.matchDate + b.matchTime));
+      .sort((a, b) => (a.matchDate + " " + a.matchTime).localeCompare(b.matchDate + " " + b.matchTime, undefined, { numeric: true }));
     renderAllPublicViews();
     renderRefMatchList();
     if (state.selectedMatchId) syncActiveRefConsole();
@@ -208,11 +208,7 @@ function populateDropdowns() {
     if (admSport.value) refreshStageOptionsForSport(admSport.value);
   }
 
-  const schoolOpts =
-    `<option value="">-- รอผลสาย / ไม่ระบุ --</option>` +
-    state.schools.map((s) => `<option value="${s.id}">${esc(s.shortName)}</option>`).join("");
-  document.getElementById("admMatchTeamA").innerHTML = schoolOpts;
-  document.getElementById("admMatchTeamB").innerHTML = schoolOpts;
+  renderMatchTeamSelects();
 
   const schoolLoginSel = document.getElementById("schoolLoginSelect");
   if (schoolLoginSel) {
@@ -292,9 +288,18 @@ function renderLiveTab() {
           </div>
         </div>
         <div class="match-footer">
-          <span>📍 ${esc(m.venue)} (${esc(m.matchDate)} ${esc(m.matchTime)})</span>
+          <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
           <span>${esc(m.periodInfo || m.notes || sp.scoreUnit)}</span>
         </div>
+        ${
+          m.lastUpdatedByName && m.status !== "UPCOMING"
+            ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">${
+                m.activeRefereeName && m.lastUpdatedByName !== m.activeRefereeName
+                  ? `🤝 ช่วยบันทึกคะแนนโดย: <strong>${esc(m.lastUpdatedByName)}</strong> (ผู้ตัดสินหลัก: ${esc(m.activeRefereeName)})`
+                  : `👤 บันทึกคะแนนโดย: ${esc(m.lastUpdatedByName)}`
+              }</div>`
+            : ""
+        }
       </div>`;
     })
     .join("");
@@ -418,11 +423,11 @@ function renderScheduleTab() {
           const sp = getSport(m.sportId);
           return `
           <tr>
-            <td><strong>${esc(m.matchTime)}</strong></td>
+            <td><strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<br><span class="muted" style="font-size:0.78rem;">🕒 ${esc(m.approxTime)}</span>` : ""}</td>
             <td>${esc(sp.icon)} ${esc(sp.name)}</td>
             <td><span class="badge badge-info">${esc(m.stage)}</span></td>
             <td><strong>${esc(teamLabel(m, "A"))}</strong> vs <strong>${esc(teamLabel(m, "B"))}</strong></td>
-            <td>${esc(m.venue)}</td>
+            <td>${esc(m.venue || "-")}</td>
             <td>${m.status === "UPCOMING" ? statusBadge("UPCOMING") : `<strong>${m.scoreA} - ${m.scoreB}</strong> ${statusBadge(m.status)}`}</td>
           </tr>`;
         })
@@ -473,7 +478,7 @@ function renderScheduleTab() {
           .map(
             (m) => `
           <div class="bracket-match">
-            <div class="muted" style="font-size:0.78rem;margin-bottom:4px;">📅 ${esc(m.matchDate)} ${esc(m.matchTime)} • ${esc(m.venue)}</div>
+            <div class="muted" style="font-size:0.78rem;margin-bottom:4px;">📅 ${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` (${esc(m.approxTime)})` : ""}${m.venue ? ` • ${esc(m.venue)}` : ""}</div>
             <div class="bracket-row"><span>${esc(teamLabel(m, "A"))}</span><span>${m.status === "UPCOMING" ? "-" : m.scoreA}</span></div>
             <div class="bracket-row"><span>${esc(teamLabel(m, "B"))}</span><span>${m.status === "UPCOMING" ? "-" : m.scoreB}</span></div>
           </div>`
@@ -496,13 +501,23 @@ function listenAuthState() {
     state.user = user;
     if (state.unsubOwnAthletes) { state.unsubOwnAthletes(); state.unsubOwnAthletes = null; }
     if (state.unsubAllAthletes) { state.unsubAllAthletes(); state.unsubAllAthletes = null; }
+    if (state.unsubStaffChat) { state.unsubStaffChat(); state.unsubStaffChat = null; }
 
     if (!user) {
       state.userProfile = null;
       state.ownAthletes = [];
+      renderStaffChatMessages([]);
       updateAuthUI();
       return;
     }
+
+    const chatQ = query(collection(db, "staff_chat"), orderBy("createdAt", "asc"));
+    state.unsubStaffChat = onSnapshot(chatQ, (snap) => {
+      const messages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderStaffChatMessages(messages);
+    }, (err) => {
+      console.warn("Staff chat listener error:", err.message);
+    });
 
     const snap = await getDoc(doc(db, "users", user.uid));
     state.userProfile = snap.exists() ? snap.data() : null;
@@ -628,7 +643,7 @@ function renderRefMatchList() {
           ${statusBadge(m.status)}
         </div>
         <div style="font-weight:700;">${esc(teamLabel(m, "A"))} (${m.scoreA ?? 0}) vs (${m.scoreB ?? 0}) ${esc(teamLabel(m, "B"))}</div>
-        <div class="muted" style="font-size:0.78rem;">${esc(m.matchDate)} ${esc(m.matchTime)} • ${esc(m.venue)}</div>
+        <div class="muted" style="font-size:0.78rem;">${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` (${esc(m.approxTime)})` : ""}${m.venue ? ` • ${esc(m.venue)}` : ""}</div>
         ${
           m.status === "LIVE" && m.activeRefereeId
             ? `<div style="margin-top:5px;">${
@@ -654,24 +669,11 @@ window.selectRefMatch = async (matchId) => {
   if (!m) return;
   const curRef = getCurrentRefIdentity();
 
-  if (m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id) {
-    const activeName = m.activeRefereeName || "กรรมการท่านอื่น";
-    const ok = confirm(
-      `⚠️ แจ้งเตือน: คู่นี้กำลังถูกตัดสินอยู่\n\nผู้ตัดสินปัจจุบัน: ${activeName}\n\nหากต้องการเข้าทำหน้าที่แทน (Takeover) เนื่องจากเปลี่ยนตัวกรรมการหรือเครื่องเดิมขัดข้อง ให้กด "ตกลง" เพื่อรับช่วงต่อ`
-    );
-    if (!ok) return;
-    try {
-      await updateDoc(doc(db, "matches", matchId), {
-        activeRefereeId: curRef.id,
-        activeRefereeName: curRef.name,
-        refereeId: curRef.id,
-      });
-      showToast(`รับช่วงต่อการตัดสินจาก ${activeName} เรียบร้อย`, "info");
-    } catch (err) {
-      showToast("รับช่วงต่อไม่สำเร็จ: " + err.message, "error");
-      return;
-    }
-  } else if (m.status === "UPCOMING" && m.refereeId && curRef.id && m.refereeId !== curRef.id) {
+  if (state.selectedMatchId !== matchId) {
+    state.assistingMatchId = null;
+  }
+
+  if (m.status === "UPCOMING" && m.refereeId && curRef.id && m.refereeId !== curRef.id) {
     const assignedRef = getReferee(m.refereeId);
     const assignedName = assignedRef?.name || "กรรมการท่านอื่น";
     const ok = confirm(
@@ -698,12 +700,17 @@ function syncActiveRefConsole(matchObj) {
   const curRef = getCurrentRefIdentity();
   document.getElementById("consoleSport").textContent = `${sp.icon} ${sp.name}`;
   document.getElementById("consoleStage").textContent = m.stage;
-  document.getElementById("consoleVenue").textContent = `${m.venue} (${m.matchTime})`;
+  document.getElementById("consoleVenue").textContent = `${m.venue ? `${m.venue} ` : ""}(${m.matchTime}${m.approxTime ? ` • ${m.approxTime}` : ""})`;
   const activeRefEl = document.getElementById("consoleActiveRef");
   const assignedRef = m.refereeId ? getReferee(m.refereeId) : null;
   if (activeRefEl) {
     if (m.status === "LIVE" && (m.activeRefereeName || curRef.id === m.activeRefereeId)) {
-      activeRefEl.textContent = `👤 ผู้ตัดสิน: ${m.activeRefereeName || curRef.name}`;
+      const mainName = m.activeRefereeName || curRef.name;
+      const extra =
+        m.lastUpdatedByName && m.lastUpdatedByName !== mainName
+          ? ` | 🤝 ช่วยกดล่าสุด: ${m.lastUpdatedByName}`
+          : "";
+      activeRefEl.textContent = `👤 ผู้ตัดสิน: ${mainName}${extra}`;
       activeRefEl.style.background = "#dcfce7";
       activeRefEl.style.color = "#166534";
       activeRefEl.classList.remove("hidden");
@@ -720,11 +727,22 @@ function syncActiveRefConsole(matchObj) {
   document.getElementById("consoleTeamB").textContent = teamLabel(m, "B");
 
   const isLockedByOther = m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id;
+  const isAssisting = isLockedByOther && state.assistingMatchId === m.id;
   const isUpcoming = m.status === "UPCOMING";
 
   const lockBanner = document.getElementById("consoleLockBanner");
   if (lockBanner) {
-    if (isLockedByOther) {
+    if (isAssisting) {
+      lockBanner.style.background = "#fffbeb";
+      lockBanner.style.borderColor = "#fcd34d";
+      lockBanner.style.color = "#92400e";
+      lockBanner.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span>🤝 <strong>โหมดช่วยเหลือผู้ตัดสิน</strong> (ผู้ตัดสินหลัก: <strong>${esc(m.activeRefereeName || "กรรมการหลัก")}</strong>) • ระบบจะบันทึกชื่อ <strong>${esc(curRef.name)}</strong> กำกับทุกครั้ง</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="exitAssistMode()">🔒 ออกจากโหมดช่วย</button>
+        </div>`;
+      lockBanner.classList.remove("hidden");
+    } else if (isLockedByOther) {
       document.getElementById("consoleScoreA").textContent = m.scoreA ?? 0;
       document.getElementById("consoleScoreB").textContent = m.scoreB ?? 0;
       lockBanner.style.background = "#fef2f2";
@@ -732,8 +750,11 @@ function syncActiveRefConsole(matchObj) {
       lockBanner.style.color = "#991b1b";
       lockBanner.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <span>🔒 คู่นี้กำลังถูกตัดสินโดย <strong>${esc(m.activeRefereeName || "กรรมการท่านอื่น")}</strong> ไม่สามารถแก้ไขคะแนนได้</span>
-          <button type="button" class="btn btn-warning btn-sm" onclick="takeoverCurrentMatch()">🔄 ขอรับช่วงต่อ (Takeover)</button>
+          <span>🔒 คู่นี้กำลังถูกตัดสินโดย <strong>${esc(m.activeRefereeName || "กรรมการท่านอื่น")}</strong></span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="enableAssistMode()">🤝 ช่วยเหลือผู้ตัดสิน</button>
+            <button type="button" class="btn btn-warning btn-sm" onclick="takeoverCurrentMatch()">🔄 ขอรับช่วงต่อ</button>
+          </div>
         </div>`;
       lockBanner.classList.remove("hidden");
     } else if (isUpcoming) {
@@ -756,28 +777,52 @@ function syncActiveRefConsole(matchObj) {
     }
   }
 
-  const disableScoreControls = isLockedByOther || isUpcoming;
+  const blockControls = (isLockedByOther && !isAssisting) || isUpcoming;
+  const blockEdit = isLockedByOther && !isAssisting;
   document.querySelectorAll("#refActiveConsole .score-btns button").forEach((btn) => {
-    btn.disabled = disableScoreControls;
-    btn.style.opacity = disableScoreControls ? "0.45" : "1";
-    btn.style.cursor = disableScoreControls ? "not-allowed" : "pointer";
+    btn.disabled = blockControls;
+    btn.style.opacity = blockControls ? "0.45" : "1";
+    btn.style.cursor = blockControls ? "not-allowed" : "pointer";
   });
   const periodEl = document.getElementById("consolePeriod");
   const notesEl = document.getElementById("consoleNotes");
-  if (periodEl) periodEl.disabled = isLockedByOther;
-  if (notesEl) notesEl.disabled = isLockedByOther;
+  if (periodEl) periodEl.disabled = blockEdit;
+  if (notesEl) notesEl.disabled = blockEdit;
   document.querySelectorAll("#refActiveConsole .console-actions button").forEach((btn) => {
     const onclickAttr = btn.getAttribute("onclick") || "";
     if (onclickAttr.includes("closeRefConsole")) return;
     if (onclickAttr.includes("saveMatchScore('FINISHED')") || onclickAttr.includes("resetMatchToUpcoming")) {
-      btn.disabled = disableScoreControls;
-      btn.style.opacity = disableScoreControls ? "0.45" : "1";
+      btn.disabled = blockControls;
+      btn.style.opacity = blockControls ? "0.45" : "1";
     } else if (onclickAttr.includes("saveMatchScore('LIVE')")) {
-      btn.disabled = isLockedByOther;
-      btn.style.opacity = isLockedByOther ? "0.45" : "1";
+      btn.disabled = blockEdit;
+      btn.style.opacity = blockEdit ? "0.45" : "1";
     }
   });
 }
+
+window.enableAssistMode = () => {
+  if (!state.selectedMatchId) return;
+  const m = state.matches.find((x) => x.id === state.selectedMatchId);
+  const curRef = getCurrentRefIdentity();
+  const activeName = m?.activeRefereeName || "กรรมการหลัก";
+  if (
+    !confirm(
+      `🤝 ยืนยันเข้าสู่โหมด "ช่วยเหลือผู้ตัดสิน"?\n\nผู้ตัดสินหลักยังคงเป็น: ${activeName}\nระบบจะบันทึกชื่อของคุณ (${curRef.name}) กำกับไว้เป็นหลักฐานทุกครั้งที่อัปเดตคะแนน`
+    )
+  ) {
+    return;
+  }
+  state.assistingMatchId = state.selectedMatchId;
+  syncActiveRefConsole();
+  showToast("เปิดโหมดช่วยเหลือผู้ตัดสินแล้ว", "info");
+};
+
+window.exitAssistMode = () => {
+  state.assistingMatchId = null;
+  syncActiveRefConsole();
+  showToast("ออกจากโหมดช่วยเหลือผู้ตัดสินแล้ว", "info");
+};
 
 window.startJudgingMatch = async () => {
   await saveMatchScore("LIVE");
@@ -809,8 +854,8 @@ window.adjustScore = (side, delta) => {
   if (m.status === "UPCOMING") {
     return showToast("กรุณากดปุ่ม 'เริ่มตัดสินคู่นี้ (LIVE)' ก่อนเพิ่มคะแนน", "error");
   }
-  if (m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id) {
-    return showToast(`คู่นี้กำลังถูกตัดสินโดย ${m.activeRefereeName || "กรรมการท่านอื่น"} ไม่สามารถเพิ่มคะแนนได้`, "error");
+  if (m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id && state.assistingMatchId !== m.id) {
+    return showToast(`คู่นี้กำลังถูกตัดสินโดย ${m.activeRefereeName || "กรรมการท่านอื่น"} กรุณากด 'ช่วยเหลือผู้ตัดสิน' ก่อน`, "error");
   }
   const el = document.getElementById(side === "A" ? "consoleScoreA" : "consoleScoreB");
   el.textContent = Math.max(0, Number(el.textContent) + delta);
@@ -849,15 +894,40 @@ window.saveMatchScore = async (status) => {
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
   const curRef = getCurrentRefIdentity();
 
-  if (m && m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id) {
+  const isAssisting =
+    m &&
+    m.status === "LIVE" &&
+    m.activeRefereeId &&
+    curRef.id &&
+    m.activeRefereeId !== curRef.id &&
+    state.assistingMatchId === m.id;
+
+  if (m && m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id && !isAssisting) {
     const activeName = m.activeRefereeName || "กรรมการท่านอื่น";
     if (!confirm(`⚠️ คู่นี้กำลังถูกตัดสินโดย ${activeName}\nต้องการรับช่วงต่อและบันทึกคะแนนหรือไม่?`)) return;
+  }
+
+  if (isAssisting && status === "FINISHED") {
+    if (
+      !confirm(
+        `⚠️ คุณกำลังยืนยัน "จบการแข่งขัน" ในฐานะผู้ช่วยผู้ตัดสิน\n(ผู้ตัดสินหลัก: ${m.activeRefereeName || "กรรมการหลัก"})\n\nยืนยันจบการแข่งขันหรือไม่?`
+      )
+    ) {
+      return;
+    }
   }
 
   const scoreA = Number(document.getElementById("consoleScoreA").textContent);
   const scoreB = Number(document.getElementById("consoleScoreB").textContent);
   const periodInfo = document.getElementById("consolePeriod").value.trim();
   let notes = document.getElementById("consoleNotes").value.trim();
+  if (isAssisting) {
+    const assistTag = `[ผู้ช่วยบันทึก: ${curRef.name}]`;
+    if (!notes.includes(assistTag)) {
+      notes = notes ? `${notes} ${assistTag}` : assistTag;
+      document.getElementById("consoleNotes").value = notes;
+    }
+  }
 
   let winnerSchoolId = null;
   if (status === "FINISHED" && m) {
@@ -881,20 +951,36 @@ window.saveMatchScore = async (status) => {
     periodInfo,
     notes,
     winnerSchoolId,
+    lastUpdatedById: curRef.id,
+    lastUpdatedByName: curRef.name,
   };
   if (status === "LIVE") {
-    payload.activeRefereeId = curRef.id;
-    payload.activeRefereeName = curRef.name;
-    if (!m?.refereeId) payload.refereeId = curRef.id;
+    if (!isAssisting) {
+      payload.activeRefereeId = curRef.id;
+      payload.activeRefereeName = curRef.name;
+      if (!m?.refereeId) payload.refereeId = curRef.id;
+    }
   } else if (status === "FINISHED") {
     payload.activeRefereeId = null;
     payload.activeRefereeName = null;
-    if (curRef.id) payload.refereeId = curRef.id;
+    if (isAssisting && m?.activeRefereeId) {
+      payload.refereeId = m.activeRefereeId;
+    } else if (curRef.id) {
+      payload.refereeId = curRef.id;
+    }
   }
 
   try {
     await updateDoc(doc(db, "matches", state.selectedMatchId), payload);
-    showToast(status === "FINISHED" ? "ยืนยันจบการแข่งขันเรียบร้อย!" : "อัปเดตคะแนนสด Real-time แล้ว!", "success");
+    if (status === "FINISHED") state.assistingMatchId = null;
+    showToast(
+      status === "FINISHED"
+        ? "ยืนยันจบการแข่งขันเรียบร้อย!"
+        : isAssisting
+        ? `อัปเดตคะแนนแทนในฐานะผู้ช่วย (${curRef.name}) แล้ว!`
+        : "อัปเดตคะแนนสด Real-time แล้ว!",
+      "success"
+    );
   } catch (err) {
     showToast("ไม่มีสิทธิ์บันทึกคู่นี้: " + err.message, "error");
   }
@@ -957,7 +1043,7 @@ function renderOwnAthletes() {
             .filter((m) => regSports.has(m.sportId))
             .map((m) => {
               const lsp = getSport(m.sportId);
-              return `${lsp.icon} ${lsp.name} (${m.venue})`;
+              return `${lsp.icon} ${lsp.name}${m.venue ? ` (${m.venue})` : ""}`;
             });
           return `
           <tr>
@@ -1109,7 +1195,7 @@ function renderAdminTables() {
       const rf = m.refereeId ? getReferee(m.refereeId) : null;
       return `
       <tr>
-        <td>${esc(m.matchDate)}<br><span class="muted">${esc(m.matchTime)}</span></td>
+        <td>${esc(m.matchDate)}<br><span class="muted">${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""}</span></td>
         <td>${esc(sp.icon)} ${esc(sp.name)}<br><span class="badge badge-info">${esc(m.stage)}</span></td>
         <td><strong>${esc(teamLabel(m, "A"))}</strong> (${m.scoreA ?? 0}-${m.scoreB ?? 0}) <strong>${esc(teamLabel(m, "B"))}</strong><br>${statusBadge(m.status)}</td>
         <td>
@@ -1117,6 +1203,11 @@ function renderAdminTables() {
           ${
             m.status === "LIVE" && m.activeRefereeId
               ? `<div style="margin-top:4px;"><span class="badge" style="background:#fee2e2;color:#991b1b;">🔒 ${esc(m.activeRefereeName || "ล็อค")}</span></div>`
+              : ""
+          }
+          ${
+            m.lastUpdatedByName && m.lastUpdatedByName !== m.activeRefereeName
+              ? `<div class="muted" style="font-size:0.74rem;margin-top:2px;">🤝 ช่วยกดล่าสุด: ${esc(m.lastUpdatedByName)}</div>`
               : ""
           }
         </td>
@@ -1270,7 +1361,7 @@ window.adminUnlockMatch = async (matchId) => {
 
 document.getElementById("exportMatchesCsvBtn")?.addEventListener("click", () => {
   if (!state.matches.length) return showToast("ยังไม่มีคู่แข่งขันให้ส่งออก", "error");
-  const header = ["กีฬา", "ประเภท", "สาย/รอบ", "วันที่", "เวลา", "สนาม", "ทีม A", "คะแนน A", "คะแนน B", "ทีม B", "สถานะ", "ผู้ชนะ", "ผู้ตัดสิน", "หมายเหตุ"];
+  const header = ["กีฬา", "ประเภท", "สาย/รอบ", "วันที่", "ลำดับคู่", "เวลาโดยประมาณ", "สนาม", "ทีม A", "คะแนน A", "คะแนน B", "ทีม B", "สถานะ", "ผู้ชนะ", "ผู้ตัดสิน", "หมายเหตุ"];
   const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const rows = state.matches.map((m) => {
     const sp = getSport(m.sportId);
@@ -1288,7 +1379,8 @@ document.getElementById("exportMatchesCsvBtn")?.addEventListener("click", () => 
       m.stage,
       m.matchDate,
       m.matchTime,
-      m.venue,
+      m.approxTime || "-",
+      m.venue || "-",
       teamLabel(m, "A"),
       m.scoreA ?? 0,
       m.scoreB ?? 0,
@@ -1322,10 +1414,27 @@ window.deleteDocByCol = async (colName, id) => {
   }
 };
 
+document.getElementById("exportSchoolsCsvBtn")?.addEventListener("click", () => {
+  const schools = state.schools || [];
+  if (!schools.length) return showToast("ยังไม่มีรายชื่อโรงเรียนให้ส่งออก", "error");
+  const header = ["ชื่อโรงเรียน", "ชื่อย่อ", "อีเมลเข้าสู่ระบบ", "ผู้ประสานงาน"];
+  const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = schools.map((s) =>
+    [s.name, s.shortName, s.loginEmail || "", s.coordinator || ""].map(escCsv).join(",")
+  );
+  const csv = "\uFEFF" + [header.map(escCsv).join(","), ...rows].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "schools_list.csv";
+  a.click();
+  showToast("ส่งออกรายชื่อโรงเรียนเรียบร้อย", "success");
+});
+
 document.getElementById("adminAddSchoolForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = document.getElementById("admSchoolName").value.trim();
-  const shortName = document.getElementById("admSchoolShort").value.trim();
+  const shortName = document.getElementById("admSchoolShort").value.trim() || name;
   const coordinator = document.getElementById("admSchoolCoord").value.trim();
   const pass = document.getElementById("admSchoolPass").value;
   const email = `sch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@sportscore.local`;
@@ -1571,6 +1680,46 @@ document.getElementById("admAddStageBtn").addEventListener("click", () => {
   showToast(`เพิ่ม "${val}" ในตัวเลือกสายแล้ว`, "success");
 });
 
+function renderMatchTeamSelects() {
+  const selA = document.getElementById("admMatchTeamA");
+  const selB = document.getElementById("admMatchTeamB");
+  if (!selA || !selB) return;
+  const schools = state.schools || [];
+  const qA = (document.getElementById("admMatchSearchA")?.value || "").trim().toLowerCase();
+  const qB = (document.getElementById("admMatchSearchB")?.value || "").trim().toLowerCase();
+  let valA = selA.value;
+  let valB = selB.value;
+  if (valA && valA === valB) valB = "";
+
+  const buildOpts = (query, excludeId, currentVal) => {
+    const filtered = schools.filter((s) => {
+      if (excludeId && String(s.id) === String(excludeId)) return false;
+      if (!query) return true;
+      return (
+        (s.name || "").toLowerCase().includes(query) ||
+        (s.shortName || "").toLowerCase().includes(query) ||
+        String(s.id) === String(currentVal)
+      );
+    });
+    return (
+      `<option value="">-- รอผลสาย / ไม่ระบุ --</option>` +
+      filtered
+        .map((s) => `<option value="${s.id}">${esc(s.shortName || s.name)}${s.name && s.shortName && s.name !== s.shortName ? ` (${esc(s.name)})` : ""}</option>`)
+        .join("")
+    );
+  };
+
+  selA.innerHTML = buildOpts(qA, valB, valA);
+  selA.value = valA;
+  selB.innerHTML = buildOpts(qB, valA, valB);
+  selB.value = valB;
+}
+
+document.getElementById("admMatchSearchA")?.addEventListener("input", renderMatchTeamSelects);
+document.getElementById("admMatchSearchB")?.addEventListener("input", renderMatchTeamSelects);
+document.getElementById("admMatchTeamA")?.addEventListener("change", renderMatchTeamSelects);
+document.getElementById("admMatchTeamB")?.addEventListener("change", renderMatchTeamSelects);
+
 window.editMatch = (id) => {
   const m = state.matches.find((x) => x.id === id);
   if (!m) return;
@@ -1579,10 +1728,15 @@ window.editMatch = (id) => {
   refreshStageOptionsForSport(m.sportId);
   document.getElementById("admMatchDate").value = m.matchDate;
   document.getElementById("admMatchTime").value = m.matchTime;
-  document.getElementById("admMatchVenue").value = m.venue;
+  if (document.getElementById("admMatchApproxTime")) document.getElementById("admMatchApproxTime").value = m.approxTime || "";
+  document.getElementById("admMatchVenue").value = m.venue || "";
   document.getElementById("admMatchStage").value = m.stage;
+  if (document.getElementById("admMatchSearchA")) document.getElementById("admMatchSearchA").value = "";
+  if (document.getElementById("admMatchSearchB")) document.getElementById("admMatchSearchB").value = "";
+  renderMatchTeamSelects();
   document.getElementById("admMatchTeamA").value = m.schoolAId || "";
   document.getElementById("admMatchTeamB").value = m.schoolBId || "";
+  renderMatchTeamSelects();
   document.getElementById("admMatchPlaceA").value = m.placeholderA || "";
   document.getElementById("admMatchPlaceB").value = m.placeholderB || "";
   document.getElementById("admMatchRef").value = m.refereeId || "";
@@ -1598,9 +1752,62 @@ function resetAdminMatchForm() {
   document.getElementById("admMatchSubmitBtn").textContent = "เพิ่มคู่แข่งขัน";
   document.getElementById("admMatchCancelEditBtn").classList.add("hidden");
   document.getElementById("adminAddMatchForm").reset();
+  renderMatchTeamSelects();
 }
 
 document.getElementById("admMatchCancelEditBtn")?.addEventListener("click", resetAdminMatchForm);
+
+function incrementMatchOrderInput() {
+  const input = document.getElementById("admMatchTime");
+  if (!input) return;
+  const val = input.value.trim();
+  const m = val.match(/^(.*?)(\d+)(\D*)$/);
+  if (m) {
+    input.value = `${m[1]}${parseInt(m[2], 10) + 1}${m[3]}`;
+  } else if (!val) {
+    input.value = "คู่ที่ 1";
+  }
+}
+
+document.getElementById("admNextMatchOrderBtn")?.addEventListener("click", incrementMatchOrderInput);
+
+function applyQuickTimePart({ hour, min, clear }) {
+  const input = document.getElementById("admMatchApproxTime");
+  if (!input) return;
+  if (clear) {
+    input.value = "";
+    document.querySelectorAll("#admQuickTimeChips .chip-btn, #admQuickMinChips .chip-btn").forEach((b) => b.classList.remove("active"));
+    return;
+  }
+  const m = input.value.trim().match(/(\d{1,2}):(\d{2})/);
+  const curH = hour || (m ? m[1].padStart(2, "0") : "09");
+  const curM = min || (m ? m[2] : "00");
+  input.value = `${curH}:${curM} น.`;
+  document.querySelectorAll("#admQuickTimeChips .chip-btn").forEach((b) => b.classList.toggle("active", b.dataset.hour === curH));
+  document.querySelectorAll("#admQuickMinChips .chip-btn").forEach((b) => b.classList.toggle("active", b.dataset.min === curM));
+}
+
+document.getElementById("admQuickTimeChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".chip-btn");
+  if (btn?.dataset.hour) applyQuickTimePart({ hour: btn.dataset.hour });
+});
+
+document.getElementById("admQuickMinChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".chip-btn");
+  if (!btn) return;
+  if (btn.dataset.clear) applyQuickTimePart({ clear: true });
+  else if (btn.dataset.min) applyQuickTimePart({ min: btn.dataset.min });
+});
+
+document.getElementById("admQuickVenueChips")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".chip-btn");
+  if (!btn) return;
+  const venueVal = btn.dataset.venue ?? "";
+  const input = document.getElementById("admMatchVenue");
+  if (input) input.value = venueVal;
+  document.querySelectorAll("#admQuickVenueChips .chip-btn").forEach((b) => b.classList.remove("active"));
+  if (venueVal) btn.classList.add("active");
+});
 
 document.getElementById("adminAddMatchForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1608,6 +1815,7 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
     sportId: document.getElementById("admMatchSport").value,
     matchDate: document.getElementById("admMatchDate").value,
     matchTime: document.getElementById("admMatchTime").value,
+    approxTime: (document.getElementById("admMatchApproxTime")?.value || "").trim(),
     venue: document.getElementById("admMatchVenue").value.trim(),
     stage: document.getElementById("admMatchStage").value,
     schoolAId: document.getElementById("admMatchTeamA").value || null,
@@ -1616,6 +1824,9 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
     placeholderB: document.getElementById("admMatchPlaceB").value.trim(),
     refereeId: document.getElementById("admMatchRef").value || null,
   };
+  if (basePayload.schoolAId && basePayload.schoolAId === basePayload.schoolBId) {
+    return showToast("ไม่สามารถเลือกโรงเรียนเดียวกันทั้งฝั่ง A และฝั่ง B ได้", "error");
+  }
   try {
     if (state.editingMatchId) {
       await updateDoc(doc(db, "matches", state.editingMatchId), basePayload);
@@ -1632,6 +1843,7 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
         winnerSchoolId: null,
       });
       showToast("สร้างคู่การแข่งขันเรียบร้อย", "success");
+      incrementMatchOrderInput();
     }
   } catch (err) {
     showToast(err.message, "error");
@@ -2120,3 +2332,146 @@ window.editCoordinator = async (id) => {
     showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
   }
 };
+
+// ==================== 8. STAFF CHAT (ประสานงานเฉพาะเจ้าหน้าที่) ====================
+let lastChatCount = 0;
+
+function getStaffIdentity() {
+  if (!state.userProfile || !state.user) return null;
+  const role = state.userProfile.role;
+  if (role === "admin") {
+    return { role: "admin", name: "👑 ฝ่ายจัดการแข่งขัน (แอดมิน)", id: state.user.uid };
+  }
+  if (role === "referee") {
+    return { role: "referee", name: `🧑‍⚖️ ${state.userProfile.name || "กรรมการ"}`, id: state.user.uid };
+  }
+  if (role === "school") {
+    return { role: "school", name: `🏫 ${state.userProfile.name || "โรงเรียน"}`, id: state.user.uid };
+  }
+  return null;
+}
+
+function updateStaffChatUI() {
+  const ident = getStaffIdentity();
+  const noticeEl = document.getElementById("staffChatLoginNotice");
+  const inputEl = document.getElementById("staffChatInput");
+  const btnEl = document.getElementById("staffChatSendBtn");
+  const roleDisplay = document.getElementById("staffChatRoleDisplay");
+
+  if (ident) {
+    if (noticeEl) noticeEl.classList.add("hidden");
+    if (inputEl) {
+      inputEl.disabled = false;
+      inputEl.placeholder = `พิมพ์ในนาม: ${ident.name}...`;
+    }
+    if (btnEl) btnEl.disabled = false;
+    if (roleDisplay) roleDisplay.textContent = `เข้าสู่ระบบเป็น: ${ident.name}`;
+  } else {
+    if (noticeEl) noticeEl.classList.remove("hidden");
+    if (inputEl) {
+      inputEl.disabled = true;
+      inputEl.placeholder = "กรุณาเข้าสู่ระบบก่อนพิมพ์ประสานงาน";
+    }
+    if (btnEl) btnEl.disabled = true;
+    if (roleDisplay) roleDisplay.textContent = "เฉพาะแอดมิน, กรรมการ, โรงเรียน";
+  }
+}
+
+function renderStaffChatMessages(messages) {
+  const container = document.getElementById("staffChatMessages");
+  if (!container) return;
+  const isScrolledToBottom = container.scrollHeight - container.clientHeight <= container.scrollTop + 40;
+
+  if (!messages.length) {
+    container.innerHTML = `<div class="empty-state" style="margin:auto;font-size:0.82rem;">ยังไม่มีข้อความประสานงาน</div>`;
+    return;
+  }
+
+  const roleStyles = {
+    admin: { bg: "#fef3c7", border: "#f59e0b", badge: "👑 แอดมิน", color: "#92400e" },
+    referee: { bg: "#e0f2fe", border: "#38bdf8", badge: "🧑‍⚖️ กรรมการ", color: "#0369a1" },
+    school: { bg: "#f0fdf4", border: "#4ade80", badge: "🏫 โรงเรียน", color: "#166534" },
+  };
+
+  container.innerHTML = messages
+    .map((m) => {
+      const conf = roleStyles[m.senderRole] || { bg: "#f1f5f9", border: "#cbd5e1", badge: "เจ้าหน้าที่", color: "#475569" };
+      let timeStr = "";
+      if (m.createdAt?.toDate) {
+        const d = m.createdAt.toDate();
+        timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      } else if (typeof m.createdAt === "string") {
+        timeStr = m.createdAt;
+      }
+      return `
+    <div style="background:${conf.bg};border-left:3px solid ${conf.border};border-radius:6px;padding:8px 10px;font-size:0.84rem;box-shadow:0 1px 2px rgba(0,0,0,0.05);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+        <span style="font-weight:700;font-size:0.78rem;color:${conf.color};">${esc(m.senderName)} <span style="font-size:0.7rem;font-weight:400;opacity:0.85;">(${conf.badge})</span></span>
+        <span class="muted" style="font-size:0.7rem;">${esc(timeStr)}</span>
+      </div>
+      <div style="word-break:break-word;color:#1e293b;line-height:1.4;">${esc(m.message)}</div>
+    </div>`;
+    })
+    .join("");
+
+  if (isScrolledToBottom || messages.length !== lastChatCount) {
+    container.scrollTop = container.scrollHeight;
+  }
+
+  const badge = document.getElementById("staffChatBadge");
+  const modal = document.getElementById("staffChatModal");
+  if (badge && modal && modal.classList.contains("hidden")) {
+    if (messages.length > lastChatCount && lastChatCount > 0) {
+      badge.style.display = "inline-block";
+    }
+  }
+  lastChatCount = messages.length;
+}
+
+document.getElementById("staffChatToggleBtn")?.addEventListener("click", () => {
+  const modal = document.getElementById("staffChatModal");
+  if (!modal) return;
+  modal.classList.toggle("hidden");
+  if (!modal.classList.contains("hidden")) {
+    updateStaffChatUI();
+    const badge = document.getElementById("staffChatBadge");
+    if (badge) badge.style.display = "none";
+    setTimeout(() => {
+      const container = document.getElementById("staffChatMessages");
+      if (container) container.scrollTop = container.scrollHeight;
+      document.getElementById("staffChatInput")?.focus();
+    }, 100);
+  }
+});
+
+document.getElementById("staffChatCloseBtn")?.addEventListener("click", () => {
+  document.getElementById("staffChatModal")?.classList.add("hidden");
+});
+
+document.getElementById("staffChatForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("staffChatInput");
+  const msg = input.value.trim();
+  if (!msg) return;
+  const ident = getStaffIdentity();
+  if (!ident) {
+    return showToast("กรุณาเข้าสู่ระบบในแท็บแอดมิน, กรรมการ หรือโรงเรียนก่อนส่งข้อความ", "error");
+  }
+
+  try {
+    await addDoc(collection(db, "staff_chat"), {
+      senderRole: ident.role,
+      senderName: ident.name,
+      senderId: ident.id,
+      message: msg,
+      createdAt: serverTimestamp(),
+    });
+    input.value = "";
+  } catch (err) {
+    showToast("ส่งข้อความไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+onAuthStateChanged(auth, () => {
+  updateStaffChatUI();
+});
