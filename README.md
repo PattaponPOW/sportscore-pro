@@ -49,3 +49,4 @@
 python3 server.py
 ```
 แล้วเปิดเบราว์เซอร์ไปที่ `http://127.0.0.1:8080`
+# sportscore-pro
