@@ -3,6 +3,7 @@ import {
   getAuth,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  updatePassword,
   signOut,
   onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
@@ -1361,13 +1362,43 @@ window.editReferee = async (id) => {
   if (!trimmedName) return showToast("ชื่อกรรมการห้ามว่าง", "error");
   const newSpec = prompt("แก้ไขความเชี่ยวชาญ (กีฬา):", ref.specialty || "ทั่วไป");
   if (newSpec === null) return;
+
+  const u = (state.allUsers || []).find((x) => x.id === id);
+  const oldPass = u?.accessCode || "";
+  const newPassInput = prompt(
+    "แก้ไขรหัสผ่าน (อย่างน้อย 6 ตัว, กด Cancel หรือเว้นว่างหากไม่เปลี่ยน):",
+    oldPass
+  );
+  const trimmedPass = newPassInput !== null ? newPassInput.trim() : "";
+
+  if (trimmedPass && trimmedPass.length < 6) {
+    return showToast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "error");
+  }
+
   try {
     await updateDoc(doc(db, "referees", id), {
       name: trimmedName,
       specialty: newSpec.trim() || "ทั่วไป",
     });
-    await updateDoc(doc(db, "users", id), { name: trimmedName }).catch(() => {});
-    showToast("แก้ไขข้อมูลกรรมการเรียบร้อย", "success");
+
+    const userUpdates = { name: trimmedName };
+    let passChanged = false;
+    if (trimmedPass && trimmedPass !== oldPass) {
+      if (!oldPass || !ref.loginEmail) {
+        showToast("บันทึกชื่อแล้ว แต่เปลี่ยนรหัสผ่านไม่ได้เพราะไม่พบรหัสเดิม (แนะนำให้ลบแล้วสร้างใหม่)", "error");
+      } else {
+        const cred = await signInWithEmailAndPassword(secondaryAuth, ref.loginEmail, oldPass);
+        await updatePassword(cred.user, trimmedPass);
+        await signOut(secondaryAuth);
+        userUpdates.accessCode = trimmedPass;
+        passChanged = true;
+      }
+    }
+
+    await updateDoc(doc(db, "users", id), userUpdates).catch(() => {});
+    if (passChanged || !trimmedPass || trimmedPass === oldPass) {
+      showToast(passChanged ? "แก้ไขข้อมูลและรหัสผ่านกรรมการเรียบร้อย" : "แก้ไขข้อมูลกรรมการเรียบร้อย", "success");
+    }
   } catch (err) {
     showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
   }
