@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128b" />
+  <link rel="stylesheet" href="./styles.css?v=20261128c" />
 </head>
 
 <body>
@@ -345,8 +345,8 @@
               <button type="button" class="btn btn-outline btn-sm" id="downloadCsvTplBtn">📄 ดาวน์โหลดไฟล์ตัวอย่าง
                 (.csv)</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                📂 เลือกไฟล์ .csv
-                <input type="file" id="csvAthleteFile" accept=".csv,.txt" style="display:none;" />
+                📂 เลือกไฟล์ Excel / .csv
+                <input type="file" id="csvAthleteFile" accept=".csv,.txt,.xlsx,.xls" style="display:none;" />
               </label>
             </div>
             <div class="form-group">
@@ -614,8 +614,8 @@
                 <button type="button" class="btn btn-outline btn-sm" id="downloadSchoolCsvBtn">📄 ดาวน์โหลดตัวอย่าง
                   (.csv)</button>
                 <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                  📂 เลือกไฟล์ .csv
-                  <input type="file" id="csvSchoolFile" accept=".csv,.txt" style="display:none;" />
+                  📂 เลือกไฟล์ Excel / .csv
+                  <input type="file" id="csvSchoolFile" accept=".csv,.txt,.xlsx,.xls" style="display:none;" />
                 </label>
               </div>
               <div class="form-group">
@@ -749,8 +749,8 @@
                 <button type="button" class="btn btn-outline btn-sm" id="downloadRefCsvBtn">📄 ดาวน์โหลดตัวอย่าง
                   (.csv)</button>
                 <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                  📂 เลือกไฟล์ .csv
-                  <input type="file" id="csvRefFile" accept=".csv,.txt" style="display:none;" />
+                  📂 เลือกไฟล์ Excel / .csv
+                  <input type="file" id="csvRefFile" accept=".csv,.txt,.xlsx,.xls" style="display:none;" />
                 </label>
               </div>
               <div class="form-group">
@@ -1144,7 +1144,8 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261128b"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script type="module" src="./app.js?v=20261128c"></script>
 </body>
 
 </html>

@@ -1133,15 +1133,37 @@ document.getElementById("downloadCsvTplBtn")?.addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
+function readSpreadsheetFileToText(file, onDone) {
+  const isExcel = /\.(xlsx|xls)$/i.test(file.name || "");
+  const reader = new FileReader();
+  if (isExcel) {
+    reader.onload = (ev) => {
+      try {
+        if (!window.XLSX) {
+          return showToast("กำลังโหลดตัวอ่านไฟล์ Excel กรุณาลองใหม่อีกครั้ง", "error");
+        }
+        const wb = window.XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
+        const firstSheet = wb.Sheets[wb.SheetNames[0]];
+        const tsv = window.XLSX.utils.sheet_to_csv(firstSheet, { FS: "\t" });
+        onDone(tsv);
+      } catch (err) {
+        showToast("อ่านไฟล์ Excel ไม่สำเร็จ: " + err.message, "error");
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    reader.onload = (ev) => onDone(ev.target.result || "");
+    reader.readAsText(file, "UTF-8");
+  }
+}
+
 document.getElementById("csvAthleteFile")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    document.getElementById("bulkAthleteText").value = ev.target.result || "";
+  readSpreadsheetFileToText(file, (text) => {
+    document.getElementById("bulkAthleteText").value = text;
     showToast("โหลดข้อมูลจากไฟล์แล้ว กรุณากด 'นำเข้าข้อมูลทั้งหมด'", "info");
-  };
-  reader.readAsText(file, "UTF-8");
+  });
   e.target.value = "";
 });
 
@@ -1598,12 +1620,10 @@ document.getElementById("downloadSchoolCsvBtn")?.addEventListener("click", () =>
 document.getElementById("csvSchoolFile")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    document.getElementById("bulkSchoolText").value = ev.target.result || "";
+  readSpreadsheetFileToText(file, (text) => {
+    document.getElementById("bulkSchoolText").value = text;
     showToast("โหลดรายชื่อโรงเรียนจากไฟล์แล้ว กด 'นำเข้าโรงเรียนทั้งหมด'", "info");
-  };
-  reader.readAsText(file, "UTF-8");
+  });
   e.target.value = "";
 });
 
@@ -1696,12 +1716,10 @@ document.getElementById("downloadRefCsvBtn")?.addEventListener("click", () => {
 document.getElementById("csvRefFile")?.addEventListener("change", (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    document.getElementById("bulkRefText").value = ev.target.result || "";
+  readSpreadsheetFileToText(file, (text) => {
+    document.getElementById("bulkRefText").value = text;
     showToast("โหลดรายชื่อกรรมการจากไฟล์แล้ว กด 'นำเข้ากรรมการทั้งหมด'", "info");
-  };
-  reader.readAsText(file, "UTF-8");
+  });
   e.target.value = "";
 });
 
