@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && getUserData().role == 'admin';
+    }
+
+    function isReferee() {
+      return isSignedIn() && getUserData().role == 'referee';
+    }
+
+    function isSchool() {
+      return isSignedIn() && getUserData().role == 'school';
+    }
+
+    // ข้อมูลบทบาทผู้ใช้
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // ชนิดกีฬาและโรงเรียน (ผู้ชมทั่วไปอ่านชื่อได้ แต่แก้ได้เฉพาะแอดมิน)
+    match /sports/{sportId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /schools/{schoolId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /referees/{refereeId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // การตั้งค่าส่วนกลาง (เช่น แม่แบบเกียรติบัตร - ทุกคนอ่านได้ แต่แอดมินเท่านั้นที่แก้ไขได้)
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ผู้ประสานงาน (ทุกคนดูเบอร์ติดต่อได้ แอดมินจัดการเพิ่ม/แก้ไข/ลบ)
+    match /coordinators/{coordId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ตารางแข่งและคะแนน (ผู้ชมอ่านได้, แอดมินสร้าง/ลบได้, กรรมการอัปเดตคะแนนคู่ที่รับผิดชอบหรือทั้งหมดตามสิทธิ์)
+    match /matches/{matchId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isReferee() && (
+          resource.data.refereeId == request.auth.uid ||
+          resource.data.refereeId == '' ||
+          resource.data.refereeId == null
+        )
+      );
+    }
+
+    // รายชื่อนักกีฬา (แยกสิทธิ์เข้มงวด: เห็นและจัดการได้เฉพาะโรงเรียนตัวเองหรือแอดมินเท่านั้น)
+    match /athletes/{athleteId} {
+      allow read: if isAdmin() || (isSchool() && resource.data.schoolId == request.auth.uid);
+      allow create: if isAdmin() || (isSchool() && request.resource.data.schoolId == request.auth.uid);
+      allow update, delete: if isAdmin() || (isSchool() && resource.data.schoolId == request.auth.uid);
+    }
+  }
+}

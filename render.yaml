@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: sportscore-pro
+    runtime: python
+    buildCommand: ""
+    startCommand: python3 server.py
+    envVars:
+      - key: ADMIN_PASSWORD
+        value: admin1234
