@@ -2404,23 +2404,110 @@ function getSchoolAwardForSport(schoolId, sportId) {
   return "🎖️ เข้าร่วมการแข่งขัน";
 }
 
+function getRefereeOfficiatedInfo(ref) {
+  if (!ref) return { matchCount: 0, sportText: "การแข่งขันกีฬานักเรียน" };
+  const finishedMatches = state.matches.filter(
+    (m) => m.status === "FINISHED" && (m.refereeId === ref.id || m.activeRefereeId === ref.id || m.lastUpdatedById === ref.id)
+  );
+  const sportNames = [
+    ...new Set(
+      finishedMatches
+        .map((m) => {
+          const sp = getSport(m.sportId);
+          return sp && sp.name !== "-" ? `${sp.name} (${sp.category})` : null;
+        })
+        .filter(Boolean)
+    ),
+  ];
+  const sportText = sportNames.length
+    ? sportNames.slice(0, 3).join(", ") + (sportNames.length > 3 ? " และอื่นๆ" : "")
+    : ref.specialty || "ทุกชนิดกีฬา";
+  return { matchCount: finishedMatches.length, sportText };
+}
+
 function populateCertOptions() {
   const gate = document.getElementById("certAuthGate");
-  const controls = document.getElementById("certSchoolControls");
+  const schoolControls = document.getElementById("certSchoolControls");
+  const refControls = document.getElementById("certRefControls");
+  const adminRefControls = document.getElementById("certAdminRefControls");
   const titleEl = document.querySelector("#certificatePreview .cert-title");
-  if (!gate || !controls) return;
+  if (!gate || !schoolControls) return;
 
-  const isSchool = state.userProfile?.role === "school";
-  if (!isSchool) {
+  const role = state.userProfile?.role;
+  gate.classList.add("hidden");
+  schoolControls.classList.add("hidden");
+  refControls?.classList.add("hidden");
+  adminRefControls?.classList.add("hidden");
+
+  if (role === "referee") {
+    refControls?.classList.remove("hidden");
+    if (titleEl) titleEl.textContent = "เกียรติบัตร";
+    const refObj = getReferee(state.user.uid) || { id: state.user.uid, name: state.userProfile.name || state.user.email, specialty: "" };
+    const info = getRefereeOfficiatedInfo(refObj);
+    document.getElementById("certRefSelfTitle").textContent = refObj.name;
+    document.getElementById("certRefSelfStats").textContent =
+      info.matchCount > 0
+        ? `✅ ปฏิบัติหน้าที่ตัดสินเสร็จสิ้นแล้ว ${info.matchCount} คู่`
+        : `ℹ️ พร้อมออกเกียรติบัตรสำหรับคณะกรรมการตัดสิน`;
+    document.getElementById("certRefSelfName").value = refObj.name;
+    document.getElementById("certRefSelfRole").value = "คณะกรรมการตัดสินการแข่งขัน";
+    document.getElementById("certRefSelfSport").value = info.sportText;
+    document.getElementById("certRefSelfAward").value = "🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน";
+    state.certPreviewData = {
+      recipient: refObj.name,
+      school: "คณะกรรมการตัดสินการแข่งขัน",
+      award: "🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน",
+      sport: info.sportText,
+    };
+    updateCertPreview(false);
+    return;
+  }
+
+  if (role === "admin") {
+    adminRefControls?.classList.remove("hidden");
+    if (titleEl) titleEl.textContent = "เกียรติบัตร";
+    const tbody = document.getElementById("certAdminRefList");
+    if (tbody) {
+      tbody.innerHTML = state.referees.length
+        ? state.referees
+            .map((r) => {
+              const info = getRefereeOfficiatedInfo(r);
+              return `
+          <tr>
+            <td><input type="checkbox" class="cert-admin-ref-chk" data-id="${esc(r.id)}" onchange="updateAdminRefCertSelectedCount()" /></td>
+            <td><strong>${esc(r.name)}</strong></td>
+            <td>${esc(r.specialty || "-")}</td>
+            <td><span class="badge">${info.matchCount} คู่</span></td>
+            <td><button type="button" class="btn btn-outline btn-sm" onclick="selectRefForCert('${esc(r.id)}')">ดู</button></td>
+          </tr>`;
+            })
+            .join("")
+        : `<tr><td colspan="5" class="empty-state">ยังไม่มีรายชื่อกรรมการ</td></tr>`;
+    }
+    const selAll = document.getElementById("certAdminRefSelectAllChk");
+    if (selAll) selAll.checked = false;
+    updateAdminRefCertSelectedCount();
+    if (state.referees.length > 0) {
+      const curName = document.getElementById("certAdminRefSelectedName")?.value;
+      const existing = state.referees.find((r) => r.name === curName) || state.referees[0];
+      selectRefForCert(existing.id);
+    } else {
+      state.certPreviewData = null;
+      updateCertPreview(true);
+    }
+    return;
+  }
+
+  if (role !== "school") {
     gate.classList.remove("hidden");
-    controls.classList.add("hidden");
     if (titleEl) titleEl.textContent = "เกียรติบัตร (ตัวอย่าง)";
+    state.certPreviewData = null;
     updateCertPreview(true);
     return;
   }
 
-  gate.classList.add("hidden");
-  controls.classList.remove("hidden");
+  schoolControls.classList.remove("hidden");
+  state.certPreviewData = null;
   if (titleEl) titleEl.textContent = "เกียรติบัตร";
   const sc = getSchool(state.user.uid);
   const scName = sc ? sc.name : state.userProfile.name || state.user.email;
@@ -2543,6 +2630,73 @@ window.addEventListener("afterprint", () => {
   document.body.classList.remove("batch-printing");
 });
 
+window.updateAdminRefCertSelectedCount = () => {
+  const count = document.querySelectorAll(".cert-admin-ref-chk:checked").length;
+  const el = document.getElementById("certAdminRefSelectedCount");
+  if (el) el.textContent = count;
+};
+
+document.getElementById("certAdminRefSelectAllChk")?.addEventListener("change", (e) => {
+  document.querySelectorAll(".cert-admin-ref-chk").forEach((chk) => { chk.checked = e.target.checked; });
+  updateAdminRefCertSelectedCount();
+});
+
+window.selectRefForCert = (refId) => {
+  const r = getReferee(refId);
+  if (!r) return;
+  const info = getRefereeOfficiatedInfo(r);
+  const nameInput = document.getElementById("certAdminRefSelectedName");
+  if (nameInput) nameInput.value = r.name;
+  state.certPreviewData = {
+    recipient: r.name,
+    school: "คณะกรรมการตัดสินการแข่งขัน",
+    award: "🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน",
+    sport: info.sportText,
+  };
+  updateCertPreview(false);
+};
+
+document.getElementById("certAdminRefBatchPrintBtn")?.addEventListener("click", () => {
+  if (state.userProfile?.role !== "admin") return;
+  const checked = [...document.querySelectorAll(".cert-admin-ref-chk:checked")];
+  if (!checked.length) return showToast("กรุณาติ๊กเลือกกรรมการอย่างน้อย 1 คน", "error");
+
+  const container = document.getElementById("certBatchPrintContainer");
+  const cfg = state.certConfig || {};
+  const mode = cfg.mode || "DEFAULT";
+  const modeClass = mode === "CUSTOM_BG" ? "custom-bg" : mode === "PRINT_ONLY" ? "print-only" : "";
+  const bgStyle = mode === "CUSTOM_BG" && cfg.bg_data ? `background-image:url(${cfg.bg_data});` : "";
+  const offset = Number(cfg.offset_y || 0);
+  const hideHeader = !!cfg.hide_header;
+  const ev = cfg.event_name || "การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569";
+  const dt = cfg.cert_date || "27 พฤศจิกายน 2569";
+  const sg = cfg.signer_name || "ประธานคณะกรรมการจัดการแข่งขัน";
+
+  container.innerHTML = checked
+    .map((chk) => {
+      const r = getReferee(chk.dataset.id);
+      if (!r) return "";
+      const info = getRefereeOfficiatedInfo(r);
+      return `
+      <div class="certificate-sheet ${modeClass}" style="${bgStyle}">
+        <div style="transform:translateY(${offset}px)">
+          ${hideHeader ? "" : `<div class="cert-emblem">🏆</div><div class="cert-title">เกียรติบัตร</div><div class="cert-subtitle">ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า</div>`}
+          <div class="cert-recipient">${esc(r.name)}</div>
+          <div class="cert-school">คณะกรรมการตัดสินการแข่งขัน</div>
+          <div class="cert-award-box">🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน</div>
+          <div class="cert-detail">การแข่งขันกีฬา ${esc(info.sportText)}</div>
+          <div class="cert-detail">${esc(ev)}</div>
+          <div class="cert-date">${dt ? `ให้ไว้ ณ วันที่ ${esc(dt)}` : ""}</div>
+          <div class="cert-sign"><div class="cert-sign-line">${esc(sg)}</div></div>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  document.body.classList.add("batch-printing");
+  window.print();
+});
+
 window.selectAthleteForCert = (idx) => {
   const a = (state.ownAthletes || [])[idx];
   if (!a || !state.user) return;
@@ -2550,10 +2704,11 @@ window.selectAthleteForCert = (idx) => {
   document.getElementById("certRecipient").value = a.fullName;
   document.getElementById("certSportDisplay").value = `${sp.name} (${sp.category})`;
   document.getElementById("certAward").value = getSchoolAwardForSport(state.user.uid, a.sportId);
+  state.certPreviewData = null;
   updateCertPreview(false);
 };
 
-function updateCertPreview(isSample = state.userProfile?.role !== "school") {
+function updateCertPreview(isSample = !["school", "referee", "admin"].includes(state.userProfile?.role)) {
   if (isSample) {
     document.getElementById("prevCertRecipient").textContent = "ด.ช.ตัวอย่าง นักกีฬา";
     document.getElementById("prevCertSchool").textContent = "โรงเรียนตัวอย่าง";
@@ -2561,10 +2716,11 @@ function updateCertPreview(isSample = state.userProfile?.role !== "school") {
     document.getElementById("prevCertSport").textContent = "การแข่งขันกีฬา ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
     return;
   }
-  const rec = document.getElementById("certRecipient")?.value || "";
-  const sc = document.getElementById("certSchoolName")?.value || "";
-  const sp = document.getElementById("certSportDisplay")?.value || "";
-  const aw = document.getElementById("certAward")?.value || "";
+  const d = state.certPreviewData;
+  const rec = d ? d.recipient : document.getElementById("certRecipient")?.value || "";
+  const sc = d ? d.school : document.getElementById("certSchoolName")?.value || "";
+  const sp = d ? d.sport : document.getElementById("certSportDisplay")?.value || "";
+  const aw = d ? d.award : document.getElementById("certAward")?.value || "";
   const cfg = state.certConfig || {};
   const ev = cfg.event_name || document.getElementById("certEvent")?.value || "การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569";
   const dt = cfg.cert_date || document.getElementById("certDate")?.value || "27 พฤศจิกายน 2569";

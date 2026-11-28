@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128o" />
+  <link rel="stylesheet" href="./styles.css?v=20261128p" />
 </head>
 
 <body>
@@ -1019,14 +1019,72 @@
       <div class="two-col-grid cert-layout">
         <div class="card cert-controls">
           <div id="certAuthGate">
-            <h3>🔒 สงวนสิทธิ์เฉพาะโรงเรียนของตนเอง</h3>
+            <h3>🔒 เข้าสู่ระบบเพื่อออกเกียรติบัตร</h3>
             <p class="muted" style="margin-bottom:14px;">
               ด้านขวาคือ <strong>ตัวอย่างเกียรติบัตร</strong> •
-              กรุณาเข้าสู่ระบบด้วยบัญชีโรงเรียนของคุณเพื่อดึงรายชื่อนักกีฬาของโรงเรียนตนเองมาออกเกียรติบัตร (ที่ 1, 2, 3
-              หรือเข้าร่วมการแข่งขัน)
+              กรุณาเข้าสู่ระบบด้วยบัญชี <strong>โรงเรียน</strong> (ออกเกียรติบัตรนักกีฬา) หรือบัญชี <strong>กรรมการ</strong> / <strong>แอดมิน</strong> (ออกเกียรติบัตรคณะกรรมการตัดสิน)
             </p>
-            <button type="button" class="btn btn-primary full-width"
-              onclick="document.querySelector('[data-tab=school]').click()">🏫 ไปหน้าเข้าสู่ระบบโรงเรียน</button>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button type="button" class="btn btn-primary full-width"
+                onclick="document.querySelector('[data-tab=school]').click()">🏫 เข้าสู่ระบบโรงเรียน (นักกีฬา)</button>
+              <button type="button" class="btn btn-outline full-width"
+                onclick="document.querySelector('[data-tab=referee]').click()">🧑‍⚖️ เข้าสู่ระบบกรรมการ (ผู้ตัดสิน)</button>
+            </div>
+          </div>
+
+          <div id="certRefControls" class="hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <h3 style="margin:0;">🧑‍⚖️ เกียรติบัตรกรรมการ: <span id="certRefSelfTitle" style="color:var(--primary);"></span></h3>
+            </div>
+            <div id="certRefSelfStats" class="conflict-banner" style="background:#f0fdf4;border-color:#86efac;color:#166534;margin-bottom:12px;"></div>
+            <div class="form-group">
+              <label>ชื่อผู้รับเกียรติบัตร (อัตโนมัติ)</label>
+              <input type="text" id="certRefSelfName" class="text-input" readonly />
+            </div>
+            <div class="form-group">
+              <label>ตำแหน่ง / บทบาท</label>
+              <input type="text" id="certRefSelfRole" class="text-input" value="คณะกรรมการตัดสินการแข่งขัน" readonly />
+            </div>
+            <div class="form-group">
+              <label>ชนิดกีฬาที่ปฏิบัติหน้าที่</label>
+              <input type="text" id="certRefSelfSport" class="text-input" readonly />
+            </div>
+            <div class="form-group">
+              <label>ข้อความเกียรติบัตร</label>
+              <input type="text" id="certRefSelfAward" class="text-input" value="🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน" readonly />
+            </div>
+            <button type="button" class="btn btn-primary full-width" onclick="printSingleCert()">🖨️ พิมพ์เกียรติบัตรของฉัน</button>
+          </div>
+
+          <div id="certAdminRefControls" class="hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <h3 style="margin:0;">🧑‍⚖️ ออกเกียรติบัตรคณะกรรมการตัดสิน</h3>
+            </div>
+            <div class="form-group">
+              <label>เลือกกรรมการ (ติ๊กเลือกหลายคนเพื่อพิมพ์พร้อมกัน หรือคลิก "ดู" เพื่อพิมพ์รายคน)</label>
+              <div class="table-wrap" style="max-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th style="width:32px;"><input type="checkbox" id="certAdminRefSelectAllChk" title="เลือกทั้งหมด" /></th>
+                      <th>ชื่อกรรมการ</th>
+                      <th>กีฬา / ความถนัด</th>
+                      <th>ตัดสินแล้ว</th>
+                      <th>ดู</th>
+                    </tr>
+                  </thead>
+                  <tbody id="certAdminRefList"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>ชื่อกรรมการที่กำลังแสดงตัวอย่าง</label>
+              <input type="text" id="certAdminRefSelectedName" class="text-input" value="กรุณาเลือกกรรมการด้านบน" readonly />
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <button type="button" class="btn btn-outline full-width" onclick="printSingleCert()">🖨️ พิมพ์ใบนี้ (1 คน)</button>
+              <button type="button" class="btn btn-primary full-width" id="certAdminRefBatchPrintBtn">🖨️ พิมพ์กรรมการที่เลือกทั้งหมด (<span id="certAdminRefSelectedCount">0</span> คน)</button>
+            </div>
           </div>
 
           <div id="certSchoolControls" class="hidden">
@@ -1247,7 +1305,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128o"></script>
+  <script type="module" src="./app.js?v=20261128p"></script>
 </body>
 
 </html>
