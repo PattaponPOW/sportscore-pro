@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128k" />
+  <link rel="stylesheet" href="./styles.css?v=20261128l" />
 </head>
 
 <body>
@@ -661,8 +661,8 @@
         <!-- Subtab: Sports -->
         <div id="admin-sub-sports" class="admin-subpanel">
           <div class="two-col-grid">
-            <div class="card">
-              <h3>➕ เพิ่มชนิดกีฬา</h3>
+            <div class="card" id="admSportFormCard" style="scroll-margin-top:96px;">
+              <h3 id="admSportFormTitle">➕ เพิ่มชนิดกีฬา</h3>
               <form id="adminAddSportForm">
                 <div class="form-group">
                   <label>ชื่อกีฬา</label>
@@ -723,7 +723,10 @@
                   <label>จำนวนสาย (กลุ่ม) ของกีฬานี้</label>
                   <input type="number" id="admSportGroups" class="text-input" value="2" min="1" max="26" />
                 </div>
-                <button type="submit" class="btn btn-primary full-width">เพิ่มชนิดกีฬา</button>
+                <div style="display:flex;gap:8px;">
+                  <button type="submit" class="btn btn-primary full-width" id="admSportSubmitBtn">เพิ่มชนิดกีฬา</button>
+                  <button type="button" class="btn btn-outline hidden" id="admSportCancelEditBtn">ยกเลิก</button>
+                </div>
               </form>
             </div>
             <div class="card">
@@ -735,7 +738,7 @@
                       <th>กีฬา</th>
                       <th>ช่วงชั้น / ประเภท</th>
                       <th>หน่วย</th>
-                      <th>ลบ</th>
+                      <th>จัดการ</th>
                     </tr>
                   </thead>
                   <tbody id="admSportsBody"></tbody>
@@ -1227,7 +1230,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128k"></script>
+  <script type="module" src="./app.js?v=20261128l"></script>
 </body>
 
 </html>

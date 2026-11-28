@@ -1345,7 +1345,10 @@ function renderAdminTables() {
       <td>${esc(s.icon)} <strong>${esc(s.name)}</strong></td>
       <td>${esc(s.category)}</td>
       <td>${esc(s.scoreUnit)}</td>
-      <td><button class="btn btn-danger btn-sm" onclick="deleteDocByCol('sports', '${s.id}')">ลบ</button></td>
+      <td style="display:flex;gap:6px;">
+        <button class="btn btn-outline btn-sm" onclick="editSport('${s.id}')">✏️ แก้ไข</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('sports', '${s.id}')">ลบ</button>
+      </td>
     </tr>`
     )
     .join("");
@@ -1963,6 +1966,55 @@ document.getElementById("admQuickIconChips")?.addEventListener("click", (e) => {
   btn.classList.add("active");
 });
 
+window.editSport = (id) => {
+  const s = state.sports.find((x) => x.id === id);
+  if (!s) return;
+  state.editingSportId = id;
+  document.getElementById("admSportName").value = s.name || "";
+
+  const catMatch = (s.category || "").match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (catMatch) {
+    document.getElementById("admSportCat").value = catMatch[1].trim();
+    const gSel = document.getElementById("admSportGender");
+    const gVal = catMatch[2].trim();
+    if ([...gSel.options].some((o) => o.value === gVal)) gSel.value = gVal;
+    else gSel.value = "ผสม";
+  } else {
+    document.getElementById("admSportCat").value = s.category || "";
+    document.getElementById("admSportGender").value = "ผสม";
+  }
+
+  document.getElementById("admSportUnit").value = s.scoreUnit || "คะแนน";
+  document.getElementById("admSportIcon").value = s.icon || "🏅";
+  document.getElementById("admSportGroups").value = s.numGroups || 2;
+
+  document.getElementById("admSportFormTitle").textContent = `✏️ แก้ไขชนิดกีฬา (${s.icon || ""} ${s.name})`;
+  document.getElementById("admSportSubmitBtn").textContent = "💾 บันทึกการแก้ไข";
+  document.getElementById("admSportCancelEditBtn").classList.remove("hidden");
+  const card = document.getElementById("admSportFormCard");
+  if (card) {
+    card.style.border = "2px solid #f59e0b";
+    card.style.background = "#fffbeb";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  showToast(`กำลังแก้ไขกีฬา: ${s.name}`, "info");
+};
+
+function resetAdminSportForm() {
+  state.editingSportId = null;
+  document.getElementById("admSportFormTitle").textContent = "➕ เพิ่มชนิดกีฬา";
+  document.getElementById("admSportSubmitBtn").textContent = "เพิ่มชนิดกีฬา";
+  document.getElementById("admSportCancelEditBtn").classList.add("hidden");
+  const card = document.getElementById("admSportFormCard");
+  if (card) {
+    card.style.border = "";
+    card.style.background = "";
+  }
+  document.getElementById("adminAddSportForm").reset();
+}
+
+document.getElementById("admSportCancelEditBtn")?.addEventListener("click", resetAdminSportForm);
+
 document.getElementById("adminAddSportForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = document.getElementById("admSportName").value.trim();
@@ -1971,19 +2023,33 @@ document.getElementById("adminAddSportForm").addEventListener("submit", async (e
   const scoreUnit = document.getElementById("admSportUnit").value.trim() || "คะแนน";
   const icon = document.getElementById("admSportIcon").value.trim() || "🏅";
   const numGroups = Math.max(1, Math.min(26, Number(document.getElementById("admSportGroups").value) || 2));
-  const gendersToCreate = gender === "BOTH" ? ["ชาย", "หญิง"] : [gender];
+
   try {
-    for (const g of gendersToCreate) {
-      await addDoc(collection(db, "sports"), {
+    if (state.editingSportId) {
+      const gLabel = gender === "BOTH" ? "ชาย/หญิง" : gender;
+      await updateDoc(doc(db, "sports", state.editingSportId), {
         name,
-        category: `${cat} (${g})`,
+        category: `${cat} (${gLabel})`,
         scoreUnit,
         icon,
         numGroups,
       });
+      resetAdminSportForm();
+      showToast("บันทึกการแก้ไขชนิดกีฬาเรียบร้อย", "success");
+    } else {
+      const gendersToCreate = gender === "BOTH" ? ["ชาย", "หญิง"] : [gender];
+      for (const g of gendersToCreate) {
+        await addDoc(collection(db, "sports"), {
+          name,
+          category: `${cat} (${g})`,
+          scoreUnit,
+          icon,
+          numGroups,
+        });
+      }
+      e.target.reset();
+      showToast(gender === "BOTH" ? "เพิ่มชนิดกีฬาทั้งประเภทชายและหญิงเรียบร้อย" : "เพิ่มชนิดกีฬาเรียบร้อย", "success");
     }
-    e.target.reset();
-    showToast(gender === "BOTH" ? "เพิ่มชนิดกีฬาทั้งประเภทชายและหญิงเรียบร้อย" : "เพิ่มชนิดกีฬาเรียบร้อย", "success");
   } catch (err) {
     showToast(err.message, "error");
   }
