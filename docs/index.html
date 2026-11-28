@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128m" />
+  <link rel="stylesheet" href="./styles.css?v=20261128n" />
 </head>
 
 <body>
@@ -29,11 +29,25 @@
         <button class="nav-btn" data-tab="cert">🏅 เกียรติบัตร</button>
         <button class="nav-btn" data-tab="admin">⚙️ แอดมิน</button>
       </nav>
+      <div class="notif-wrapper" id="notifWrapper">
+        <button type="button" id="notifBellBtn" class="notif-bell-btn" title="การแจ้งเตือนผลแข่งขัน" aria-label="การแจ้งเตือนผลแข่งขัน">
+          <span class="notif-bell-icon">🔔</span>
+          <span id="notifBadge" class="notif-badge hidden">0</span>
+        </button>
+        <div id="notifPopover" class="notif-popover hidden">
+          <div class="notif-popover-header">
+            <span>🏁 ผลการแข่งขันที่เสร็จสิ้น</span>
+            <button type="button" id="notifClearUnreadBtn" class="notif-clear-btn">อ่านแล้วทั้งหมด</button>
+          </div>
+          <div id="notifList" class="notif-list"></div>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="container main-content">
     <div id="toast" class="toast hidden"></div>
+    <div id="matchFinishToast" class="match-finish-toast hidden"></div>
 
     <!-- Config Warning Banner -->
     <div id="configWarning" class="card hidden" style="border-color:#f59e0b;background:#fffbeb;">
@@ -1233,7 +1247,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128m"></script>
+  <script type="module" src="./app.js?v=20261128n"></script>
 </body>
 
 </html>

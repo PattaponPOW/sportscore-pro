@@ -39,6 +39,9 @@ const state = {
   userProfile: null, // { role, name, schoolId, refereeId }
   unsubOwnAthletes: null,
   unsubAllAthletes: null,
+  matchesLoadedOnce: false,
+  prevMatchStatus: {},
+  unreadMatchIds: new Set(),
 };
 
 function esc(str) {
@@ -122,6 +125,7 @@ function startRealtimePublicListeners() {
     state.matches = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (a.matchDate + " " + a.matchTime).localeCompare(b.matchDate + " " + b.matchTime, undefined, { numeric: true }));
+    handleMatchFinishNotifications();
     renderAllPublicViews();
     renderRefMatchList();
     if (state.selectedMatchId) syncActiveRefConsole();
@@ -284,7 +288,7 @@ function renderLiveTab() {
       const winA = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolAId;
       const winB = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolBId;
       return `
-      <div class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
+      <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
         <div class="match-top">
           <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
           ${statusBadge(m.status)}
@@ -992,6 +996,7 @@ window.saveMatchScore = async (status) => {
   } else if (status === "FINISHED") {
     payload.activeRefereeId = null;
     payload.activeRefereeName = null;
+    payload.finishedAtMs = Date.now();
     if (isAssisting && m?.activeRefereeId) {
       payload.refereeId = m.activeRefereeId;
     } else if (curRef.id) {
@@ -1032,6 +1037,7 @@ window.resetMatchToUpcoming = async () => {
       winnerSchoolId: null,
       activeRefereeId: null,
       activeRefereeName: null,
+      finishedAtMs: null,
     });
     document.getElementById("consoleScoreA").textContent = "0";
     document.getElementById("consoleScoreB").textContent = "0";
@@ -2926,4 +2932,185 @@ document.getElementById("staffChatForm")?.addEventListener("submit", async (e) =
 
 onAuthStateChanged(auth, () => {
   updateStaffChatUI();
+});
+
+// ==================== MATCH FINISH NOTIFICATIONS ====================
+function getMatchWinnerLabel(m) {
+  if (m.winnerSchoolId) {
+    const winSc = getSchool(m.winnerSchoolId);
+    if (winSc) return `🏆 ชนะ: ${winSc.shortName}`;
+  }
+  const sA = m.scoreA ?? 0;
+  const sB = m.scoreB ?? 0;
+  if (sA > sB) return `🏆 ชนะ: ${teamLabel(m, "A")}`;
+  if (sB > sA) return `🏆 ชนะ: ${teamLabel(m, "B")}`;
+  return "🤝 เสมอ";
+}
+
+function formatFinishTime(ms) {
+  if (!ms) return "";
+  try {
+    return new Date(ms).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " น.";
+  } catch {
+    return "";
+  }
+}
+
+function handleMatchFinishNotifications() {
+  if (!state.matchesLoadedOnce) {
+    state.matches.forEach((m) => {
+      state.prevMatchStatus[m.id] = m.status;
+    });
+    state.matchesLoadedOnce = true;
+    renderNotificationCenter();
+    return;
+  }
+
+  const newlyFinished = [];
+  const currentIds = new Set();
+  state.matches.forEach((m) => {
+    currentIds.add(m.id);
+    const prev = state.prevMatchStatus[m.id];
+    if (m.status === "FINISHED" && prev && prev !== "FINISHED") {
+      state.unreadMatchIds.add(m.id);
+      newlyFinished.push(m);
+    } else if (m.status !== "FINISHED") {
+      state.unreadMatchIds.delete(m.id);
+    }
+    state.prevMatchStatus[m.id] = m.status;
+  });
+
+  // Remove deleted matches from unread set
+  [...state.unreadMatchIds].forEach((id) => {
+    if (!currentIds.has(id)) state.unreadMatchIds.delete(id);
+  });
+
+  if (newlyFinished.length > 0) {
+    showMatchFinishToast(newlyFinished[newlyFinished.length - 1], newlyFinished.length);
+  }
+  renderNotificationCenter();
+}
+
+function showMatchFinishToast(m, batchCount = 1) {
+  const el = document.getElementById("matchFinishToast");
+  if (!el) return;
+  const sp = getSport(m.sportId);
+  const extra = batchCount > 1 ? ` (+อีก ${batchCount - 1} คู่)` : "";
+  el.innerHTML = `
+    <div class="match-finish-toast-title">
+      <span>🏁 จบการแข่งขันแล้ว!${esc(extra)}</span>
+      <span style="font-size:0.72rem;opacity:0.85;">คลิกเพื่อดูผล</span>
+    </div>
+    <div class="match-finish-toast-sport">${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage || "")}</div>
+    <div class="match-finish-toast-teams">${esc(teamLabel(m, "A"))} ${m.scoreA ?? 0} - ${m.scoreB ?? 0} ${esc(teamLabel(m, "B"))}</div>
+    <div class="match-finish-toast-winner">${esc(getMatchWinnerLabel(m))}</div>
+  `;
+  el.onclick = () => window.openNotifMatch(m.id);
+  el.classList.remove("hidden");
+  clearTimeout(window._matchFinishToastTimer);
+  window._matchFinishToastTimer = setTimeout(() => {
+    el.classList.add("hidden");
+  }, 6000);
+}
+
+function renderNotificationCenter() {
+  const badge = document.getElementById("notifBadge");
+  const bellBtn = document.getElementById("notifBellBtn");
+  const listEl = document.getElementById("notifList");
+  if (!badge || !bellBtn || !listEl) return;
+
+  const unreadCount = state.unreadMatchIds.size;
+  if (unreadCount > 0) {
+    badge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+    badge.classList.remove("hidden");
+    bellBtn.classList.add("has-unread");
+  } else {
+    badge.classList.add("hidden");
+    bellBtn.classList.remove("has-unread");
+  }
+
+  const finishedMatches = state.matches
+    .filter((m) => m.status === "FINISHED")
+    .slice()
+    .sort((a, b) => {
+      const aUnread = state.unreadMatchIds.has(a.id) ? 1 : 0;
+      const bUnread = state.unreadMatchIds.has(b.id) ? 1 : 0;
+      if (aUnread !== bUnread) return bUnread - aUnread;
+      const aTime = a.finishedAtMs || 0;
+      const bTime = b.finishedAtMs || 0;
+      if (aTime !== bTime) return bTime - aTime;
+      return (b.matchDate + " " + b.matchTime).localeCompare(a.matchDate + " " + a.matchTime, undefined, { numeric: true });
+    });
+
+  if (!finishedMatches.length) {
+    listEl.innerHTML = `<div class="notif-empty">ยังไม่มีรายการที่แข่งเสร็จสิ้น</div>`;
+    return;
+  }
+
+  listEl.innerHTML = finishedMatches
+    .slice(0, 30)
+    .map((m) => {
+      const sp = getSport(m.sportId);
+      const isUnread = state.unreadMatchIds.has(m.id);
+      const timeTxt = formatFinishTime(m.finishedAtMs) || `${m.matchDate || ""} ${m.matchTime || ""}`.trim();
+      return `
+        <button type="button" class="notif-item ${isUnread ? "is-unread" : ""}" onclick="openNotifMatch('${esc(m.id)}')">
+          <div class="notif-item-top">
+            <span>${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage || "")}</span>
+            <span>${isUnread ? `<span class="notif-new-pill">ใหม่</span> ` : ""}${esc(timeTxt)}</span>
+          </div>
+          <div class="notif-item-score">${esc(teamLabel(m, "A"))} ${m.scoreA ?? 0} - ${m.scoreB ?? 0} ${esc(teamLabel(m, "B"))}</div>
+          <div class="notif-item-winner">${esc(getMatchWinnerLabel(m))}</div>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+window.openNotifMatch = (matchId) => {
+  state.unreadMatchIds.delete(matchId);
+  renderNotificationCenter();
+  document.getElementById("notifPopover")?.classList.add("hidden");
+  document.getElementById("matchFinishToast")?.classList.add("hidden");
+
+  // Switch to Live tab
+  const liveNav = document.querySelector('.nav-btn[data-tab="live"]');
+  if (liveNav) liveNav.click();
+
+  // Ensure filters show the match
+  const sportSel = document.getElementById("liveSportFilter");
+  const statusSel = document.getElementById("liveStatusFilter");
+  if (sportSel && sportSel.value !== "ALL") sportSel.value = "ALL";
+  if (statusSel && statusSel.value !== "ALL" && statusSel.value !== "FINISHED") statusSel.value = "ALL";
+  renderLiveMatches();
+
+  setTimeout(() => {
+    const card = document.getElementById(`match-card-${matchId}`);
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      card.classList.add("notif-highlight");
+      setTimeout(() => card.classList.remove("notif-highlight"), 2500);
+    }
+  }, 60);
+};
+
+document.getElementById("notifBellBtn")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const pop = document.getElementById("notifPopover");
+  if (!pop) return;
+  pop.classList.toggle("hidden");
+});
+
+document.getElementById("notifClearUnreadBtn")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  state.unreadMatchIds.clear();
+  renderNotificationCenter();
+});
+
+document.addEventListener("click", (e) => {
+  const wrapper = document.getElementById("notifWrapper");
+  const pop = document.getElementById("notifPopover");
+  if (wrapper && pop && !pop.classList.contains("hidden") && !wrapper.contains(e.target)) {
+    pop.classList.add("hidden");
+  }
 });
