@@ -841,6 +841,7 @@ window.selectRefMatch = async (matchId) => {
   if (state.selectedMatchId !== matchId) {
     state.assistingMatchId = null;
     clearTimeout(window._scoreAutoSaveTimer);
+    window._scoreAutoSaveTimer = null;
     const autoSt = document.getElementById("consoleAutoSaveStatus");
     if (autoSt) autoSt.textContent = "";
   }
@@ -897,6 +898,15 @@ function syncActiveRefConsole(matchObj) {
   }
   document.getElementById("consoleTeamA").textContent = teamLabel(m, "A");
   document.getElementById("consoleTeamB").textContent = teamLabel(m, "B");
+
+  if (!window._scoreAutoSaveTimer) {
+    document.getElementById("consoleScoreA").textContent = m.scoreA ?? 0;
+    document.getElementById("consoleScoreB").textContent = m.scoreB ?? 0;
+    const pEl = document.getElementById("consolePeriod");
+    const nEl = document.getElementById("consoleNotes");
+    if (pEl && document.activeElement !== pEl) pEl.value = m.periodInfo || "";
+    if (nEl && document.activeElement !== nEl) nEl.value = m.notes || "";
+  }
 
   const isLockedByOther = m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id;
   const isAssisting = isLockedByOther && state.assistingMatchId === m.id;
@@ -1069,6 +1079,7 @@ function scheduleScoreAutoSave(targetMatchId) {
     statusEl.textContent = "⏳ กำลังรออัปเดตคะแนนสดอัตโนมัติใน 3 วินาที...";
   }
   window._scoreAutoSaveTimer = setTimeout(async () => {
+    window._scoreAutoSaveTimer = null;
     if (state.selectedMatchId !== targetMatchId) return;
     const latest = state.matches.find((x) => x.id === targetMatchId);
     if (!latest || latest.status !== "LIVE") return;
@@ -1136,6 +1147,7 @@ function askTiebreakerDecision(m, scoreA, scoreB) {
 
 window.saveMatchScore = async (status, isAutoSave = false) => {
   clearTimeout(window._scoreAutoSaveTimer);
+  window._scoreAutoSaveTimer = null;
   if (!state.selectedMatchId) return;
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
   const curRef = getCurrentRefIdentity();
