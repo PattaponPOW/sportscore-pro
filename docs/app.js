@@ -4103,7 +4103,7 @@ function renderAnnouncementUI() {
   if (admInp && document.activeElement !== admInp) admInp.value = txt;
   if (!bar) return;
   if (txt) {
-    bar.innerHTML = `<span style="font-size:1.15rem;">📢</span><span>${esc(txt)}</span>`;
+    bar.innerHTML = `<span class="announcement-badge">📢 ประกาศด่วน</span><span class="announcement-text">${esc(txt)}</span>`;
     bar.classList.remove("hidden");
   } else {
     bar.classList.add("hidden");

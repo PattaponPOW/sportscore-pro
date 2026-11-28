@@ -1361,17 +1361,46 @@ body {
 
 /* ==================== ANNOUNCEMENT, CHECKIN & OFFICIAL REPORT ==================== */
 .announcement-bar {
-  background: linear-gradient(90deg, #b45309, #d97706);
+  background: linear-gradient(90deg, #b91c1c, #ea580c);
   color: #fff;
-  padding: 10px 16px;
-  border-radius: 10px;
+  padding: 11px 16px;
+  border-radius: 12px;
   margin-bottom: 14px;
-  font-weight: 700;
-  font-size: 0.92rem;
+  font-weight: 600;
+  font-size: 0.95rem;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
-  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 6px 18px rgba(185, 28, 28, 0.28);
+}
+
+.announcement-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fff;
+  color: #b91c1c;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  flex-shrink: 0;
+  animation: announcePulse 2.2s ease-in-out infinite;
+}
+
+.announcement-text {
+  color: #fff;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+@keyframes announcePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
 }
 
 .checkin-bar {
