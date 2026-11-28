@@ -2097,8 +2097,15 @@ window.editMatch = (id) => {
   document.getElementById("admMatchFormTitle").textContent = `✏️ แก้ไขคู่แข่งขัน (${teamLabel(m, "A")} vs ${teamLabel(m, "B")})`;
   document.getElementById("admMatchSubmitBtn").textContent = "💾 บันทึกการแก้ไข";
   document.getElementById("admMatchCancelEditBtn").classList.remove("hidden");
-  document.getElementById("admMatchFormTitle")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  showToast(`กำลังแก้ไข: ${teamLabel(m, "A")} vs ${teamLabel(m, "B")} (เลื่อนขึ้นฟอร์มให้แล้ว)`, "info");
+  const card = document.getElementById("admMatchFormCard");
+  if (card) {
+    card.style.border = "2px solid #f59e0b";
+    card.style.background = "#fffbeb";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else {
+    document.getElementById("admMatchFormTitle")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  showToast(`กำลังแก้ไข: ${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`, "info");
 };
 
 function resetAdminMatchForm() {
@@ -2106,6 +2113,11 @@ function resetAdminMatchForm() {
   document.getElementById("admMatchFormTitle").textContent = "➕ สร้างคู่การแข่งขันใหม่";
   document.getElementById("admMatchSubmitBtn").textContent = "เพิ่มคู่แข่งขัน";
   document.getElementById("admMatchCancelEditBtn").classList.add("hidden");
+  const card = document.getElementById("admMatchFormCard");
+  if (card) {
+    card.style.border = "";
+    card.style.background = "";
+  }
   document.getElementById("adminAddMatchForm").reset();
   renderMatchTeamSelects();
 }
