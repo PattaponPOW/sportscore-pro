@@ -61,6 +61,14 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ผู้ประสานงาน/โค้ชประจำชนิดกีฬาของแต่ละโรงเรียน (ทุกคนดูเบอร์ติดต่อได้ โรงเรียนจัดการเฉพาะข้อมูลของโรงเรียนตัวเองหรือแอดมิน)
+    match /sport_coordinators/{coordId} {
+      allow read: if true;
+      allow create: if isAdmin() || (isSchool() && request.resource.data.schoolId == request.auth.uid);
+      allow update: if isAdmin() || (isSchool() && resource.data.schoolId == request.auth.uid && request.resource.data.schoolId == resource.data.schoolId);
+      allow delete: if isAdmin() || (isSchool() && resource.data.schoolId == request.auth.uid);
+    }
+
     // แชตประสานงานเฉพาะเจ้าหน้าที่ (ต้องล็อกอินแล้วเท่านั้นถึงจะอ่านและส่งข้อความได้)
     match /staff_chat/{msgId} {
       allow read: if isSignedIn();
@@ -75,9 +83,9 @@ service cloud.firestore {
       allow update: if isAdmin() || isReferee();
     }
 
-    // รายชื่อนักกีฬา (แยกสิทธิ์เข้มงวด: เห็นและจัดการได้เฉพาะโรงเรียนตัวเองหรือแอดมินเท่านั้น และห้ามโรงเรียนแก้/เพิ่ม/ลบเมื่อแอดมินล็อกระบบรับสมัคร)
+    // รายชื่อนักกีฬา (แยกสิทธิ์เข้มงวด: เห็นได้เฉพาะโรงเรียนตัวเอง แอดมิน หรือกรรมการเพื่อเช็กเวลาแข่งซ้ำซ้อน และห้ามโรงเรียนแก้/เพิ่ม/ลบเมื่อแอดมินล็อกระบบรับสมัคร)
     match /athletes/{athleteId} {
-      allow read: if isAdmin() || (isSchool() && resource.data.schoolId == request.auth.uid);
+      allow read: if isAdmin() || isReferee() || (isSchool() && resource.data.schoolId == request.auth.uid);
       allow create: if isAdmin() || (isSchool() && !isRegistrationLocked() && request.resource.data.schoolId == request.auth.uid);
       allow update, delete: if isAdmin() || (isSchool() && !isRegistrationLocked() && resource.data.schoolId == request.auth.uid);
     }

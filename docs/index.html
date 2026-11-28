@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128q" />
+  <link rel="stylesheet" href="./styles.css?v=20261128r" />
 </head>
 
 <body>
@@ -48,6 +48,7 @@
   <main class="container main-content">
     <div id="toast" class="toast hidden"></div>
     <div id="matchFinishToast" class="match-finish-toast hidden"></div>
+    <div id="publicAnnouncementBar" class="announcement-bar hidden"></div>
 
     <!-- Config Warning Banner -->
     <div id="configWarning" class="card hidden" style="border-color:#f59e0b;background:#fffbeb;">
@@ -80,8 +81,12 @@
       <div id="matchesGrid" class="matches-grid"></div>
 
       <div class="card" id="medalTallyCard" style="margin-top: 20px;">
-        <div class="card-header">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px;">
           <h3>🏅 สรุปเหรียญรางวัลรวมโรงเรียน (จากรอบชิงชนะเลิศ &amp; ชิงอันดับ 3)</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="printOfficialReportBtn">🖨️ พิมพ์เล่มสรุปผล (PDF)</button>
+            <button type="button" class="btn btn-success btn-sm" id="exportFullReportExcelBtn">📊 ดาวน์โหลดรายงาน Excel (.xlsx)</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -219,6 +224,7 @@
               </div>
               <div id="consoleConflictAlert" class="conflict-banner hidden"></div>
               <div id="consoleLockBanner" class="conflict-banner hidden"></div>
+              <div id="consoleCheckInBar" class="checkin-bar hidden"></div>
 
               <div id="refTeamScoreboardBox">
                 <div class="scoreboard-console">
@@ -297,6 +303,7 @@
                   ยืนยันจบการแข่งขัน</button>
               </div>
               <div class="console-actions" style="margin-top: 8px;">
+                <button type="button" class="btn btn-outline btn-sm" id="refSwapNextBtn" onclick="swapMatchWithNext()">⏭️ สลับคู่ถัดไปแข่งก่อน</button>
                 <button type="button" class="btn btn-warning btn-sm" onclick="resetMatchToUpcoming()">🔄 ยกเลิกการแข่ง /
                   รีเซ็ตกลับเป็นรอแข่ง</button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="closeRefConsole()">↩️ ปิดแผงตัดสิน /
@@ -432,6 +439,45 @@
             </div>
           </div>
         </div>
+        <div class="card" style="margin-top: 16px;">
+          <h3>📞 ครูผู้ดูแล / ผู้ประสานงานประจำชนิดกีฬา (ของโรงเรียน)</h3>
+          <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">ระบุชื่อครูผู้ฝึกสอนหรือผู้ดูแลแต่ละชนิดกีฬา เพื่อให้กรรมการสนามติดต่อประสานงานได้โดยตรง</p>
+          <div class="two-col-grid">
+            <form id="schoolSportCoordForm">
+              <div class="form-group">
+                <label>ชนิดกีฬา</label>
+                <select id="scCoordSport" class="select-input" required></select>
+              </div>
+              <div class="form-group">
+                <label>ชื่อครูผู้ดูแล / ผู้ฝึกสอน</label>
+                <input type="text" id="scCoordName" class="text-input" placeholder="เช่น ครูสมเกียรติ ใจดี" required />
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>เบอร์โทรศัพท์</label>
+                  <input type="text" id="scCoordPhone" class="text-input" placeholder="เช่น 081-234-5678" required />
+                </div>
+                <div class="form-group">
+                  <label>LINE ID (ถ้ามี)</label>
+                  <input type="text" id="scCoordLine" class="text-input" placeholder="ไม่ระบุก็ได้" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary full-width">💾 บันทึกผู้ประสานงานกีฬา</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ชนิดกีฬา</th>
+                    <th>ครูผู้ดูแล / เบอร์โทร</th>
+                    <th>ลบ</th>
+                  </tr>
+                </thead>
+                <tbody id="schoolSportCoordsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -460,6 +506,14 @@
       </div>
 
       <div id="adminWorkspace" class="hidden">
+        <div class="card" style="background:#fffbeb;border-color:#fcd34d;margin-bottom:14px;padding:12px 16px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <strong style="color:#92400e;white-space:nowrap;">📢 ประกาศข่าวด่วนหน้าเว็บ:</strong>
+            <input type="text" id="admAnnouncementInput" class="text-input" placeholder="พิมพ์ข้อความประกาศด่วน เช่น ฝนตกพักสนาม 2 ชั่วคราว หรือ เชิญร่วมพิธีเปิด 08:30 น." style="flex:1;min-width:220px;" />
+            <button type="button" id="admSaveAnnouncementBtn" class="btn btn-warning btn-sm">📢 แสดงประกาศ</button>
+            <button type="button" id="admClearAnnouncementBtn" class="btn btn-outline btn-sm">✕ ปิดประกาศ</button>
+          </div>
+        </div>
         <div class="card user-banner">
           <div class="pill-tabs" id="adminSubTabs">
             <button class="pill-btn active" data-subtab="matches">🗓️ จัดตารางแข่ง</button>
@@ -635,10 +689,13 @@
               </form>
             </div>
             <div class="card">
-              <div class="card-header">
+              <div class="card-header" style="flex-wrap:wrap;gap:8px;">
                 <h3>📋 รายการแข่งขันทั้งหมด</h3>
-                <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 ส่งออกสรุปผลแข่ง
-                  (CSV)</button>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 CSV</button>
+                  <button type="button" class="btn btn-success btn-sm" id="admExportExcelBtn">📊 รายงาน Excel</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="admPrintReportBtn">🖨️ พิมพ์สรุปผล</button>
+                </div>
               </div>
               <div class="table-wrap">
                 <table class="data-table">
@@ -1292,8 +1349,35 @@
             </table>
           </div>
         </div>
+        <div class="card" style="margin-top: 16px;">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+            <div>
+              <h3>⚽🏃 ครูผู้ดูแล / ผู้ประสานงานประจำชนิดกีฬา (แยกตามโรงเรียน)</h3>
+              <p class="muted" style="font-size:0.82rem;margin-top:2px;">เลือกชนิดกีฬาเพื่อค้นหาเบอร์โทรครูผู้ดูแลทีมของแต่ละโรงเรียนได้ทันที</p>
+            </div>
+            <select id="contactSportFilter" class="select-input" style="max-width:280px;">
+              <option value="ALL">ทุกชนิดกีฬา</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ชนิดกีฬา</th>
+                  <th>โรงเรียน</th>
+                  <th>ครูผู้ดูแล</th>
+                  <th>เบอร์โทร / LINE</th>
+                  <th>ติดต่อ</th>
+                </tr>
+              </thead>
+              <tbody id="sportCoordsPublicBody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
+
+    <div id="officialReportPrintArea" class="official-report-print"></div>
   </main>
 
   <!-- Floating Staff Chat Widget -->
@@ -1440,7 +1524,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128q"></script>
+  <script type="module" src="./app.js?v=20261128r"></script>
 </body>
 
 </html>

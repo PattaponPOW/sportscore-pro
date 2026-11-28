@@ -148,6 +148,19 @@ function startRealtimePublicListeners() {
     state.coordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderContactsTab();
   });
+
+  onSnapshot(doc(db, "settings", "announcement"), (snap) => {
+    state.announcementText = snap.exists() ? snap.data().text || "" : "";
+    renderAnnouncementUI();
+  });
+
+  onSnapshot(collection(db, "sport_coordinators"), (snap) => {
+    state.sportCoordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderContactsTab();
+    renderSchoolSportCoords();
+  }, (err) => {
+    console.warn("sport_coordinators listener:", err.message);
+  });
 }
 
 function getSport(id) {
@@ -206,6 +219,24 @@ function populateDropdowns() {
       `<option value="ALL">ทุกชนิดกีฬา</option>` +
       state.sports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
     if ([...refSportSel.options].some((o) => o.value === prevRef)) refSportSel.value = prevRef;
+  }
+
+  const scCoordSel = document.getElementById("scCoordSport");
+  if (scCoordSel) {
+    const prevSc = scCoordSel.value;
+    scCoordSel.innerHTML = state.sports
+      .map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`)
+      .join("");
+    if (prevSc && [...scCoordSel.options].some((o) => o.value === prevSc)) scCoordSel.value = prevSc;
+  }
+
+  const contactSportSel = document.getElementById("contactSportFilter");
+  if (contactSportSel) {
+    const prevCt = contactSportSel.value || "ALL";
+    contactSportSel.innerHTML =
+      `<option value="ALL">ทุกชนิดกีฬา</option>` +
+      state.sports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+    if ([...contactSportSel.options].some((o) => o.value === prevCt)) contactSportSel.value = prevCt;
   }
 
   const admSport = document.getElementById("admMatchSport");
@@ -371,6 +402,15 @@ function renderLiveTab() {
           <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
           <span>${esc(m.periodInfo || m.notes || sp.scoreUnit)}</span>
         </div>
+        ${
+          m.status === "UPCOMING" && (m.checkedInA || m.checkedInB)
+            ? `<div style="margin-top:6px;">${
+                m.checkedInA && m.checkedInB
+                  ? `<span class="badge" style="background:#dcfce7;color:#166534;">🟢 รายงานตัวครบ 2 ทีม พร้อมลงแข่ง</span>`
+                  : `<span class="badge" style="background:#fef3c7;color:#92400e;">⏳ รายงานตัวแล้ว: ${m.checkedInA ? esc(teamLabel(m, "A")) : esc(teamLabel(m, "B"))}</span>`
+              }</div>`
+            : ""
+        }
         ${
           m.lastUpdatedByName && m.status !== "UPCOMING"
             ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">${
@@ -637,6 +677,14 @@ function listenAuthState() {
       state.unsubOwnAthletes = onSnapshot(q, (s) => {
         state.ownAthletes = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderOwnAthletes();
+      });
+      renderSchoolSportCoords();
+    } else if (state.userProfile?.role === "referee") {
+      state.unsubAllAthletes = onSnapshot(collection(db, "athletes"), (s) => {
+        state.allAthletes = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+        if (state.selectedMatchId) syncActiveRefConsole();
+      }, (err) => {
+        console.warn("Referee athletes listener:", err.message);
       });
     } else if (state.userProfile?.role === "admin") {
       state.unsubAllAthletes = onSnapshot(collection(db, "athletes"), (s) => {
@@ -920,6 +968,7 @@ function syncActiveRefConsole(matchObj) {
 
   const blockControls = (isLockedByOther && !isAssisting) || isUpcoming || isFinished;
   const blockEdit = (isLockedByOther && !isAssisting) || isFinished;
+  renderConsoleConflictAndCheckIn(m, isLockedByOther && !isAssisting);
   if (isTrack) {
     renderRefTrackConsole(m, blockControls, isLockedByOther && !isAssisting);
   }
@@ -1596,6 +1645,12 @@ function renderAdminTables() {
           ${
             m.status === "LIVE" && m.activeRefereeId
               ? `<button class="btn btn-warning btn-sm" onclick="adminUnlockMatch('${m.id}')" title="ปลดล็อคสิทธิ์ผู้ตัดสิน">🔓 ปลดล็อค</button>`
+              : ""
+          }
+          ${
+            m.status === "UPCOMING"
+              ? `<button class="btn btn-outline btn-sm" onclick="swapMatchWithNext('${m.id}')" title="สลับให้คู่ถัดไปแข่งก่อน">⏭️</button>
+                 <button class="btn btn-outline btn-sm" onclick="postponeMatchToNextDay('${m.id}')" title="เลื่อนไปวันพรุ่งนี้ (คิวแรก)">🗓️</button>`
               : ""
           }
           <button class="btn btn-outline btn-sm" onclick="editMatch('${m.id}')">✏️ แก้ไข</button>
@@ -3087,6 +3142,7 @@ document.getElementById("certBatchPrintBtn")?.addEventListener("click", () => {
 
 window.addEventListener("afterprint", () => {
   document.body.classList.remove("batch-printing");
+  document.body.classList.remove("printing-official-report");
 });
 
 window.updateAdminRefCertSelectedCount = () => {
@@ -3409,7 +3465,31 @@ function renderContactsTab() {
           .join("")
       : `<tr><td colspan="3" class="empty-state">ยังไม่มีข้อมูลโรงเรียน</td></tr>`;
   }
+
+  const spCoordBody = document.getElementById("sportCoordsPublicBody");
+  if (spCoordBody) {
+    const fSport = document.getElementById("contactSportFilter")?.value || "ALL";
+    const list = (state.sportCoordinators || []).filter((c) => fSport === "ALL" || c.sportId === fSport);
+    spCoordBody.innerHTML = list.length
+      ? list
+          .map((c) => {
+            const sp = getSport(c.sportId);
+            const sc = getSchool(c.schoolId);
+            return `
+          <tr>
+            <td>${esc(sp.icon)} <strong>${esc(sp.name)}</strong><br><span class="muted" style="font-size:0.76rem;">${esc(sp.category)}</span></td>
+            <td><strong>${esc(sc ? sc.shortName : "-")}</strong></td>
+            <td>${esc(c.name)}</td>
+            <td><strong>${esc(c.phone)}</strong>${c.lineId ? `<br><span class="muted" style="font-size:0.76rem;">LINE: ${esc(c.lineId)}</span>` : ""}</td>
+            <td><a class="btn btn-primary btn-sm" href="tel:${esc(c.phone)}">📞 โทร</a></td>
+          </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="5" class="empty-state">ยังไม่มีข้อมูลครูผู้ดูแลประจำชนิดกีฬา (โรงเรียนสามารถกรอกได้ที่แท็บโรงเรียน)</td></tr>`;
+  }
 }
+
+document.getElementById("contactSportFilter")?.addEventListener("change", renderContactsTab);
 
 document.getElementById("addCoordForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -4014,3 +4094,451 @@ document.addEventListener("click", (e) => {
     pop.classList.add("hidden");
   }
 });
+
+// ==================== EMERGENCY ANNOUNCEMENT BANNER ====================
+function renderAnnouncementUI() {
+  const bar = document.getElementById("publicAnnouncementBar");
+  const txt = (state.announcementText || "").trim();
+  const admInp = document.getElementById("admAnnouncementInput");
+  if (admInp && document.activeElement !== admInp) admInp.value = txt;
+  if (!bar) return;
+  if (txt) {
+    bar.innerHTML = `<span style="font-size:1.15rem;">📢</span><span>${esc(txt)}</span>`;
+    bar.classList.remove("hidden");
+  } else {
+    bar.classList.add("hidden");
+  }
+}
+
+document.getElementById("admSaveAnnouncementBtn")?.addEventListener("click", async () => {
+  const txt = document.getElementById("admAnnouncementInput")?.value.trim() || "";
+  if (!txt) return showToast("กรุณาพิมพ์ข้อความประกาศก่อน", "error");
+  try {
+    await setDoc(doc(db, "settings", "announcement"), { text: txt, updatedAt: Date.now() });
+    showToast("📢 เผยแพร่ประกาศข่าวด่วนเรียบร้อย", "success");
+  } catch (err) {
+    showToast("บันทึกประกาศไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+document.getElementById("admClearAnnouncementBtn")?.addEventListener("click", async () => {
+  try {
+    await setDoc(doc(db, "settings", "announcement"), { text: "", updatedAt: Date.now() });
+    if (document.getElementById("admAnnouncementInput")) document.getElementById("admAnnouncementInput").value = "";
+    showToast("ปิดแถบประกาศเรียบร้อย", "info");
+  } catch (err) {
+    showToast("ปิดประกาศไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+// ==================== LIVE CONFLICT ALERT, TEAM CHECK-IN & QUEUE REORDER ====================
+function normalizeAthName(name) {
+  return String(name || "")
+    .trim()
+    .replace(/^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|น\.ส\.|นาย|นาง)\s*/i, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+function getAthletesForMatch(m) {
+  const list = [];
+  const allAth = state.allAthletes || [];
+  if (m.matchType === "TRACK") {
+    (m.lanes || []).forEach((l) => {
+      if (l.athleteName) {
+        list.push({ schoolId: l.schoolId || "", fullName: l.athleteName, norm: normalizeAthName(l.athleteName) });
+      }
+      if (l.schoolId) {
+        allAth
+          .filter((a) => a.schoolId === l.schoolId && a.sportId === m.sportId)
+          .forEach((a) => list.push({ schoolId: a.schoolId, fullName: a.fullName, norm: normalizeAthName(a.fullName) }));
+      }
+    });
+  } else {
+    [m.schoolAId, m.schoolBId].filter(Boolean).forEach((scId) => {
+      allAth
+        .filter((a) => a.schoolId === scId && a.sportId === m.sportId)
+        .forEach((a) => list.push({ schoolId: a.schoolId, fullName: a.fullName, norm: normalizeAthName(a.fullName) }));
+    });
+  }
+  return list;
+}
+
+function detectMatchLiveConflicts(m) {
+  if (!m || m.status === "FINISHED") return [];
+  const liveOthers = state.matches.filter((o) => o.id !== m.id && o.status === "LIVE");
+  if (!liveOthers.length) return [];
+
+  const myAthletes = getAthletesForMatch(m);
+  if (!myAthletes.length) return [];
+
+  const conflicts = [];
+  const seen = new Set();
+  liveOthers.forEach((other) => {
+    const otherAth = getAthletesForMatch(other);
+    const spOther = getSport(other.sportId);
+    myAthletes.forEach((mine) => {
+      if (!mine.norm) return;
+      const hit = otherAth.find((oa) => oa.schoolId === mine.schoolId && oa.norm === mine.norm);
+      if (hit) {
+        const key = `${mine.schoolId}|${mine.norm}|${other.id}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const sc = getSchool(mine.schoolId);
+        conflicts.push({
+          athleteName: mine.fullName,
+          schoolName: sc ? sc.shortName : "",
+          liveSport: `${spOther.icon} ${spOther.name}`,
+          liveVenue: other.venue || "ไม่ระบุสนาม",
+        });
+      }
+    });
+  });
+  return conflicts;
+}
+
+function renderConsoleConflictAndCheckIn(m, lockedByOther) {
+  const conflictEl = document.getElementById("consoleConflictAlert");
+  if (conflictEl) {
+    const conflicts = detectMatchLiveConflicts(m);
+    if (conflicts.length > 0 && m.status !== "FINISHED") {
+      conflictEl.innerHTML = `
+        <div>⚠️ <strong>แจ้งเตือน: พบนักกีฬาติดแข่งรายการอื่น (LIVE) อยู่ในขณะนี้!</strong></div>
+        <ul style="margin:4px 0 0 18px;font-size:0.8rem;">
+          ${conflicts
+            .slice(0, 5)
+            .map((c) => `<li><strong>${esc(c.athleteName)}</strong> (${esc(c.schoolName)}) กำลังแข่ง <strong>${esc(c.liveSport)}</strong> อยู่ที่ ${esc(c.liveVenue)}</li>`)
+            .join("")}
+        </ul>`;
+      conflictEl.classList.remove("hidden");
+    } else {
+      conflictEl.classList.add("hidden");
+    }
+  }
+
+  const checkInEl = document.getElementById("consoleCheckInBar");
+  if (checkInEl) {
+    if (m.matchType !== "TRACK" && (m.schoolAId || m.schoolBId) && m.status !== "FINISHED") {
+      const nameA = teamLabel(m, "A");
+      const nameB = teamLabel(m, "B");
+      const okA = !!m.checkedInA;
+      const okB = !!m.checkedInB;
+      const bothOk = okA && okB;
+      const coordLinks = [m.schoolAId, m.schoolBId]
+        .filter(Boolean)
+        .map((scId) => {
+          const c = (state.sportCoordinators || []).find((x) => x.schoolId === scId && x.sportId === m.sportId);
+          if (!c) return "";
+          const sc = getSchool(scId);
+          return `<a href="tel:${esc(c.phone)}" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.75rem;">📞 ${esc(sc ? sc.shortName : "")}: ${esc(c.name)} (${esc(c.phone)})</a>`;
+        })
+        .filter(Boolean)
+        .join(" ");
+
+      checkInEl.innerHTML = `
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:0.84rem;">📋 รายงานตัว:</strong>
+          <button type="button" class="btn btn-sm ${okA ? "btn-success" : "btn-outline"}" onclick="toggleMatchCheckIn('A')" ${lockedByOther ? "disabled" : ""}>
+            ${okA ? "✅" : "⬜"} ${esc(nameA)}
+          </button>
+          <button type="button" class="btn btn-sm ${okB ? "btn-success" : "btn-outline"}" onclick="toggleMatchCheckIn('B')" ${lockedByOther ? "disabled" : ""}>
+            ${okB ? "✅" : "⬜"} ${esc(nameB)}
+          </button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${
+            bothOk
+              ? `<span class="badge badge-finished">🟢 พร้อมลงแข่ง (ครบ 2 ทีม)</span>`
+              : `<span class="badge badge-upcoming">⏳ รอรายงานตัว</span>`
+          }
+          ${coordLinks}
+        </div>`;
+      checkInEl.classList.remove("hidden");
+    } else {
+      checkInEl.classList.add("hidden");
+    }
+  }
+}
+
+window.toggleMatchCheckIn = async (side) => {
+  if (!state.selectedMatchId) return;
+  const m = state.matches.find((x) => x.id === state.selectedMatchId);
+  if (!m) return;
+  const field = side === "A" ? "checkedInA" : "checkedInB";
+  try {
+    await updateDoc(doc(db, "matches", m.id), { [field]: !m[field] });
+    showToast(`อัปเดตสถานะรายงานตัวฝั่ง ${side} แล้ว`, "success");
+  } catch (err) {
+    showToast("อัปเดตไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+window.swapMatchWithNext = async (matchIdArg) => {
+  const id = matchIdArg || state.selectedMatchId;
+  if (!id) return;
+  const m = state.matches.find((x) => x.id === id);
+  if (!m) return;
+  const sameDayUpcoming = state.matches.filter(
+    (x) => x.matchDate === m.matchDate && x.status === "UPCOMING" && x.id !== m.id
+  );
+  const idxInSorted = state.matches.findIndex((x) => x.id === id);
+  const nextMatch = state.matches.slice(idxInSorted + 1).find((x) => x.matchDate === m.matchDate && x.status === "UPCOMING") || sameDayUpcoming[0];
+  if (!nextMatch) {
+    return showToast("ไม่พบคู่ถัดไปที่รอแข่งในวันเดียวกันสำหรับสลับคิว", "error");
+  }
+  const mLabel = m.matchType === "TRACK" ? `${getSport(m.sportId).name} (${m.stage})` : `${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
+  const nLabel = nextMatch.matchType === "TRACK" ? `${getSport(nextMatch.sportId).name} (${nextMatch.stage})` : `${teamLabel(nextMatch, "A")} vs ${teamLabel(nextMatch, "B")}`;
+  if (!confirm(`⏭️ ยืนยันสลับคิวการแข่งขัน?\n\nให้ "${nLabel}" (${nextMatch.matchTime}) ขึ้นมาแข่งก่อน\nและเลื่อน "${mLabel}" (${m.matchTime}) ไปต่อท้าย`)) {
+    return;
+  }
+  try {
+    await updateDoc(doc(db, "matches", m.id), { matchTime: nextMatch.matchTime, approxTime: nextMatch.approxTime || "" });
+    await updateDoc(doc(db, "matches", nextMatch.id), { matchTime: m.matchTime, approxTime: m.approxTime || "" });
+    showToast("⏭️ สลับคิวให้คู่ถัดไปแข่งก่อนเรียบร้อย!", "success");
+  } catch (err) {
+    showToast("สลับคิวไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+window.postponeMatchToNextDay = async (matchId) => {
+  const m = state.matches.find((x) => x.id === matchId);
+  if (!m) return;
+  const d = new Date(m.matchDate + "T00:00:00");
+  if (isNaN(d.getTime())) return showToast("รูปแบบวันที่ไม่ถูกต้อง", "error");
+  d.setDate(d.getDate() + 1);
+  const nextDate = d.toISOString().slice(0, 10);
+  if (!confirm(`🗓️ ยืนยันเลื่อนคู่นี้ไปแข่งวันถัดไป (${nextDate}) เป็นคิวแรกของวัน?`)) return;
+  const tag = `⚡ เลื่อนมาจาก ${m.matchDate}`;
+  const newNotes = m.notes ? `${m.notes} (${tag})` : tag;
+  try {
+    await updateDoc(doc(db, "matches", m.id), {
+      matchDate: nextDate,
+      matchTime: "00 คู่ตกค้าง (แข่งก่อน)",
+      status: "UPCOMING",
+      activeRefereeId: null,
+      activeRefereeName: null,
+      notes: newNotes,
+    });
+    showToast(`🗓️ เลื่อนไปวันที่ ${nextDate} เป็นคิวแรกเรียบร้อย!`, "success");
+  } catch (err) {
+    showToast("เลื่อนวันไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+// ==================== SPORT-SPECIFIC COORDINATORS ====================
+function renderSchoolSportCoords() {
+  const tbody = document.getElementById("schoolSportCoordsBody");
+  if (!tbody || !state.user) return;
+  const mine = (state.sportCoordinators || []).filter((c) => c.schoolId === state.user.uid);
+  tbody.innerHTML = mine.length
+    ? mine
+        .map((c) => {
+          const sp = getSport(c.sportId);
+          return `
+        <tr>
+          <td>${esc(sp.icon)} <strong>${esc(sp.name)}</strong><br><span class="muted" style="font-size:0.74rem;">${esc(sp.category)}</span></td>
+          <td><strong>${esc(c.name)}</strong><br><span class="muted" style="font-size:0.78rem;">📞 ${esc(c.phone)}${c.lineId ? ` • LINE: ${esc(c.lineId)}` : ""}</span></td>
+          <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteSportCoord('${esc(c.id)}')">ลบ</button></td>
+        </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="3" class="empty-state">ยังไม่ได้เพิ่มครูผู้ดูแลประจำชนิดกีฬา</td></tr>`;
+}
+
+document.getElementById("schoolSportCoordForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.user) return;
+  const payload = {
+    schoolId: state.user.uid,
+    sportId: document.getElementById("scCoordSport").value,
+    name: document.getElementById("scCoordName").value.trim(),
+    phone: document.getElementById("scCoordPhone").value.trim(),
+    lineId: document.getElementById("scCoordLine").value.trim(),
+  };
+  try {
+    await addDoc(collection(db, "sport_coordinators"), payload);
+    e.target.reset();
+    showToast("บันทึกครูผู้ดูแลประจำชนิดกีฬาเรียบร้อย", "success");
+  } catch (err) {
+    showToast("บันทึกไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+window.deleteSportCoord = async (id) => {
+  if (!confirm("ยืนยันลบรายชื่อผู้ดูแลกีฬานี้?")) return;
+  try {
+    await deleteDoc(doc(db, "sport_coordinators", id));
+    showToast("ลบข้อมูลเรียบร้อย", "info");
+  } catch (err) {
+    showToast("ลบไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+// ==================== OFFICIAL REPORT EXPORT (EXCEL .XLSX & PDF) ====================
+function buildOfficialReportData() {
+  const counts = {};
+  const ensure = (id, name) => {
+    if (!id) return null;
+    if (!counts[id]) counts[id] = { id, name: name || "ไม่ระบุ", gold: 0, silver: 0, bronze: 0 };
+    return counts[id];
+  };
+  state.schools.forEach((s) => ensure(s.id, s.shortName || s.name));
+  state.matches.forEach((m) => {
+    if (m.status !== "FINISHED") return;
+    const stage = (m.stage || "").trim();
+    if (m.matchType === "TRACK") {
+      if (stage.includes("ชิงชนะเลิศ")) {
+        (m.lanes || []).forEach((l) => {
+          if ((l.dqStatus || "OK") !== "OK" || !l.schoolId) return;
+          const sc = ensure(l.schoolId, getSchool(l.schoolId)?.shortName);
+          if (!sc) return;
+          if (l.rank === 1) sc.gold += 1;
+          else if (l.rank === 2) sc.silver += 1;
+          else if (l.rank === 3) sc.bronze += 1;
+        });
+      }
+      return;
+    }
+    if (stage.includes("ชิงชนะเลิศ") && !stage.includes("อันดับ 3") && !stage.includes("ที่ 3")) {
+      if (m.winnerSchoolId) {
+        const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
+        const w = ensure(m.winnerSchoolId, getSchool(m.winnerSchoolId)?.shortName);
+        if (w) w.gold += 1;
+        const l = ensure(loseId, getSchool(loseId)?.shortName);
+        if (l) l.silver += 1;
+      }
+    } else if (stage.includes("อันดับ 3") || stage.includes("ที่ 3")) {
+      if (m.winnerSchoolId) {
+        const w = ensure(m.winnerSchoolId, getSchool(m.winnerSchoolId)?.shortName);
+        if (w) w.bronze += 1;
+      }
+    }
+  });
+
+  const medalRows = Object.values(counts)
+    .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze || a.name.localeCompare(b.name))
+    .map((r, idx) => ({
+      rank: idx + 1,
+      name: r.name,
+      gold: r.gold,
+      silver: r.silver,
+      bronze: r.bronze,
+      total: r.gold + r.silver + r.bronze,
+    }));
+
+  const sportChampions = state.sports.map((sp) => {
+    const fin = state.matches.filter((m) => m.sportId === sp.id && m.status === "FINISHED");
+    let first = "-", second = "-", third = "-";
+    if (sp.sportType === "TRACK") {
+      const fm = fin.find((m) => (m.stage || "").includes("ชิงชนะเลิศ"));
+      if (fm) {
+        const l1 = (fm.lanes || []).find((l) => l.rank === 1 && (l.dqStatus || "OK") === "OK");
+        const l2 = (fm.lanes || []).find((l) => l.rank === 2 && (l.dqStatus || "OK") === "OK");
+        const l3 = (fm.lanes || []).find((l) => l.rank === 3 && (l.dqStatus || "OK") === "OK");
+        if (l1) first = getSchool(l1.schoolId)?.shortName || l1.athleteName || "-";
+        if (l2) second = getSchool(l2.schoolId)?.shortName || l2.athleteName || "-";
+        if (l3) third = getSchool(l3.schoolId)?.shortName || l3.athleteName || "-";
+      }
+    } else {
+      const fm = fin.find((m) => (m.stage || "").includes("ชิงชนะเลิศ"));
+      if (fm && fm.winnerSchoolId) {
+        first = getSchool(fm.winnerSchoolId)?.shortName || "-";
+        const loseId = fm.winnerSchoolId === fm.schoolAId ? fm.schoolBId : fm.schoolAId;
+        second = getSchool(loseId)?.shortName || "-";
+      }
+      const tm = fin.find((m) => (m.stage || "").includes("อันดับ 3"));
+      if (tm && tm.winnerSchoolId) third = getSchool(tm.winnerSchoolId)?.shortName || "-";
+    }
+    return { sportName: sp.name, category: sp.category, first, second, third };
+  });
+
+  const awardedAthletes = [];
+  (state.allAthletes || []).forEach((a) => {
+    const award = getSchoolAwardForSport(a.schoolId, a.sportId);
+    if (award && !award.includes("เข้าร่วม")) {
+      const sc = getSchool(a.schoolId);
+      const sp = getSport(a.sportId);
+      awardedAthletes.push({
+        fullName: a.fullName,
+        school: sc ? sc.shortName : "-",
+        sport: `${sp.name} (${sp.category})`,
+        award,
+      });
+    }
+  });
+
+  return { medalRows, sportChampions, awardedAthletes };
+}
+
+function exportOfficialExcelReport() {
+  if (typeof XLSX === "undefined") {
+    return showToast("กำลังโหลดไลบรารี Excel กรุณารอสักครู่แล้วลองใหม่", "error");
+  }
+  const { medalRows, sportChampions, awardedAthletes } = buildOfficialReportData();
+  const wb = XLSX.utils.book_new();
+
+  const sheet1Data = [
+    ["อันดับ", "โรงเรียน", "เหรียญทอง", "เหรียญเงิน", "เหรียญทองแดง", "รวมเหรียญ"],
+    ...medalRows.map((r) => [r.rank, r.name, r.gold, r.silver, r.bronze, r.total]),
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet1Data), "สรุปเหรียญรวม");
+
+  const sheet2Data = [
+    ["ชนิดกีฬา", "ประเภท / ช่วงชั้น", "ชนะเลิศ (ที่ 1)", "รองชนะเลิศอันดับ 1 (ที่ 2)", "รองชนะเลิศอันดับ 2 (ที่ 3)"],
+    ...sportChampions.map((s) => [s.sportName, s.category, s.first, s.second, s.third]),
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet2Data), "สรุปผลทุกชนิดกีฬา");
+
+  const sheet3Data = [
+    ["ชื่อ-นามสกุล นักกีฬา", "โรงเรียน", "ชนิดกีฬา", "รางวัลที่ได้รับ"],
+    ...(awardedAthletes.length
+      ? awardedAthletes.map((a) => [a.fullName, a.school, a.sport, a.award])
+      : [["(เข้าสู่ระบบแอดมินก่อนส่งออกเพื่อดึงรายชื่อนักกีฬาทั้งหมด)", "-", "-", "-"]]),
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet3Data), "รายชื่อนักกีฬาที่ได้รางวัล");
+
+  XLSX.writeFile(wb, `รายงานสรุปผลการแข่งขัน_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  showToast("📊 ดาวน์โหลดไฟล์รายงาน Excel (.xlsx) เรียบร้อย!", "success");
+}
+
+function printOfficialReport() {
+  const area = document.getElementById("officialReportPrintArea");
+  if (!area) return;
+  const { medalRows, sportChampions } = buildOfficialReportData();
+  const cfg = state.certConfig || {};
+  const ev = cfg.event_name || "การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล";
+  const sg = cfg.signer_name || "ประธานคณะกรรมการจัดการแข่งขัน";
+
+  area.innerHTML = `
+    <div style="text-align:center;margin-bottom:16px;">
+      <h2 style="margin:0;">รายงานสรุปผลการแข่งขันอย่างเป็นทางการ</h2>
+      <p style="margin:4px 0;">${esc(ev)}</p>
+      <p style="margin:0;font-size:12px;">ข้อมูล ณ วันที่ ${new Date().toLocaleDateString("th-TH")}</p>
+    </div>
+    <h3>1. ตารางสรุปเหรียญรางวัลรวมโรงเรียน</h3>
+    <table>
+      <thead><tr><th>อันดับ</th><th>โรงเรียน</th><th>🥇 ทอง</th><th>🥈 เงิน</th><th>🥉 ทองแดง</th><th>รวม</th></tr></thead>
+      <tbody>
+        ${medalRows.map((r) => `<tr><td>${r.rank}</td><td>${esc(r.name)}</td><td>${r.gold}</td><td>${r.silver}</td><td>${r.bronze}</td><td><strong>${r.total}</strong></td></tr>`).join("")}
+      </tbody>
+    </table>
+    <h3>2. สรุปผลการแข่งขันแยกตามชนิดกีฬา</h3>
+    <table>
+      <thead><tr><th>ชนิดกีฬา</th><th>ประเภท / ช่วงชั้น</th><th>🥇 ชนะเลิศ</th><th>🥈 รองฯ อันดับ 1</th><th>🥉 รองฯ อันดับ 2</th></tr></thead>
+      <tbody>
+        ${sportChampions.map((s) => `<tr><td>${esc(s.sportName)}</td><td>${esc(s.category)}</td><td>${esc(s.first)}</td><td>${esc(s.second)}</td><td>${esc(s.third)}</td></tr>`).join("")}
+      </tbody>
+    </table>
+    <div style="margin-top:36px;text-align:right;padding-right:32px;">
+      <p>ลงชื่อ.......................................................</p>
+      <p>(${esc(sg)})</p>
+    </div>
+  `;
+  document.body.classList.add("printing-official-report");
+  window.print();
+}
+
+document.getElementById("exportFullReportExcelBtn")?.addEventListener("click", exportOfficialExcelReport);
+document.getElementById("admExportExcelBtn")?.addEventListener("click", exportOfficialExcelReport);
+document.getElementById("printOfficialReportBtn")?.addEventListener("click", printOfficialReport);
+document.getElementById("admPrintReportBtn")?.addEventListener("click", printOfficialReport);
