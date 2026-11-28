@@ -1613,56 +1613,40 @@ window.editSchool = async (id) => {
   }
 };
 
-window.editReferee = async (id) => {
+window.editReferee = (id) => {
   const ref = state.referees.find((r) => r.id === id);
   if (!ref) return;
-  const newName = prompt("แก้ไขชื่อ-นามสกุล กรรมการ:", ref.name);
-  if (newName === null) return;
-  const trimmedName = newName.trim();
-  if (!trimmedName) return showToast("ชื่อกรรมการห้ามว่าง", "error");
-  const newSpec = prompt("แก้ไขความเชี่ยวชาญ (กีฬา):", ref.specialty || "ทั่วไป");
-  if (newSpec === null) return;
-
   const u = (state.allUsers || []).find((x) => x.id === id);
-  const oldPass = u?.accessCode || "";
-  const newPassInput = prompt(
-    "แก้ไขรหัสผ่าน (อย่างน้อย 6 ตัว, กด Cancel หรือเว้นว่างหากไม่เปลี่ยน):",
-    oldPass
-  );
-  const trimmedPass = newPassInput !== null ? newPassInput.trim() : "";
-
-  if (trimmedPass && trimmedPass.length < 6) {
-    return showToast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "error");
+  state.editingRefId = id;
+  document.getElementById("admRefName").value = ref.name || "";
+  document.getElementById("admRefSpec").value = ref.specialty || "";
+  document.getElementById("admRefPass").value = u?.accessCode || "";
+  document.getElementById("admRefFormTitle").textContent = `✏️ แก้ไขข้อมูลกรรมการ (${ref.name})`;
+  document.getElementById("admRefSubmitBtn").textContent = "💾 บันทึกการแก้ไข";
+  document.getElementById("admRefCancelEditBtn").classList.remove("hidden");
+  const card = document.getElementById("admRefFormCard");
+  if (card) {
+    card.style.border = "2px solid #f59e0b";
+    card.style.background = "#fffbeb";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-
-  try {
-    await updateDoc(doc(db, "referees", id), {
-      name: trimmedName,
-      specialty: newSpec.trim() || "ทั่วไป",
-    });
-
-    const userUpdates = { name: trimmedName };
-    let passChanged = false;
-    if (trimmedPass && trimmedPass !== oldPass) {
-      if (!oldPass || !ref.loginEmail) {
-        showToast("บันทึกชื่อแล้ว แต่เปลี่ยนรหัสผ่านไม่ได้เพราะไม่พบรหัสเดิม (แนะนำให้ลบแล้วสร้างใหม่)", "error");
-      } else {
-        const cred = await signInWithEmailAndPassword(secondaryAuth, ref.loginEmail, oldPass);
-        await updatePassword(cred.user, trimmedPass);
-        await signOut(secondaryAuth);
-        userUpdates.accessCode = trimmedPass;
-        passChanged = true;
-      }
-    }
-
-    await updateDoc(doc(db, "users", id), userUpdates).catch(() => {});
-    if (passChanged || !trimmedPass || trimmedPass === oldPass) {
-      showToast(passChanged ? "แก้ไขข้อมูลและรหัสผ่านกรรมการเรียบร้อย" : "แก้ไขข้อมูลกรรมการเรียบร้อย", "success");
-    }
-  } catch (err) {
-    showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
-  }
+  showToast(`กำลังแก้ไขกรรมการ: ${ref.name}`, "info");
 };
+
+function resetAdminRefForm() {
+  state.editingRefId = null;
+  document.getElementById("admRefFormTitle").textContent = "➕ เพิ่มกรรมการผู้ตัดสิน";
+  document.getElementById("admRefSubmitBtn").textContent = "เพิ่มกรรมการ & สร้างรหัสผ่าน";
+  document.getElementById("admRefCancelEditBtn").classList.add("hidden");
+  const card = document.getElementById("admRefFormCard");
+  if (card) {
+    card.style.border = "";
+    card.style.background = "";
+  }
+  document.getElementById("adminAddRefForm").reset();
+}
+
+document.getElementById("admRefCancelEditBtn")?.addEventListener("click", resetAdminRefForm);
 
 window.adminUnlockMatch = async (matchId) => {
   if (!confirm("ยืนยันปลดล็อคสิทธิ์ผู้ตัดสินสำหรับคู่นี้? (คะแนนและสถานะ LIVE จะยังคงอยู่)")) return;
@@ -1870,6 +1854,41 @@ document.getElementById("adminAddRefForm").addEventListener("submit", async (e) 
   const name = document.getElementById("admRefName").value.trim();
   const specialty = document.getElementById("admRefSpec").value.trim();
   const rawPass = document.getElementById("admRefPass").value.trim();
+
+  if (state.editingRefId) {
+    const refId = state.editingRefId;
+    const ref = state.referees.find((r) => r.id === refId);
+    const u = (state.allUsers || []).find((x) => x.id === refId);
+    const oldPass = u?.accessCode || "";
+    if (rawPass && rawPass.length < 6) {
+      return showToast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "error");
+    }
+    try {
+      await updateDoc(doc(db, "referees", refId), { name, specialty: specialty || "ทั่วไป" });
+      const userUpdates = { name };
+      let passChanged = false;
+      if (rawPass && rawPass !== oldPass) {
+        if (!oldPass || !ref?.loginEmail) {
+          showToast("บันทึกชื่อแล้ว แต่เปลี่ยนรหัสผ่านไม่ได้เพราะไม่พบรหัสเดิม (แนะนำให้ลบแล้วสร้างใหม่)", "error");
+        } else {
+          const cred = await signInWithEmailAndPassword(secondaryAuth, ref.loginEmail, oldPass);
+          await updatePassword(cred.user, rawPass);
+          await signOut(secondaryAuth);
+          userUpdates.accessCode = rawPass;
+          passChanged = true;
+        }
+      }
+      await updateDoc(doc(db, "users", refId), userUpdates).catch(() => {});
+      resetAdminRefForm();
+      if (passChanged || !rawPass || rawPass === oldPass) {
+        showToast(passChanged ? "แก้ไขข้อมูลและรหัสผ่านกรรมการเรียบร้อย" : "แก้ไขข้อมูลกรรมการเรียบร้อย", "success");
+      }
+    } catch (err) {
+      showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
+    }
+    return;
+  }
+
   const pass = rawPass ? (rawPass.length >= 6 ? rawPass : `${rawPass}123456`.slice(0, 6)) : generateRandomRefPass();
   const email = `ref_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@sportscore.local`;
 

@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128l" />
+  <link rel="stylesheet" href="./styles.css?v=20261128m" />
 </head>
 
 <body>
@@ -751,8 +751,8 @@
         <!-- Subtab: Referees -->
         <div id="admin-sub-referees" class="admin-subpanel">
           <div class="two-col-grid">
-            <div class="card">
-              <h3>➕ เพิ่มกรรมการผู้ตัดสิน</h3>
+            <div class="card" id="admRefFormCard" style="scroll-margin-top:96px;">
+              <h3 id="admRefFormTitle">➕ เพิ่มกรรมการผู้ตัดสิน</h3>
               <form id="adminAddRefForm">
                 <div class="form-group">
                   <label>ชื่อ-นามสกุล กรรมการ</label>
@@ -768,7 +768,10 @@
                     <input type="text" id="admRefPass" class="text-input" placeholder="เช่น ref1234 หรือเว้นว่าง" minlength="6" />
                   </div>
                 </div>
-                <button type="submit" class="btn btn-primary full-width">เพิ่มกรรมการ &amp; สร้างรหัสผ่าน</button>
+                <div style="display:flex;gap:8px;">
+                  <button type="submit" class="btn btn-primary full-width" id="admRefSubmitBtn">เพิ่มกรรมการ &amp; สร้างรหัสผ่าน</button>
+                  <button type="button" class="btn btn-outline hidden" id="admRefCancelEditBtn">ยกเลิก</button>
+                </div>
               </form>
               <div id="admRefCreateResult" class="demo-hint hidden" style="margin-top:10px;"></div>
 
@@ -1230,7 +1233,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128l"></script>
+  <script type="module" src="./app.js?v=20261128m"></script>
 </body>
 
 </html>
