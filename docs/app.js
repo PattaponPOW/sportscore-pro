@@ -762,6 +762,7 @@ function syncActiveRefConsole(matchObj) {
   const isLockedByOther = m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id;
   const isAssisting = isLockedByOther && state.assistingMatchId === m.id;
   const isUpcoming = m.status === "UPCOMING";
+  const isFinished = m.status === "FINISHED";
 
   const lockBanner = document.getElementById("consoleLockBanner");
   if (lockBanner) {
@@ -805,13 +806,25 @@ function syncActiveRefConsole(matchObj) {
           <button type="button" class="btn btn-primary btn-sm" onclick="startJudgingMatch()">▶️ เริ่มตัดสินคู่นี้ (LIVE)</button>
         </div>`;
       lockBanner.classList.remove("hidden");
+    } else if (isFinished) {
+      document.getElementById("consoleScoreA").textContent = m.scoreA ?? 0;
+      document.getElementById("consoleScoreB").textContent = m.scoreB ?? 0;
+      lockBanner.style.background = "#f0fdf4";
+      lockBanner.style.borderColor = "#86efac";
+      lockBanner.style.color = "#166534";
+      lockBanner.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span>✅ <strong>คู่นี้จบการแข่งขันแล้วอย่างเป็นทางการ</strong> (${esc(teamLabel(m, "A"))} ${m.scoreA ?? 0} - ${m.scoreB ?? 0} ${esc(teamLabel(m, "B"))}) — ระบบล็อคคะแนนเรียบร้อย</span>
+          <button type="button" class="btn btn-warning btn-sm" onclick="unlockFinishedMatch()">🔓 ปลดล็อคเพื่อแก้ไขผลคะแนน</button>
+        </div>`;
+      lockBanner.classList.remove("hidden");
     } else {
       lockBanner.classList.add("hidden");
     }
   }
 
-  const blockControls = (isLockedByOther && !isAssisting) || isUpcoming;
-  const blockEdit = isLockedByOther && !isAssisting;
+  const blockControls = (isLockedByOther && !isAssisting) || isUpcoming || isFinished;
+  const blockEdit = (isLockedByOther && !isAssisting) || isFinished;
   document.querySelectorAll("#refActiveConsole .score-btns button").forEach((btn) => {
     btn.disabled = blockControls;
     btn.style.opacity = blockControls ? "0.45" : "1";
@@ -887,11 +900,44 @@ window.adjustScore = (side, delta) => {
   if (m.status === "UPCOMING") {
     return showToast("กรุณากดปุ่ม 'เริ่มตัดสินคู่นี้ (LIVE)' ก่อนเพิ่มคะแนน", "error");
   }
+  if (m.status === "FINISHED") {
+    return showToast("คู่นี้จบการแข่งขันแล้ว หากต้องการแก้ไขกรุณากด '🔓 ปลดล็อคเพื่อแก้ไขผลคะแนน' ก่อน", "error");
+  }
   if (m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id && state.assistingMatchId !== m.id) {
     return showToast(`คู่นี้กำลังถูกตัดสินโดย ${m.activeRefereeName || "กรรมการท่านอื่น"} กรุณากด 'ช่วยเหลือผู้ตัดสิน' ก่อน`, "error");
   }
   const el = document.getElementById(side === "A" ? "consoleScoreA" : "consoleScoreB");
   el.textContent = Math.max(0, Number(el.textContent) + delta);
+};
+
+window.unlockFinishedMatch = async () => {
+  if (!state.selectedMatchId) return;
+  const m = state.matches.find((x) => x.id === state.selectedMatchId);
+  if (!m) return;
+  const curRef = getCurrentRefIdentity();
+  const matchDesc = `${teamLabel(m, "A")} พบ ${teamLabel(m, "B")}`;
+  if (
+    !confirm(
+      `🔓 ยืนยันปลดล็อคเพื่อแก้ไขผลคะแนน "${matchDesc}" ?\n\nระบบจะเปลี่ยนสถานะกลับเป็น "กำลังแข่ง (LIVE)" ชั่วคราวเพื่อให้แก้ไขคะแนนได้ และอย่าลืมกด "✅ ยืนยันจบการแข่งขัน" อีกครั้งเมื่อแก้ไขเสร็จครับ`
+    )
+  ) {
+    return;
+  }
+  try {
+    await updateDoc(doc(db, "matches", state.selectedMatchId), {
+      status: "LIVE",
+      winnerSchoolId: null,
+      finishedAtMs: null,
+      activeRefereeId: curRef.id,
+      activeRefereeName: curRef.name,
+      lastUpdatedById: curRef.id,
+      lastUpdatedByName: curRef.name,
+    });
+    showToast("ปลดล็อคคู่นี้เรียบร้อย สามารถแก้ไขคะแนนได้แล้ว", "success");
+    syncActiveRefConsole();
+  } catch (err) {
+    showToast("ปลดล็อคไม่สำเร็จ: " + err.message, "error");
+  }
 };
 
 function askTiebreakerDecision(m, scoreA, scoreB) {
@@ -926,6 +972,9 @@ window.saveMatchScore = async (status) => {
   if (!state.selectedMatchId) return;
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
   const curRef = getCurrentRefIdentity();
+  if (m && m.status === "FINISHED") {
+    return showToast("คู่นี้จบการแข่งขันแล้ว กรุณากด '🔓 ปลดล็อคเพื่อแก้ไขผลคะแนน' ก่อน", "error");
+  }
 
   const isAssisting =
     m &&
