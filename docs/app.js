@@ -2097,6 +2097,8 @@ window.editMatch = (id) => {
   document.getElementById("admMatchFormTitle").textContent = `✏️ แก้ไขคู่แข่งขัน (${teamLabel(m, "A")} vs ${teamLabel(m, "B")})`;
   document.getElementById("admMatchSubmitBtn").textContent = "💾 บันทึกการแก้ไข";
   document.getElementById("admMatchCancelEditBtn").classList.remove("hidden");
+  document.getElementById("admMatchFormTitle")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  showToast(`กำลังแก้ไข: ${teamLabel(m, "A")} vs ${teamLabel(m, "B")} (เลื่อนขึ้นฟอร์มให้แล้ว)`, "info");
 };
 
 function resetAdminMatchForm() {
