@@ -1167,20 +1167,28 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
   }
 });
 
+const VALID_ATHLETE_GRADES = new Set(["อนุบาล", "ช่วงชั้นที่ 1", "ช่วงชั้นที่ 2", "ช่วงชั้นที่ 3"]);
+
 function parseBulkAthletes(rawText) {
   const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const items = [];
+  const invalidRows = [];
   for (const line of lines) {
     const cols = (line.includes("\t") ? line.split("\t") : line.split(",")).map((c) => c.trim().replace(/^"|"$/g, ""));
     if (!cols[0] || cols[0].startsWith("ชื่อ")) continue;
+    const grade = cols[1] || "";
+    if (!VALID_ATHLETE_GRADES.has(grade)) {
+      invalidRows.push(`${cols[0]} (${grade || "ไม่ระบุช่วงชั้น"})`);
+      continue;
+    }
     items.push({
       fullName: cols[0],
-      grade: cols[1] || "ช่วงชั้นที่ 2",
+      grade,
       jerseyNo: cols[2] || "",
       position: cols[3] || "",
     });
   }
-  return items;
+  return { items, invalidRows };
 }
 
 document.getElementById("downloadCsvTplBtn")?.addEventListener("click", () => {
@@ -1231,8 +1239,15 @@ document.getElementById("csvAthleteFile")?.addEventListener("change", (e) => {
 document.getElementById("bulkImportBtn")?.addEventListener("click", async () => {
   if (!state.user) return;
   const sportId = document.getElementById("athSport").value;
-  const items = parseBulkAthletes(document.getElementById("bulkAthleteText").value);
-  if (!items.length) return showToast("กรุณาวางรายชื่อนักกีฬาหรือเลือกไฟล์ CSV ก่อน", "error");
+  const { items, invalidRows } = parseBulkAthletes(document.getElementById("bulkAthleteText").value);
+  if (invalidRows.length) {
+    const preview = invalidRows.slice(0, 5).join(", ") + (invalidRows.length > 5 ? ` และอีก ${invalidRows.length - 5} รายการ` : "");
+    alert(
+      `❌ ไม่อนุญาตให้นำเข้าข้อมูล!\nพบช่วงชั้นไม่ถูกต้อง ${invalidRows.length} รายการ: ${preview}\n\nกรุณาใช้เฉพาะช่วงชั้นที่กำหนดเท่านั้น:\n- อนุบาล\n- ช่วงชั้นที่ 1\n- ช่วงชั้นที่ 2\n- ช่วงชั้นที่ 3`
+    );
+    return showToast(`พบช่วงชั้นไม่ถูกต้อง (${invalidRows.length} รายการ) — ไม่อนุญาตให้นำเข้า`, "error");
+  }
+  if (!items.length) return showToast("กรุณาวางรายชื่อนักกีฬาหรือเลือกไฟล์ Excel/CSV ก่อน", "error");
   try {
     await Promise.all(
       items.map((it) =>
