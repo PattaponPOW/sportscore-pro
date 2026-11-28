@@ -72,8 +72,9 @@ service cloud.firestore {
     // แชตประสานงานเฉพาะเจ้าหน้าที่ (ต้องล็อกอินแล้วเท่านั้นถึงจะอ่านและส่งข้อความได้)
     match /staff_chat/{msgId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update, delete: if isAdmin();
+      allow create: if isSignedIn() && request.resource.data.senderId == request.auth.uid;
+      allow update: if isAdmin() || (isSignedIn() && resource.data.senderId == request.auth.uid && request.resource.data.senderId == resource.data.senderId && request.resource.data.senderRole == resource.data.senderRole);
+      allow delete: if isAdmin();
     }
 
     // ตารางแข่งและคะแนน (ผู้ชมอ่านได้, แอดมินสร้าง/ลบได้, กรรมการที่ล็อกอินแล้วอัปเดตคะแนน/รับช่วงต่อ/ช่วยตัดสินได้)

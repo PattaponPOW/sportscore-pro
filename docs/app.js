@@ -3580,6 +3580,7 @@ function updateStaffChatUI() {
 }
 
 function renderStaffChatMessages(messages) {
+  state.staffChatMessages = messages || [];
   const container = document.getElementById("staffChatMessages");
   if (!container) return;
   const isScrolledToBottom = container.scrollHeight - container.clientHeight <= container.scrollTop + 40;
@@ -3594,10 +3595,12 @@ function renderStaffChatMessages(messages) {
     referee: { bg: "#e0f2fe", border: "#38bdf8", badge: "🧑‍⚖️ กรรมการ", color: "#0369a1" },
     school: { bg: "#f0fdf4", border: "#4ade80", badge: "🏫 โรงเรียน", color: "#166534" },
   };
+  const isAdmin = state.userProfile?.role === "admin";
 
   container.innerHTML = messages
     .map((m) => {
       const conf = roleStyles[m.senderRole] || { bg: "#f1f5f9", border: "#cbd5e1", badge: "เจ้าหน้าที่", color: "#475569" };
+      const isOwner = state.user && m.senderId === state.user.uid;
       let timeStr = "";
       if (m.createdAt?.toDate) {
         const d = m.createdAt.toDate();
@@ -3605,13 +3608,24 @@ function renderStaffChatMessages(messages) {
       } else if (typeof m.createdAt === "string") {
         timeStr = m.createdAt;
       }
+      const editedTag = m.isEdited
+        ? `<span style="font-size:0.7rem;color:#64748b;margin-left:5px;">(แก้ไขแล้ว)</span>`
+        : "";
+      const actionsHtml =
+        isOwner || isAdmin
+          ? `<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+              ${isOwner || isAdmin ? `<button type="button" onclick="editStaffChatMsg('${esc(m.id)}')" style="background:none;border:none;padding:0;font-size:0.72rem;color:#475569;cursor:pointer;">✏️ แก้ไข</button>` : ""}
+              ${isAdmin ? `<button type="button" onclick="deleteStaffChatMsg('${esc(m.id)}')" style="background:none;border:none;padding:0;font-size:0.72rem;color:#dc2626;cursor:pointer;">🗑️ ลบ</button>` : ""}
+            </div>`
+          : "";
       return `
     <div style="background:${conf.bg};border-left:3px solid ${conf.border};border-radius:6px;padding:8px 10px;font-size:0.84rem;box-shadow:0 1px 2px rgba(0,0,0,0.05);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
         <span style="font-weight:700;font-size:0.78rem;color:${conf.color};">${esc(m.senderName)} <span style="font-size:0.7rem;font-weight:400;opacity:0.85;">(${conf.badge})</span></span>
         <span class="muted" style="font-size:0.7rem;">${esc(timeStr)}</span>
       </div>
-      <div style="word-break:break-word;color:#1e293b;line-height:1.4;">${esc(m.message)}</div>
+      <div style="word-break:break-word;color:#1e293b;line-height:1.4;">${esc(m.message)}${editedTag}</div>
+      ${actionsHtml}
     </div>`;
     })
     .join("");
@@ -3677,6 +3691,44 @@ document.getElementById("staffChatForm")?.addEventListener("submit", async (e) =
 onAuthStateChanged(auth, () => {
   updateStaffChatUI();
 });
+
+window.editStaffChatMsg = async (id) => {
+  const m = (state.staffChatMessages || []).find((x) => x.id === id);
+  if (!m) return;
+  const isOwner = state.user && m.senderId === state.user.uid;
+  const isAdmin = state.userProfile?.role === "admin";
+  if (!isOwner && !isAdmin) {
+    return showToast("คุณไม่มีสิทธิ์แก้ไขข้อความนี้", "error");
+  }
+  const updated = prompt("แก้ไขข้อความประสานงาน:", m.message || "");
+  if (updated === null) return;
+  const trimmed = updated.trim();
+  if (!trimmed) return showToast("ข้อความห้ามว่าง", "error");
+  if (trimmed === m.message) return;
+  try {
+    await updateDoc(doc(db, "staff_chat", id), {
+      message: trimmed,
+      isEdited: true,
+      editedAt: serverTimestamp(),
+    });
+    showToast("แก้ไขข้อความเรียบร้อย", "success");
+  } catch (err) {
+    showToast("แก้ไขข้อความไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+window.deleteStaffChatMsg = async (id) => {
+  if (state.userProfile?.role !== "admin") {
+    return showToast("เฉพาะแอดมินเท่านั้นที่ลบข้อความได้", "error");
+  }
+  if (!confirm("🗑️ ยืนยันลบข้อความประสานงานนี้?")) return;
+  try {
+    await deleteDoc(doc(db, "staff_chat", id));
+    showToast("ลบข้อความเรียบร้อย", "info");
+  } catch (err) {
+    showToast("ลบข้อความไม่สำเร็จ: " + err.message, "error");
+  }
+};
 
 // ==================== TRACK & FIELD REFEREE CONSOLE ====================
 function parseTrackTimeSeconds(str) {
