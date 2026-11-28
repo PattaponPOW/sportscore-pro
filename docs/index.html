@@ -525,6 +525,7 @@
             <button class="pill-btn" data-subtab="athletes">🏃 นักกีฬาทั้งหมด</button>
             <button class="pill-btn" data-subtab="coords">📞 ผู้ประสานงาน</button>
             <button class="pill-btn" data-subtab="cert">🏅 ตั้งค่าเกียรติบัตร</button>
+            <button class="pill-btn" data-subtab="backup">🛡️ สำรองข้อมูล &amp; Log</button>
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn btn-outline btn-sm" id="seedDemoBtn">✨ สร้างข้อมูลกีฬาตัวอย่าง</button>
@@ -1151,6 +1152,67 @@
             </div>
           </div>
         </div>
+
+        <!-- Admin Subtab: Backup & Audit Log -->
+        <div id="admin-sub-backup" class="admin-subpanel">
+          <div class="two-col-grid">
+            <div class="card">
+              <h3>💾 สำรองและกู้คืนข้อมูลทั้งระบบ (.json)</h3>
+              <p class="muted" style="margin-bottom:14px;">
+                ดาวน์โหลดข้อมูลทั้งหมดในระบบ (กีฬา, โรงเรียน, กรรมการ, ตารางแข่ง, ผลคะแนน, นักกีฬา, ผู้ประสานงาน และการตั้งค่า) เก็บไว้เป็นไฟล์ <code>.json</code> ในเครื่องของคุณ หรือนำไฟล์ที่สำรองไว้กลับเข้าสู่ระบบในกรณีฉุกเฉิน
+              </p>
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <button type="button" class="btn btn-primary full-width" id="admExportBackupBtn">
+                  📥 ดาวน์โหลดไฟล์สำรองข้อมูลทั้งหมด (.json)
+                </button>
+                <div style="border-top:1px solid var(--border, #e2e8f0);padding-top:12px;">
+                  <label style="display:block;font-weight:600;margin-bottom:6px;">♻️ กู้คืนข้อมูลจากไฟล์สำรอง (.json)</label>
+                  <p class="muted" style="font-size:0.84rem;margin-bottom:8px;">
+                    คำเตือน: ระบบจะเขียนทับข้อมูลที่มีรหัสเอกสาร (ID) ตรงกันใน Firestore และเพิ่มข้อมูลที่ขาดหายไป
+                  </p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <input type="file" id="admRestoreBackupFile" accept=".json,application/json" class="text-input" style="flex:1;min-width:200px;" />
+                    <button type="button" class="btn btn-warning" id="admRestoreBackupBtn">♻️ กู้คืนข้อมูล</button>
+                  </div>
+                </div>
+                <div id="admBackupStatus" class="muted" style="font-size:0.86rem;"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <h3 style="margin:0;">📜 ประวัติการใช้งานสำคัญ (Audit Log)</h3>
+                <span class="muted" style="font-size:0.82rem;">แสดงสูงสุด 150 รายการล่าสุด (ห้ามแก้ไข/ลบ)</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <select id="admAuditFilterAction" class="select-input" style="max-width:220px;">
+                  <option value="">ทุกกิจกรรม</option>
+                  <option value="UNLOCK_MATCH">🔓 ปลดล็อคคะแนน</option>
+                  <option value="FINISH_MATCH">✅ ยืนยันจบการแข่งขัน</option>
+                  <option value="DELETE_DATA">🗑️ ลบข้อมูล</option>
+                  <option value="ANNOUNCEMENT">📢 ประกาศข่าวด่วน</option>
+                  <option value="BACKUP_RESTORE">♻️ สำรอง / กู้คืนข้อมูล</option>
+                </select>
+                <input type="text" id="admAuditSearchInput" class="text-input" placeholder="🔍 ค้นหาชื่อผู้ทำรายการ หรือรายละเอียด..." style="flex:1;min-width:180px;" />
+              </div>
+              <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th style="white-space:nowrap;">วัน-เวลา</th>
+                      <th>ผู้ดำเนินการ</th>
+                      <th>กิจกรรม</th>
+                      <th>รายละเอียด</th>
+                    </tr>
+                  </thead>
+                  <tbody id="admAuditLogBody">
+                    <tr><td colspan="4" class="muted" style="text-align:center;">กำลังโหลดประวัติ...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1526,7 +1588,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128x"></script>
+  <script type="module" src="./app.js?v=20261128y"></script>
 </body>
 
 </html>

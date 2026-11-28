@@ -12,14 +12,17 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   addDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   onSnapshot,
   query,
   where,
   orderBy,
+  limit,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
@@ -708,6 +711,14 @@ function listenAuthState() {
       }, (err) => {
         console.warn("user_presence listener:", err.message);
       });
+      if (state.unsubAuditLogs) state.unsubAuditLogs();
+      const auditQ = query(collection(db, "audit_logs"), orderBy("createdAtMs", "desc"), limit(150));
+      state.unsubAuditLogs = onSnapshot(auditQ, (s) => {
+        state.auditLogs = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderAdminAuditLogs();
+      }, (err) => {
+        console.warn("audit_logs listener:", err.message);
+      });
     }
   });
 }
@@ -1165,6 +1176,7 @@ window.unlockFinishedMatch = async () => {
       lastUpdatedByName: curRef.name,
     });
     showToast("ปลดล็อคคู่นี้เรียบร้อย สามารถแก้ไขคะแนนได้แล้ว", "success");
+    logAuditEvent("UNLOCK_MATCH", "matches", state.selectedMatchId, `ปลดล็อคผลคะแนน: ${matchDesc}`);
     syncActiveRefConsole();
   } catch (err) {
     showToast("ปลดล็อคไม่สำเร็จ: " + err.message, "error");
@@ -1274,7 +1286,10 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
     }
     try {
       await updateDoc(doc(db, "matches", state.selectedMatchId), payload);
-      if (status === "FINISHED") state.assistingMatchId = null;
+      if (status === "FINISHED") {
+        state.assistingMatchId = null;
+        logAuditEvent("FINISH_MATCH", "matches", state.selectedMatchId, `ยืนยันจบฮีทกรีฑา: ${m.eventName || m.round || state.selectedMatchId}`);
+      }
       const isFinal = (m.stage || "").includes("ชิงชนะเลิศ");
       showToast(
         status === "FINISHED"
@@ -1334,7 +1349,10 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
 
   try {
     await updateDoc(doc(db, "matches", state.selectedMatchId), payload);
-    if (status === "FINISHED") state.assistingMatchId = null;
+    if (status === "FINISHED") {
+      state.assistingMatchId = null;
+      logAuditEvent("FINISH_MATCH", "matches", state.selectedMatchId, `ยืนยันจบแมตช์: ${teamLabel(m, "A")} (${scoreA}) - (${scoreB}) ${teamLabel(m, "B")}`);
+    }
     const autoSt = document.getElementById("consoleAutoSaveStatus");
     if (autoSt) {
       autoSt.style.color = "#16a34a";
@@ -2135,6 +2153,7 @@ window.deleteDocByCol = async (colName, id) => {
   if (!confirm(`⚠️ ยืนยันการลบข้อมูล${label}นี้ใช่หรือไม่?\n(หากลบแล้วจะไม่สามารถกู้คืนได้)`)) return;
   try {
     await deleteDoc(doc(db, colName, id));
+    logAuditEvent("DELETE_DATA", colName, id, `ลบข้อมูลจาก ${label} (ID: ${id})`);
     showToast("ลบข้อมูลเรียบร้อย", "success");
   } catch (err) {
     showToast("ไม่สามารถลบได้: " + err.message, "error");
@@ -4275,6 +4294,7 @@ document.getElementById("admSaveAnnouncementBtn")?.addEventListener("click", asy
   if (!txt) return showToast("กรุณาพิมพ์ข้อความประกาศก่อน", "error");
   try {
     await setDoc(doc(db, "settings", "announcement"), { text: txt, updatedAt: Date.now() });
+    logAuditEvent("ANNOUNCEMENT", "settings", "announcement", `เผยแพร่ประกาศ: "${txt}"`);
     showToast("📢 เผยแพร่ประกาศข่าวด่วนเรียบร้อย", "success");
   } catch (err) {
     showToast("บันทึกประกาศไม่สำเร็จ: " + err.message, "error");
@@ -4284,6 +4304,7 @@ document.getElementById("admSaveAnnouncementBtn")?.addEventListener("click", asy
 document.getElementById("admClearAnnouncementBtn")?.addEventListener("click", async () => {
   try {
     await setDoc(doc(db, "settings", "announcement"), { text: "", updatedAt: Date.now() });
+    logAuditEvent("ANNOUNCEMENT", "settings", "announcement", "ปิดแถบประกาศข่าวด่วน");
     if (document.getElementById("admAnnouncementInput")) document.getElementById("admAnnouncementInput").value = "";
     showToast("ปิดแถบประกาศเรียบร้อย", "info");
   } catch (err) {
@@ -4702,3 +4723,170 @@ document.getElementById("exportFullReportExcelBtn")?.addEventListener("click", e
 document.getElementById("admExportExcelBtn")?.addEventListener("click", exportOfficialExcelReport);
 document.getElementById("printOfficialReportBtn")?.addEventListener("click", printOfficialReport);
 document.getElementById("admPrintReportBtn")?.addEventListener("click", printOfficialReport);
+
+// ==================== AUDIT LOG & BACKUP / RESTORE ====================
+async function logAuditEvent(action, targetType, targetId, detail) {
+  try {
+    if (!state.user?.uid) return;
+    await addDoc(collection(db, "audit_logs"), {
+      action,
+      targetType: targetType || "",
+      targetId: targetId || "",
+      detail: detail || "",
+      actorUid: state.user.uid,
+      actorName: state.userProfile?.name || state.user.email || state.user.uid,
+      actorRole: state.userProfile?.role || "unknown",
+      createdAtMs: Date.now(),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn("Audit log skipped:", err.message);
+  }
+}
+
+function renderAdminAuditLogs() {
+  const tbody = document.getElementById("admAuditLogBody");
+  if (!tbody) return;
+  const filterAction = document.getElementById("admAuditFilterAction")?.value || "";
+  const search = (document.getElementById("admAuditSearchInput")?.value || "").trim().toLowerCase();
+
+  const badgeMap = {
+    UNLOCK_MATCH: { label: "🔓 ปลดล็อคคะแนน", bg: "#fef3c7", color: "#92400e" },
+    FINISH_MATCH: { label: "✅ จบการแข่งขัน", bg: "#dcfce7", color: "#166534" },
+    DELETE_DATA: { label: "🗑️ ลบข้อมูล", bg: "#fee2e2", color: "#991b1b" },
+    ANNOUNCEMENT: { label: "📢 ประกาศด่วน", bg: "#e0f2fe", color: "#075985" },
+    BACKUP_RESTORE: { label: "♻️ สำรอง/กู้คืน", bg: "#ede9fe", color: "#5b21b6" },
+  };
+
+  const rows = (state.auditLogs || []).filter((log) => {
+    if (filterAction && log.action !== filterAction) return false;
+    if (search) {
+      const hay = `${log.actorName || ""} ${log.actorRole || ""} ${log.detail || ""} ${log.action || ""}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center;">ยังไม่มีประวัติที่ตรงกับเงื่อนไข</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((log) => {
+      const dt = log.createdAtMs ? new Date(log.createdAtMs) : null;
+      const timeStr = dt
+        ? dt.toLocaleString("th-TH", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+        : "-";
+      const badge = badgeMap[log.action] || { label: log.action || "-", bg: "#f1f5f9", color: "#334155" };
+      return `
+        <tr>
+          <td style="white-space:nowrap;font-size:0.8rem;">${esc(timeStr)}</td>
+          <td><strong>${esc(log.actorName || "-")}</strong><br/><span class="muted" style="font-size:0.75rem;">${esc(log.actorRole || "")}</span></td>
+          <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:0.75rem;font-weight:600;background:${badge.bg};color:${badge.color};white-space:nowrap;">${esc(badge.label)}</span></td>
+          <td style="font-size:0.84rem;">${esc(log.detail || "")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+document.getElementById("admAuditFilterAction")?.addEventListener("change", renderAdminAuditLogs);
+document.getElementById("admAuditSearchInput")?.addEventListener("input", renderAdminAuditLogs);
+
+const BACKUP_COLLECTIONS = ["sports", "schools", "referees", "matches", "athletes", "coordinators", "sport_coordinators", "settings"];
+
+document.getElementById("admExportBackupBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้นที่สำรองข้อมูลได้", "error");
+  const statusEl = document.getElementById("admBackupStatus");
+  try {
+    if (statusEl) statusEl.textContent = "⏳ กำลังดึงข้อมูลทั้งหมดจาก Firestore...";
+    const collectionsData = {};
+    let totalDocs = 0;
+    for (const colName of BACKUP_COLLECTIONS) {
+      const snap = await getDocs(collection(db, colName));
+      collectionsData[colName] = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
+      totalDocs += snap.docs.length;
+    }
+    const backupPayload = {
+      app: "SportScore Pro",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      exportedBy: state.user?.email || state.user?.uid || "admin",
+      totalDocs,
+      collections: collectionsData,
+    };
+    const jsonStr = JSON.stringify(backupPayload, null, 2);
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const fileName = `sportscore-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}.json`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    a.click();
+    if (statusEl) statusEl.textContent = `✅ สำรองข้อมูลสำเร็จ (${totalDocs} รายการ) -> ${fileName}`;
+    logAuditEvent("BACKUP_RESTORE", "backup", fileName, `ดาวน์โหลดไฟล์สำรองข้อมูล (${totalDocs} รายการ)`);
+    showToast(`ดาวน์โหลดไฟล์สำรองข้อมูล (${totalDocs} รายการ) เรียบร้อย!`, "success");
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `❌ สำรองข้อมูลไม่สำเร็จ: ${err.message}`;
+    showToast("สำรองข้อมูลไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+document.getElementById("admRestoreBackupBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้นที่กู้คืนข้อมูลได้", "error");
+  const fileInput = document.getElementById("admRestoreBackupFile");
+  const statusEl = document.getElementById("admBackupStatus");
+  const file = fileInput?.files?.[0];
+  if (!file) return showToast("กรุณาเลือกไฟล์ .json ที่ต้องการกู้คืนก่อน", "error");
+
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    if (!parsed || parsed.app !== "SportScore Pro" || !parsed.collections || typeof parsed.collections !== "object") {
+      return showToast("รูปแบบไฟล์สำรองข้อมูลไม่ถูกต้อง", "error");
+    }
+    const countEstimate = Object.values(parsed.collections).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0);
+    if (
+      !confirm(
+        `♻️ ยืนยันการกู้คืนข้อมูลจากไฟล์ "${file.name}" ?\n\n- จำนวนข้อมูลทั้งหมด: ${countEstimate} รายการ\n- ข้อมูลที่มี ID ตรงกันจะถูกเขียนทับด้วยข้อมูลจากไฟล์สำรอง\n\nต้องการดำเนินการต่อหรือไม่?`
+      )
+    ) {
+      return;
+    }
+
+    if (statusEl) statusEl.textContent = "⏳ กำลังนำเข้าข้อมูลกลับสู่ Firestore...";
+    let restoredCount = 0;
+    let batch = writeBatch(db);
+    let batchOps = 0;
+
+    for (const colName of BACKUP_COLLECTIONS) {
+      const items = parsed.collections[colName];
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        if (!item || !item._id) continue;
+        const { _id, ...data } = item;
+        batch.set(doc(db, colName, String(_id)), data, { merge: true });
+        batchOps++;
+        restoredCount++;
+        if (batchOps >= 400) {
+          await batch.commit();
+          batch = writeBatch(db);
+          batchOps = 0;
+        }
+      }
+    }
+    if (batchOps > 0) {
+      await batch.commit();
+    }
+
+    if (statusEl) statusEl.textContent = `✅ กู้คืนข้อมูลสำเร็จ ${restoredCount} รายการจาก ${file.name}`;
+    logAuditEvent("BACKUP_RESTORE", "restore", file.name, `กู้คืนข้อมูลจากไฟล์ ${file.name} (${restoredCount} รายการ)`);
+    showToast(`กู้คืนข้อมูลสำเร็จ ${restoredCount} รายการ!`, "success");
+    fileInput.value = "";
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `❌ กู้คืนข้อมูลไม่สำเร็จ: ${err.message}`;
+    showToast("กู้คืนข้อมูลไม่สำเร็จ: " + err.message, "error");
+  }
+});
