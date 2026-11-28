@@ -840,6 +840,9 @@ window.selectRefMatch = async (matchId) => {
 
   if (state.selectedMatchId !== matchId) {
     state.assistingMatchId = null;
+    clearTimeout(window._scoreAutoSaveTimer);
+    const autoSt = document.getElementById("consoleAutoSaveStatus");
+    if (autoSt) autoSt.textContent = "";
   }
 
   if (m.status === "UPCOMING" && m.refereeId && curRef.id && m.refereeId !== curRef.id) {
@@ -1055,7 +1058,23 @@ window.adjustScore = (side, delta) => {
   }
   const el = document.getElementById(side === "A" ? "consoleScoreA" : "consoleScoreB");
   el.textContent = Math.max(0, Number(el.textContent) + delta);
+  scheduleScoreAutoSave(m.id);
 };
+
+function scheduleScoreAutoSave(targetMatchId) {
+  clearTimeout(window._scoreAutoSaveTimer);
+  const statusEl = document.getElementById("consoleAutoSaveStatus");
+  if (statusEl) {
+    statusEl.style.color = "#d97706";
+    statusEl.textContent = "⏳ กำลังรออัปเดตคะแนนสดอัตโนมัติใน 3 วินาที...";
+  }
+  window._scoreAutoSaveTimer = setTimeout(async () => {
+    if (state.selectedMatchId !== targetMatchId) return;
+    const latest = state.matches.find((x) => x.id === targetMatchId);
+    if (!latest || latest.status !== "LIVE") return;
+    await window.saveMatchScore("LIVE", true);
+  }, 3000);
+}
 
 window.unlockFinishedMatch = async () => {
   if (!state.selectedMatchId) return;
@@ -1115,7 +1134,8 @@ function askTiebreakerDecision(m, scoreA, scoreB) {
   });
 }
 
-window.saveMatchScore = async (status) => {
+window.saveMatchScore = async (status, isAutoSave = false) => {
+  clearTimeout(window._scoreAutoSaveTimer);
   if (!state.selectedMatchId) return;
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
   const curRef = getCurrentRefIdentity();
@@ -1249,15 +1269,27 @@ window.saveMatchScore = async (status) => {
   try {
     await updateDoc(doc(db, "matches", state.selectedMatchId), payload);
     if (status === "FINISHED") state.assistingMatchId = null;
-    showToast(
-      status === "FINISHED"
-        ? "ยืนยันจบการแข่งขันเรียบร้อย!"
-        : isAssisting
-        ? `อัปเดตคะแนนแทนในฐานะผู้ช่วย (${curRef.name}) แล้ว!`
-        : "อัปเดตคะแนนสด Real-time แล้ว!",
-      "success"
-    );
+    const autoSt = document.getElementById("consoleAutoSaveStatus");
+    if (autoSt) {
+      autoSt.style.color = "#16a34a";
+      autoSt.textContent = status === "FINISHED" ? "" : "✅ อัปเดตคะแนนสดบนเว็บแล้ว";
+    }
+    if (!isAutoSave) {
+      showToast(
+        status === "FINISHED"
+          ? "ยืนยันจบการแข่งขันเรียบร้อย!"
+          : isAssisting
+          ? `อัปเดตคะแนนแทนในฐานะผู้ช่วย (${curRef.name}) แล้ว!`
+          : "อัปเดตคะแนนสด Real-time แล้ว!",
+        "success"
+      );
+    }
   } catch (err) {
+    const autoSt = document.getElementById("consoleAutoSaveStatus");
+    if (autoSt) {
+      autoSt.style.color = "#dc2626";
+      autoSt.textContent = "⚠️ อัปเดตอัตโนมัติไม่สำเร็จ";
+    }
     showToast("ไม่มีสิทธิ์บันทึกคู่นี้: " + err.message, "error");
   }
 };
