@@ -649,12 +649,16 @@ function listenAuthState() {
     if (state.unsubOwnAthletes) { state.unsubOwnAthletes(); state.unsubOwnAthletes = null; }
     if (state.unsubAllAthletes) { state.unsubAllAthletes(); state.unsubAllAthletes = null; }
     if (state.unsubAllUsers) { state.unsubAllUsers(); state.unsubAllUsers = null; }
+    if (state.unsubUserPresence) { state.unsubUserPresence(); state.unsubUserPresence = null; }
     if (state.unsubStaffChat) { state.unsubStaffChat(); state.unsubStaffChat = null; }
+    clearInterval(window._presenceTimer);
+    window._presenceTimer = null;
 
     if (!user) {
       state.userProfile = null;
       state.ownAthletes = [];
       state.allUsers = [];
+      state.userPresenceMap = {};
       renderStaffChatMessages([]);
       updateAuthUI();
       return;
@@ -671,6 +675,7 @@ function listenAuthState() {
     const snap = await getDoc(doc(db, "users", user.uid));
     state.userProfile = snap.exists() ? snap.data() : null;
     updateAuthUI();
+    startUserPresenceHeartbeat(user);
 
     if (state.userProfile?.role === "school") {
       const q = query(collection(db, "athletes"), where("schoolId", "==", user.uid));
@@ -694,6 +699,14 @@ function listenAuthState() {
       state.unsubAllUsers = onSnapshot(collection(db, "users"), (s) => {
         state.allUsers = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderAdminTables();
+      });
+      state.unsubUserPresence = onSnapshot(collection(db, "user_presence"), (s) => {
+        const map = {};
+        s.docs.forEach((d) => { map[d.id] = d.data(); });
+        state.userPresenceMap = map;
+        renderAdminTables();
+      }, (err) => {
+        console.warn("user_presence listener:", err.message);
       });
     }
   });
@@ -772,10 +785,51 @@ document.getElementById("adminLoginForm").addEventListener("submit", (e) => {
 
 ["refLogoutBtn", "schoolLogoutBtn", "adminLogoutBtn"].forEach((id) => {
   document.getElementById(id).addEventListener("click", async () => {
+    if (state.user) {
+      await setDoc(doc(db, "user_presence", state.user.uid), { isOnline: false, lastSeenAtMs: Date.now() }, { merge: true }).catch(() => {});
+    }
     await signOut(auth);
     showToast("ออกจากระบบแล้ว", "info");
   });
 });
+
+function startUserPresenceHeartbeat(user) {
+  if (!user) return;
+  const writePresence = (isLogin = false) => {
+    const now = Date.now();
+    const payload = {
+      role: state.userProfile?.role || "",
+      name: state.userProfile?.name || user.email || "",
+      isOnline: true,
+      lastSeenAtMs: now,
+    };
+    if (isLogin) payload.lastLoginAtMs = now;
+    setDoc(doc(db, "user_presence", user.uid), payload, { merge: true }).catch(() => {});
+  };
+  writePresence(true);
+  clearInterval(window._presenceTimer);
+  window._presenceTimer = setInterval(() => writePresence(false), 60000);
+}
+
+function isUserOnlineNow(uid) {
+  const p = state.userPresenceMap?.[uid];
+  return !!(p && p.isOnline && Date.now() - (p.lastSeenAtMs || 0) < 3 * 60 * 1000);
+}
+
+function formatPresenceBadge(uid) {
+  const p = state.userPresenceMap?.[uid];
+  if (!p) return `<span class="badge" style="background:#f1f5f9;color:#64748b;font-size:0.72rem;">⚫ ยังไม่เคยเข้า</span>`;
+  if (isUserOnlineNow(uid)) return `<span class="badge" style="background:#dcfce7;color:#166534;font-size:0.72rem;">🟢 ออนไลน์อยู่</span>`;
+  const ts = p.lastSeenAtMs || p.lastLoginAtMs;
+  let tStr = "ออฟไลน์";
+  if (ts) {
+    try {
+      const d = new Date(ts);
+      tStr = `ล่าสุด ${d.toLocaleDateString("th-TH", { day: "2-digit", month: "2-digit" })} ${d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`;
+    } catch {}
+  }
+  return `<span class="badge" style="background:#fef3c7;color:#92400e;font-size:0.72rem;">🕒 ${esc(tStr)}</span>`;
+}
 
 // ==================== 3. REFEREE CONSOLE ====================
 function getCurrentRefIdentity() {
@@ -1614,12 +1668,22 @@ document.getElementById("bulkImportBtn")?.addEventListener("click", async () => 
 function renderAdminTables() {
   if (state.userProfile?.role !== "admin") return;
 
+  const summaryBar = document.getElementById("admOnlineSummaryBar");
+  if (summaryBar) {
+    const onlineSchools = state.schools.filter((s) => isUserOnlineNow(s.id)).length;
+    const onlineRefs = state.referees.filter((r) => isUserOnlineNow(r.id)).length;
+    summaryBar.innerHTML = `
+      <span>🟢 <strong>สถานะออนไลน์ในระบบตอนนี้:</strong> โรงเรียน <strong>${onlineSchools}/${state.schools.length}</strong> แห่ง • กรรมการ <strong>${onlineRefs}/${state.referees.length}</strong> คน</span>
+      <span class="muted" style="font-size:0.78rem;">ดูรายละเอียดรายบุคคลได้ในแท็บ โรงเรียน &amp; บัญชี และ กรรมการ</span>
+    `;
+  }
+
   document.getElementById("admSchoolsBody").innerHTML = state.schools
     .map((s) => {
       const u = (state.allUsers || []).find((x) => x.id === s.id);
       return `
     <tr>
-      <td><strong>${esc(s.name)}</strong> (${esc(s.shortName)})</td>
+      <td><strong>${esc(s.name)}</strong> (${esc(s.shortName)})<div style="margin-top:3px;">${formatPresenceBadge(s.id)}</div></td>
       <td>${esc(s.coordinator || "-")}</td>
       <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
       <td style="display:flex;gap:6px;">
@@ -1650,7 +1714,7 @@ function renderAdminTables() {
       const u = (state.allUsers || []).find((x) => x.id === r.id);
       return `
     <tr>
-      <td><strong>${esc(r.name)}</strong></td>
+      <td><strong>${esc(r.name)}</strong><div style="margin-top:3px;">${formatPresenceBadge(r.id)}</div></td>
       <td>${esc(r.specialty || "-")}</td>
       <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
       <td style="display:flex;gap:6px;">

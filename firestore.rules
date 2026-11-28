@@ -33,6 +33,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // สถานะการใช้งานออนไลน์ของผู้ใช้
+    match /user_presence/{userId} {
+      allow read: if isAdmin();
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
     // ชนิดกีฬาและโรงเรียน (ผู้ชมทั่วไปอ่านชื่อได้ แต่แก้ได้เฉพาะแอดมิน)
     match /sports/{sportId} {
       allow read: if true;
