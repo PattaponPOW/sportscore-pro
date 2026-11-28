@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128p" />
+  <link rel="stylesheet" href="./styles.css?v=20261128q" />
 </head>
 
 <body>
@@ -220,29 +220,61 @@
               <div id="consoleConflictAlert" class="conflict-banner hidden"></div>
               <div id="consoleLockBanner" class="conflict-banner hidden"></div>
 
-              <div class="scoreboard-console">
-                <div class="team-box">
-                  <div class="team-name" id="consoleTeamA">ทีม A</div>
-                  <div class="big-score" id="consoleScoreA">0</div>
-                  <div class="score-btns">
-                    <button type="button" class="btn-score-minus" onclick="adjustScore('A', -1)">-1</button>
-                    <button type="button" class="btn-score-plus" onclick="adjustScore('A', 1)">+1</button>
-                    <button type="button" class="btn-score-plus2" onclick="adjustScore('A', 2)">+2</button>
-                    <button type="button" class="btn-score-plus3" onclick="adjustScore('A', 3)">+3</button>
+              <div id="refTeamScoreboardBox">
+                <div class="scoreboard-console">
+                  <div class="team-box">
+                    <div class="team-name" id="consoleTeamA">ทีม A</div>
+                    <div class="big-score" id="consoleScoreA">0</div>
+                    <div class="score-btns">
+                      <button type="button" class="btn-score-minus" onclick="adjustScore('A', -1)">-1</button>
+                      <button type="button" class="btn-score-plus" onclick="adjustScore('A', 1)">+1</button>
+                      <button type="button" class="btn-score-plus2" onclick="adjustScore('A', 2)">+2</button>
+                      <button type="button" class="btn-score-plus3" onclick="adjustScore('A', 3)">+3</button>
+                    </div>
+                  </div>
+
+                  <div class="vs-divider">VS</div>
+
+                  <div class="team-box">
+                    <div class="team-name" id="consoleTeamB">ทีม B</div>
+                    <div class="big-score" id="consoleScoreB">0</div>
+                    <div class="score-btns">
+                      <button type="button" class="btn-score-minus" onclick="adjustScore('B', -1)">-1</button>
+                      <button type="button" class="btn-score-plus" onclick="adjustScore('B', 1)">+1</button>
+                      <button type="button" class="btn-score-plus2" onclick="adjustScore('B', 2)">+2</button>
+                      <button type="button" class="btn-score-plus3" onclick="adjustScore('B', 3)">+3</button>
+                    </div>
                   </div>
                 </div>
+              </div>
 
-                <div class="vs-divider">VS</div>
-
-                <div class="team-box">
-                  <div class="team-name" id="consoleTeamB">ทีม B</div>
-                  <div class="big-score" id="consoleScoreB">0</div>
-                  <div class="score-btns">
-                    <button type="button" class="btn-score-minus" onclick="adjustScore('B', -1)">-1</button>
-                    <button type="button" class="btn-score-plus" onclick="adjustScore('B', 1)">+1</button>
-                    <button type="button" class="btn-score-plus2" onclick="adjustScore('B', 2)">+2</button>
-                    <button type="button" class="btn-score-plus3" onclick="adjustScore('B', 3)">+3</button>
+              <div id="refTrackScoreboardBox" class="hidden">
+                <div class="track-console-bar">
+                  <div id="refTrackQualifyBox" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <label for="refTrackQualifyN" style="font-size:0.85rem;font-weight:700;">🎯 เกณฑ์เข้ารอบชิง (เปลี่ยนหน้างานได้):</label>
+                    <select id="refTrackQualifyN" class="select-input" style="width:auto;padding:6px 10px;">
+                      <option value="1">เอาเฉพาะอันดับ 1</option>
+                      <option value="2">เอาอันดับ 1 - 2</option>
+                      <option value="3" selected>เอาอันดับ 1 - 3</option>
+                      <option value="4">เอาอันดับ 1 - 4</option>
+                    </select>
                   </div>
+                  <button type="button" id="refTrackRerunBtn" class="btn btn-warning btn-sm" onclick="rerunTrackHeat()">🔄 สั่งวิ่งใหม่ในฮีทนี้ (Re-run)</button>
+                </div>
+                <div class="table-wrap" style="border:1px solid var(--border);border-radius:10px;margin-top:8px;">
+                  <table class="data-table track-lanes-table">
+                    <thead>
+                      <tr>
+                        <th style="width:60px;">ลู่</th>
+                        <th>โรงเรียน / นักกีฬา</th>
+                        <th style="width:110px;">เวลา (วินาที)</th>
+                        <th style="width:110px;">อันดับ</th>
+                        <th style="width:120px;">สถานะ</th>
+                        <th style="width:70px;text-align:center;">เข้ารอบ</th>
+                      </tr>
+                    </thead>
+                    <tbody id="refTrackLanesBody"></tbody>
+                  </table>
                 </div>
               </div>
 
@@ -540,27 +572,55 @@
                       style="white-space:nowrap;">➕ เพิ่มสาย</button>
                   </div>
                 </div>
-                <div class="form-grid">
-                  <div class="form-group">
-                    <label>โรงเรียนฝั่ง A</label>
-                    <input type="text" id="admMatchSearchA" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง A..." style="margin-bottom:6px;" />
-                    <select id="admMatchTeamA" class="select-input"></select>
+                <div id="admTeamMatchFields">
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label>โรงเรียนฝั่ง A</label>
+                      <input type="text" id="admMatchSearchA" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง A..." style="margin-bottom:6px;" />
+                      <select id="admMatchTeamA" class="select-input"></select>
+                    </div>
+                    <div class="form-group">
+                      <label>โรงเรียนฝั่ง B</label>
+                      <input type="text" id="admMatchSearchB" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง B..." style="margin-bottom:6px;" />
+                      <select id="admMatchTeamB" class="select-input"></select>
+                    </div>
                   </div>
-                  <div class="form-group">
-                    <label>โรงเรียนฝั่ง B</label>
-                    <input type="text" id="admMatchSearchB" class="text-input" placeholder="🔍 ค้นหาโรงเรียนฝั่ง B..." style="margin-bottom:6px;" />
-                    <select id="admMatchTeamB" class="select-input"></select>
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label>ชื่อแทนฝั่ง A (กรณีรอบไขว้)</label>
+                      <input type="text" id="admMatchPlaceA" class="text-input" placeholder="เช่น ที่ 1 สาย A" />
+                    </div>
+                    <div class="form-group">
+                      <label>ชื่อแทนฝั่ง B (กรณีรอบไขว้)</label>
+                      <input type="text" id="admMatchPlaceB" class="text-input" placeholder="เช่น ที่ 2 สาย B" />
+                    </div>
                   </div>
                 </div>
-                <div class="form-grid">
-                  <div class="form-group">
-                    <label>ชื่อแทนฝั่ง A (กรณีรอบไขว้)</label>
-                    <input type="text" id="admMatchPlaceA" class="text-input" placeholder="เช่น ที่ 1 สาย A" />
+
+                <div id="admTrackMatchFields" class="hidden" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                    <strong style="font-size:0.9rem;color:var(--primary);">🏃‍♂️ จัดลู่วิ่งสำหรับรอบนี้</strong>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" id="admRandomizeLanesBtn" class="btn btn-outline btn-sm">🎲 สุ่มจับสลากลู่วิ่ง</button>
+                      <button type="button" id="admPullTrackQualifiersBtn" class="btn btn-primary btn-sm hidden">⚡ ดึงผู้เข้ารอบจากฮีทคัดเลือก</button>
+                    </div>
                   </div>
-                  <div class="form-group">
-                    <label>ชื่อแทนฝั่ง B (กรณีรอบไขว้)</label>
-                    <input type="text" id="admMatchPlaceB" class="text-input" placeholder="เช่น ที่ 2 สาย B" />
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label>จำนวนลู่วิ่งในรอบนี้ (กำหนดเองได้)</label>
+                      <input type="number" id="admTrackLaneCount" class="text-input" value="6" min="2" max="10" />
+                    </div>
+                    <div class="form-group" id="admTrackQualifyGroup">
+                      <label>เกณฑ์คัดเข้ารอบชิง (ต่อฮีท)</label>
+                      <select id="admTrackQualifyN" class="select-input">
+                        <option value="1">เอาเฉพาะอันดับ 1</option>
+                        <option value="2">เอาอันดับ 1 - 2</option>
+                        <option value="3" selected>เอาอันดับ 1 - 3</option>
+                        <option value="4">เอาอันดับ 1 - 4</option>
+                      </select>
+                    </div>
                   </div>
+                  <div id="admTrackLanesBuilder" style="display:flex;flex-direction:column;gap:8px;margin-top:6px;"></div>
                 </div>
                 <div class="form-group">
                   <label>มอบหมายกรรมการตัดสิน</label>
@@ -679,8 +739,15 @@
               <h3 id="admSportFormTitle">➕ เพิ่มชนิดกีฬา</h3>
               <form id="adminAddSportForm">
                 <div class="form-group">
-                  <label>ชื่อกีฬา</label>
-                  <input type="text" id="admSportName" class="text-input" placeholder="เช่น ฟุตบอล 7 คน" required />
+                  <label>รูปแบบการแข่งขัน</label>
+                  <select id="admSportType" class="select-input">
+                    <option value="TEAM">⚽ กีฬาประเภททีม / คู่ (1 พบ 1)</option>
+                    <option value="TRACK">🏃 กรีฑา / กีฬาวิ่ง (หลายลู่วิ่ง / คัดฮีท-ชิงชนะเลิศ)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>ชื่อกีฬา / ระยะทาง (พิมพ์ระบุเองได้เลย)</label>
+                  <input type="text" id="admSportName" class="text-input" placeholder="เช่น ฟุตบอล 7 คน หรือ วิ่ง 70 เมตร, วิ่งผลัด 4x50 เมตร" required />
                 </div>
                 <div class="form-grid">
                   <div class="form-group">
@@ -733,7 +800,28 @@
                     <button type="button" class="chip-btn" data-icon="🏅" title="เหรียญ">🏅</button>
                   </div>
                 </div>
-                <div class="form-group">
+                <div id="admTrackConfigBox" class="hidden" style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:10px;margin-bottom:12px;">
+                  <div class="form-grid">
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label>จำนวนลู่วิ่งเริ่มต้น</label>
+                      <input type="number" id="admTrackDefaultLanes" class="text-input" value="6" min="2" max="10" />
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label>เกณฑ์เข้ารอบชิงเริ่มต้น</label>
+                      <select id="admTrackQualifyTopN" class="select-input">
+                        <option value="1">เอาอันดับ 1</option>
+                        <option value="2">เอาอันดับ 1 - 2</option>
+                        <option value="3" selected>เอาอันดับ 1 - 3</option>
+                        <option value="4">เอาอันดับ 1 - 4</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:0.85rem;font-weight:600;cursor:pointer;">
+                    <input type="checkbox" id="admTrackIsRelay" />
+                    <span>🏃‍♂️💨 เป็นประเภทวิ่งผลัด (ทีม 4 คน — ออกเกียรติบัตรให้ครบทุกคนในทีม)</span>
+                  </label>
+                </div>
+                <div class="form-group" id="admSportGroupsBox">
                   <label>จำนวนสาย (กลุ่ม) ของกีฬานี้</label>
                   <input type="number" id="admSportGroups" class="text-input" value="2" min="1" max="26" />
                 </div>
@@ -1304,8 +1392,55 @@
     </div>
   </div>
 
+  <div id="subAthleteModal" class="hidden"
+    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
+    <div class="card" style="max-width:480px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
+      <h3 style="margin-bottom:6px;">🔄 เปลี่ยนตัวนักกีฬาหน้างาน (ฉุกเฉิน)</h3>
+      <p class="muted" style="font-size:0.82rem;margin-bottom:12px;">สำหรับโรงเรียนขนาดเล็กหรือกรณีนักกีฬาป่วย/บาดเจ็บ — ระบบจะบันทึกประวัติและออกเกียรติบัตรให้ผู้ที่มาลงแข่งจริง</p>
+      <form id="subAthleteForm">
+        <input type="hidden" id="subAthId" />
+        <div class="form-group">
+          <label>นักกีฬาคนเดิม (ถอนตัว)</label>
+          <input type="text" id="subAthOldName" class="text-input" readonly style="background:#f1f5f9;" />
+        </div>
+        <div class="form-group">
+          <label>ชนิดกีฬา / โรงเรียน</label>
+          <input type="text" id="subAthSportLabel" class="text-input" readonly style="background:#f1f5f9;" />
+        </div>
+        <div class="form-group">
+          <label>ชื่อ-นามสกุล นักกีฬาคนใหม่ (ผู้ลงแข่งจริง)</label>
+          <input type="text" id="subAthNewName" class="text-input" placeholder="ระบุคำนำหน้า ชื่อ-นามสกุล" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>ระดับช่วงชั้น</label>
+            <select id="subAthGrade" class="select-input" required>
+              <option value="">-- เลือกช่วงชั้น --</option>
+              <option value="อนุบาล">อนุบาล</option>
+              <option value="ช่วงชั้นที่ 1">ช่วงชั้นที่ 1 (ป.1–ป.3)</option>
+              <option value="ช่วงชั้นที่ 2">ช่วงชั้นที่ 2 (ป.4–ป.6)</option>
+              <option value="ช่วงชั้นที่ 3">ช่วงชั้นที่ 3 (ม.1–ม.3)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>เบอร์เสื้อ (ถ้ามี)</label>
+            <input type="text" id="subAthJersey" class="text-input" placeholder="ไม่ระบุก็ได้" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>เหตุผลการเปลี่ยนตัว</label>
+          <input type="text" id="subAthReason" class="text-input" placeholder="เช่น ป่วยกะทันหัน, บาดเจ็บ, รร.ขนาดเล็กสับเปลี่ยนตัว" required />
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
+          <button type="button" class="btn btn-outline" id="subAthCancelBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-warning">🔄 ยืนยันเปลี่ยนตัวหน้างาน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128p"></script>
+  <script type="module" src="./app.js?v=20261128q"></script>
 </body>
 
 </html>
