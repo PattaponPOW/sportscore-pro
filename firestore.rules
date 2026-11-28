@@ -22,6 +22,11 @@ service cloud.firestore {
       return isSignedIn() && getUserData().role == 'school';
     }
 
+    function isRegistrationLocked() {
+      return exists(/databases/$(database)/documents/settings/registration) &&
+             get(/databases/$(database)/documents/settings/registration).data.locked == true;
+    }
+
     // ข้อมูลบทบาทผู้ใช้
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
@@ -70,11 +75,11 @@ service cloud.firestore {
       allow update: if isAdmin() || isReferee();
     }
 
-    // รายชื่อนักกีฬา (แยกสิทธิ์เข้มงวด: เห็นและจัดการได้เฉพาะโรงเรียนตัวเองหรือแอดมินเท่านั้น)
+    // รายชื่อนักกีฬา (แยกสิทธิ์เข้มงวด: เห็นและจัดการได้เฉพาะโรงเรียนตัวเองหรือแอดมินเท่านั้น และห้ามโรงเรียนแก้/เพิ่ม/ลบเมื่อแอดมินล็อกระบบรับสมัคร)
     match /athletes/{athleteId} {
       allow read: if isAdmin() || (isSchool() && resource.data.schoolId == request.auth.uid);
-      allow create: if isAdmin() || (isSchool() && request.resource.data.schoolId == request.auth.uid);
-      allow update, delete: if isAdmin() || (isSchool() && resource.data.schoolId == request.auth.uid);
+      allow create: if isAdmin() || (isSchool() && !isRegistrationLocked() && request.resource.data.schoolId == request.auth.uid);
+      allow update, delete: if isAdmin() || (isSchool() && !isRegistrationLocked() && resource.data.schoolId == request.auth.uid);
     }
   }
 }

@@ -135,6 +135,11 @@ function startRealtimePublicListeners() {
     updateCertPreview();
   });
 
+  onSnapshot(doc(db, "settings", "registration"), (snap) => {
+    state.registrationLocked = snap.exists() ? !!snap.data().locked : false;
+    updateRegistrationLockUI();
+  });
+
   onSnapshot(collection(db, "coordinators"), (snap) => {
     state.coordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderContactsTab();
@@ -1046,6 +1051,43 @@ window.closeRefConsole = () => {
   renderRefMatchList();
 };
 
+function updateRegistrationLockUI() {
+  const locked = !!state.registrationLocked;
+  const schoolBanner = document.getElementById("schoolRegLockBanner");
+  const schoolFormCard = document.getElementById("schoolAthFormCard");
+  if (schoolBanner) schoolBanner.classList.toggle("hidden", !locked);
+  if (schoolFormCard) schoolFormCard.classList.toggle("hidden", locked);
+
+  const admStatus = document.getElementById("admRegLockStatus");
+  const admBtn = document.getElementById("admToggleRegLockBtn");
+  if (admStatus) {
+    admStatus.textContent = locked
+      ? "🔒 ปิดรับสมัครแล้ว (โรงเรียนแก้ไข/เพิ่ม/ลบไม่ได้)"
+      : "🟢 เปิดรับสมัครอยู่ (โรงเรียนเพิ่ม/แก้ไขได้)";
+    admStatus.className = `badge ${locked ? "badge-live" : "badge-finished"}`;
+  }
+  if (admBtn) {
+    admBtn.textContent = locked ? "🔓 เปิดรับสมัคร (ปลดล็อก)" : "🔒 ปิดรับสมัคร & ล็อกรายชื่อ";
+    admBtn.className = `btn btn-sm ${locked ? "btn-success" : "btn-warning"}`;
+  }
+  if (state.userProfile?.role === "school") renderOwnAthletes();
+}
+
+document.getElementById("admToggleRegLockBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return;
+  const nextLocked = !state.registrationLocked;
+  const msg = nextLocked
+    ? "ยืนยันปิดรับสมัครและล็อกรายชื่อนักกีฬา?\n(โรงเรียนจะไม่สามารถเพิ่ม แก้ไข หรือลบรายชื่อได้อีก จนกว่าแอดมินจะปลดล็อก)"
+    : "ยืนยันเปิดรับสมัคร (ปลดล็อก) ให้โรงเรียนแก้ไขรายชื่อนักกีฬาได้อีกครั้ง?";
+  if (!confirm(msg)) return;
+  try {
+    await setDoc(doc(db, "settings", "registration"), { locked: nextLocked, updatedAt: serverTimestamp() }, { merge: true });
+    showToast(nextLocked ? "🔒 ปิดรับสมัครและล็อกรายชื่อแล้ว" : "🔓 ปลดล็อกให้โรงเรียนแก้ไขรายชื่อได้แล้ว", "success");
+  } catch (err) {
+    showToast("เปลี่ยนสถานะไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
 // ==================== 4. SCHOOL ATHLETES (ISOLATED) ====================
 function renderOwnAthletes() {
   const sportFilterEl = document.getElementById("ownAthSportFilter");
@@ -1130,8 +1172,12 @@ function renderOwnAthletes() {
           <td>${esc(a.grade)}</td>
           <td>${esc(a.jerseyNo || "-")}</td>
           <td style="display:flex;gap:6px;">
-            <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>
+            ${
+              state.registrationLocked
+                ? `<span class="muted" style="font-size:0.78rem;">🔒 ล็อกแล้ว</span>`
+                : `<button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
+                   <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>`
+            }
           </td>
         </tr>`;
       })
@@ -1150,6 +1196,9 @@ function renderOwnAthletes() {
 document.getElementById("addAthleteForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!state.user) return;
+  if (state.userProfile?.role === "school" && state.registrationLocked) {
+    return showToast("ปิดรับสมัครแล้ว ไม่สามารถเพิ่มรายชื่อได้", "error");
+  }
   try {
     await addDoc(collection(db, "athletes"), {
       schoolId: state.user.uid,
@@ -1238,6 +1287,9 @@ document.getElementById("csvAthleteFile")?.addEventListener("change", (e) => {
 
 document.getElementById("bulkImportBtn")?.addEventListener("click", async () => {
   if (!state.user) return;
+  if (state.userProfile?.role === "school" && state.registrationLocked) {
+    return showToast("ปิดรับสมัครแล้ว ไม่สามารถนำเข้ารายชื่อได้", "error");
+  }
   const sportId = document.getElementById("athSport").value;
   const { items, invalidRows } = parseBulkAthletes(document.getElementById("bulkAthleteText").value);
   if (invalidRows.length) {
@@ -1413,6 +1465,9 @@ function renderAdminAthletesTable() {
 
 window.openEditAthleteModal = (id) => {
   const isAdmin = state.userProfile?.role === "admin";
+  if (!isAdmin && state.registrationLocked) {
+    return showToast("ปิดรับสมัครแล้ว ไม่สามารถแก้ไขรายชื่อได้ (กรุณาติดต่อแอดมิน)", "error");
+  }
   const a = (isAdmin ? state.allAthletes : state.ownAthletes || []).find((x) => x.id === id)
     || (state.ownAthletes || []).find((x) => x.id === id)
     || (state.allAthletes || []).find((x) => x.id === id);

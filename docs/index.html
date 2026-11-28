@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128h" />
+  <link rel="stylesheet" href="./styles.css?v=20261128i" />
 </head>
 
 <body>
@@ -300,8 +300,12 @@
           <button class="btn btn-outline btn-sm" id="schoolLogoutBtn">ออกจากระบบ</button>
         </div>
 
+        <div id="schoolRegLockBanner" class="conflict-banner hidden" style="margin-bottom:14px;">
+          🔒 <strong>ปิดรับสมัครและล็อกรายชื่อนักกีฬาแล้ว</strong> — ไม่สามารถเพิ่ม แก้ไข หรือลบรายชื่อได้ (หากพบชื่อสะกดผิดกรุณาติดต่อแอดมิน)
+        </div>
+
         <div class="two-col-grid">
-          <div class="card">
+          <div class="card" id="schoolAthFormCard">
             <h3>➕ เพิ่มรายชื่อนักกีฬา</h3>
             <form id="addAthleteForm">
               <div class="form-group">
@@ -810,6 +814,13 @@
 
         <!-- Subtab: All Athletes -->
         <div id="admin-sub-athletes" class="admin-subpanel">
+          <div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#f8fafc;">
+            <div>
+              <strong>🔒 สถานะการรับสมัคร &amp; แก้ไขรายชื่อนักกีฬา (ฝั่งโรงเรียน):</strong>
+              <span id="admRegLockStatus" class="badge badge-finished" style="margin-left:6px;">🟢 เปิดรับสมัครอยู่</span>
+            </div>
+            <button type="button" class="btn btn-warning btn-sm" id="admToggleRegLockBtn">🔒 ปิดรับสมัคร &amp; ล็อกรายชื่อ</button>
+          </div>
           <div class="card">
             <div class="card-header">
               <h3>🏃 รายชื่อนักกีฬาที่ส่งเข้าแข่งขันทั้งหมด (<span id="admAthleteTotal">0</span> คน)</h3>
@@ -835,7 +846,7 @@
                     <th>ชั้น</th>
                     <th>เบอร์</th>
                     <th>ตำแหน่ง</th>
-                    <th>ลบ</th>
+                    <th>จัดการ</th>
                   </tr>
                 </thead>
                 <tbody id="admAthletesBody"></tbody>
@@ -1216,7 +1227,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261128h"></script>
+  <script type="module" src="./app.js?v=20261128i"></script>
 </body>
 
 </html>
