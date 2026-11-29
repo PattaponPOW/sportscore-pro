@@ -4168,6 +4168,9 @@ function updateStaffChatUI() {
     if (btnEl) btnEl.disabled = true;
     if (roleDisplay) roleDisplay.textContent = "เฉพาะแอดมิน, กรรมการ, โรงเรียน";
   }
+  if (state.staffChatMessages?.length) {
+    renderStaffChatMessages(state.staffChatMessages);
+  }
 }
 
 function renderStaffChatMessages(messages) {
