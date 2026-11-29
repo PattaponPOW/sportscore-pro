@@ -101,10 +101,19 @@ if (!isFirebaseConfigured) {
   listenAuthState();
 }
 
+function resetPendingAdminEdits() {
+  if (state.editingSchoolId) resetAdminSchoolForm();
+  if (state.editingRefId) resetAdminRefForm();
+  if (state.editingSportId) resetAdminSportForm();
+  if (state.editingMatchId) resetAdminMatchForm();
+  if (state.editingCoordId) resetAdminCoordForm();
+}
+
 // ==================== NAVIGATION ====================
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const tab = btn.dataset.tab;
+    if (state.activeTab !== tab) resetPendingAdminEdits();
     state.activeTab = tab;
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
@@ -115,6 +124,7 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 
 document.querySelectorAll("#adminSubTabs .pill-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
+    resetPendingAdminEdits();
     const sub = btn.dataset.subtab;
     document.querySelectorAll("#adminSubTabs .pill-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
@@ -3106,7 +3116,30 @@ document.getElementById("exportMatchesCsvBtn")?.addEventListener("click", () => 
 window.deleteDocByCol = async (colName, id) => {
   const labelMap = { schools: "โรงเรียน", sports: "ชนิดกีฬา", referees: "กรรมการ", matches: "คู่แข่งขัน", athletes: "นักกีฬา" };
   const label = labelMap[colName] || "รายการ";
-  if (!confirm(`⚠️ ยืนยันการลบข้อมูล${label}นี้ใช่หรือไม่?\n(หากลบแล้วจะไม่สามารถกู้คืนได้)`)) return;
+  const warnings = [];
+
+  if (colName === "schools") {
+    const matchCnt = state.matches.filter(
+      (m) => m.schoolAId === id || m.schoolBId === id || (m.lanes || []).some((l) => l.schoolId === id)
+    ).length;
+    const athCnt = (state.allAthletes || []).filter((a) => a.schoolId === id).length;
+    if (matchCnt > 0) warnings.push(`คู่แข่งขัน ${matchCnt} คู่`);
+    if (athCnt > 0) warnings.push(`รายชื่อนักกีฬา ${athCnt} คน`);
+  } else if (colName === "sports") {
+    const matchCnt = state.matches.filter((m) => m.sportId === id).length;
+    const athCnt = (state.allAthletes || []).filter((a) => a.sportId === id).length;
+    if (matchCnt > 0) warnings.push(`คู่แข่งขัน ${matchCnt} คู่`);
+    if (athCnt > 0) warnings.push(`รายชื่อนักกีฬา ${athCnt} คน`);
+  } else if (colName === "referees") {
+    const matchCnt = state.matches.filter((m) => m.refereeId === id || m.activeRefereeId === id).length;
+    if (matchCnt > 0) warnings.push(`คู่แข่งขันที่รับผิดชอบ/กำลังตัดสิน ${matchCnt} คู่`);
+  }
+
+  const msg = warnings.length
+    ? `⚠️ คำเตือนสำคัญ: ${label}นี้มีข้อมูลผูกอยู่ (${warnings.join(" และ ")})\nหากลบแล้ว รายการที่เกี่ยวข้องอาจแสดงข้อมูลไม่สมบูรณ์!\n\nยืนยันจะลบ${label}นี้ใช่หรือไม่?`
+    : `⚠️ ยืนยันการลบข้อมูล${label}นี้ใช่หรือไม่?\n(หากลบแล้วจะไม่สามารถกู้คืนได้)`;
+
+  if (!confirm(msg)) return;
   try {
     await deleteDoc(doc(db, colName, id));
     logAuditEvent("DELETE_DATA", colName, id, `ลบข้อมูลจาก ${label} (ID: ${id})`);
