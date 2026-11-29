@@ -516,6 +516,18 @@ document.getElementById("schedDailySportFilter")?.addEventListener("change", ren
 document.getElementById("schedDailySearch")?.addEventListener("input", renderScheduleTab);
 document.getElementById("printDailyScheduleBtn")?.addEventListener("click", printDailySchedule);
 
+document.querySelectorAll("#scheduleSubTabs .pill-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.schedtab || "daily";
+    document.querySelectorAll("#scheduleSubTabs .pill-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".sched-subpanel").forEach((p) => p.classList.add("hidden"));
+    document.getElementById(`sched-sub-${target}`)?.classList.remove("hidden");
+    const sportBar = document.getElementById("schedSportSelectorBar");
+    if (sportBar) sportBar.classList.toggle("hidden", target === "daily");
+  });
+});
+
 // ==================== 2. SCHEDULE & STANDINGS ====================
 function computeStandings(sportId) {
   const rows = state.matches.filter(

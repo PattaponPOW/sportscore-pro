@@ -110,62 +110,78 @@
     <section id="tab-schedule" class="tab-panel">
       <div class="section-header">
         <div>
-          <h2>📅 ตารางการแข่งขันรายวัน แบ่งกลุ่ม และรอบไขว้</h2>
-          <p class="muted">ดูโปรแกรมการแข่งขันแต่ละวัน ตารางคะแนนแบ่งสาย และผังการไขว้สายรอบรองฯ - ชิงชนะเลิศ</p>
-        </div>
-        <div class="controls-row">
-          <select id="scheduleSportFilter" class="select-input"></select>
+          <h2>📅 ตารางการแข่งขัน แบ่งกลุ่ม และรอบไขว้</h2>
+          <p class="muted">เลือกดูโปรแกรมการแข่งขันรายวัน ตารางคะแนนแบ่งสาย หรือผังสายรอบไขว้ได้จากแถบด้านล่าง</p>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h3>🗓️ ตารางการแข่งขันแยกตามวัน</h3>
-            <p class="muted" style="font-size:0.82rem;margin-top:2px;">💡 แข่งขันเรียงตามลำดับคู่ของแต่ละสนาม
-              (คู่ต่อไปลงแข่งขันต่อเนื่องจากคู่ก่อนหน้า)</p>
+      <div class="pill-tabs" id="scheduleSubTabs" style="margin-bottom:14px;">
+        <button type="button" class="pill-btn active" data-schedtab="daily">🗓️ ตารางแข่งรายวัน</button>
+        <button type="button" class="pill-btn" data-schedtab="standings">📊 ตารางคะแนนแบ่งกลุ่ม</button>
+        <button type="button" class="pill-btn" data-schedtab="bracket">🔀 ผังสายรอบไขว้ (Bracket)</button>
+      </div>
+
+      <div id="schedSportSelectorBar" class="card hidden" style="padding:12px 16px;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="white-space:nowrap;">🏅 เลือกชนิดกีฬา:</strong>
+          <select id="scheduleSportFilter" class="select-input" style="flex:1;min-width:220px;max-width:420px;"></select>
+        </div>
+      </div>
+
+      <div id="sched-sub-daily" class="sched-subpanel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>🗓️ ตารางการแข่งขันแยกตามวัน</h3>
+              <p class="muted" style="font-size:0.82rem;margin-top:2px;">💡 แข่งขันเรียงตามลำดับคู่ของแต่ละสนาม
+                (คู่ต่อไปลงแข่งขันต่อเนื่องจากคู่ก่อนหน้า)</p>
+            </div>
+            <div id="dateTabs" class="pill-tabs"></div>
           </div>
-          <div id="dateTabs" class="pill-tabs"></div>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
-          <select id="schedDailySportFilter" class="select-input" style="width:auto;min-width:190px;">
-            <option value="ALL">🏅 ทุกชนิดกีฬา</option>
-          </select>
-          <input type="text" id="schedDailySearch" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / สนาม / สาย..." style="flex:1;min-width:180px;" />
-          <button type="button" class="btn btn-primary btn-sm" id="printDailyScheduleBtn" style="white-space:nowrap;">🖨️ พิมพ์ตารางแข่ง / PDF</button>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>ลำดับคู่</th>
-                <th>ชนิดกีฬา</th>
-                <th>รอบ / สาย</th>
-                <th>คู่การแข่งขัน</th>
-                <th>สนาม</th>
-                <th>ผล / สถานะ</th>
-              </tr>
-            </thead>
-            <tbody id="dailyScheduleBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h3>📊 ตารางคะแนนรอบแบ่งกลุ่ม</h3>
-        </div>
-        <div id="standingsContainer"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h3>🔀 ผังสายรอบไขว้ (Tournament Bracket)</h3>
-            <p class="muted" style="font-size:0.82rem;margin-top:2px;">แสดงเส้นทางรอบคัดเลือก → รอบรองฯ → รอบชิงชนะเลิศ (เลื่อนซ้าย-ขวาได้บนมือถือ)</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+            <select id="schedDailySportFilter" class="select-input" style="width:auto;min-width:190px;">
+              <option value="ALL">🏅 ทุกชนิดกีฬา</option>
+            </select>
+            <input type="text" id="schedDailySearch" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / สนาม / สาย..." style="flex:1;min-width:180px;" />
+            <button type="button" class="btn btn-primary btn-sm" id="printDailyScheduleBtn" style="white-space:nowrap;">🖨️ พิมพ์ตารางแข่ง / PDF</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ลำดับคู่</th>
+                  <th>ชนิดกีฬา</th>
+                  <th>รอบ / สาย</th>
+                  <th>คู่การแข่งขัน</th>
+                  <th>สนาม</th>
+                  <th>ผล / สถานะ</th>
+                </tr>
+              </thead>
+              <tbody id="dailyScheduleBody"></tbody>
+            </table>
           </div>
         </div>
-        <div id="bracketContainer" class="bracket-tree-scroll"></div>
+      </div>
+
+      <div id="sched-sub-standings" class="sched-subpanel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>📊 ตารางคะแนนรอบแบ่งกลุ่ม</h3>
+          </div>
+          <div id="standingsContainer"></div>
+        </div>
+      </div>
+
+      <div id="sched-sub-bracket" class="sched-subpanel hidden">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>🔀 ผังสายรอบไขว้ (Tournament Bracket)</h3>
+              <p class="muted" style="font-size:0.82rem;margin-top:2px;">แสดงเส้นทางรอบคัดเลือก → รอบรองฯ → รอบชิงชนะเลิศ (เลื่อนซ้าย-ขวาได้บนมือถือ)</p>
+            </div>
+          </div>
+          <div id="bracketContainer" class="bracket-tree-scroll"></div>
+        </div>
       </div>
     </section>
 
@@ -1626,7 +1642,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261129f"></script>
+  <script type="module" src="./app.js?v=20261129g"></script>
 </body>
 
 </html>
