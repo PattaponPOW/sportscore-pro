@@ -68,6 +68,7 @@
           <p class="muted">อัปเดตคะแนนแบบ Real-time ทันทีเมื่อกรรมการกดบันทึกคะแนน</p>
         </div>
         <div class="controls-row">
+          <input type="search" id="liveSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / นักกีฬา / สนาม..." style="min-width:210px;" />
           <select id="liveSportFilter" class="select-input">
             <option value="ALL">ทุกชนิดกีฬา</option>
           </select>
@@ -77,6 +78,7 @@
             <option value="UPCOMING">🕒 รอแข่งขัน</option>
             <option value="FINISHED">✅ จบแล้ว</option>
           </select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('medalTallyCard')?.scrollIntoView({behavior:'smooth'})">🏅 สรุปเหรียญรวม</button>
         </div>
       </div>
 

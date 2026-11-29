@@ -346,30 +346,84 @@ function renderAllPublicViews() {
 }
 
 // ==================== 1. LIVE TAB ====================
+function formatShortThaiDate(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr || "";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+}
+
+window.setLiveStatusQuickFilter = (nextStatus) => {
+  const sel = document.getElementById("liveStatusFilter");
+  if (!sel) return;
+  if (nextStatus === "ALL") {
+    sel.value = "ALL";
+    const spSel = document.getElementById("liveSportFilter");
+    const qEl = document.getElementById("liveSearchInput");
+    if (spSel) spSel.value = "ALL";
+    if (qEl) qEl.value = "";
+  } else {
+    sel.value = sel.value === nextStatus ? "ALL" : nextStatus;
+  }
+  renderLiveTab();
+};
+
 function renderLiveTab() {
   const sportFilter = document.getElementById("liveSportFilter").value;
   const statusFilter = document.getElementById("liveStatusFilter").value;
+  const searchQuery = (document.getElementById("liveSearchInput")?.value || "").trim().toLowerCase();
 
   const liveCount = state.matches.filter((m) => m.status === "LIVE").length;
   const upcomingCount = state.matches.filter((m) => m.status === "UPCOMING").length;
   const finishedCount = state.matches.filter((m) => m.status === "FINISHED").length;
 
   document.getElementById("liveStatsBar").innerHTML = `
-    <div class="stat-card"><div><div class="stat-lbl">กำลังแข่งขัน (LIVE)</div><div class="stat-val" style="color:#dc2626">${liveCount}</div></div><span>🔴</span></div>
-    <div class="stat-card"><div><div class="stat-lbl">รอแข่งขัน</div><div class="stat-val" style="color:#d97706">${upcomingCount}</div></div><span>🕒</span></div>
-    <div class="stat-card"><div><div class="stat-lbl">จบการแข่งขันแล้ว</div><div class="stat-val" style="color:#16a34a">${finishedCount}</div></div><span>✅</span></div>
-    <div class="stat-card"><div><div class="stat-lbl">โรงเรียนเข้าร่วม</div><div class="stat-val">${state.schools.length}</div></div><span>🏫</span></div>
+    <div class="stat-card is-clickable ${statusFilter === "LIVE" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('LIVE')" title="แตะเพื่อกรองเฉพาะคู่ที่กำลังแข่งสด"><div><div class="stat-lbl">กำลังแข่งขัน (LIVE)</div><div class="stat-val" style="color:#dc2626">${liveCount}</div></div><span>🔴</span></div>
+    <div class="stat-card is-clickable ${statusFilter === "UPCOMING" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('UPCOMING')" title="แตะเพื่อกรองเฉพาะคู่ที่รอแข่งขัน"><div><div class="stat-lbl">รอแข่งขัน</div><div class="stat-val" style="color:#d97706">${upcomingCount}</div></div><span>🕒</span></div>
+    <div class="stat-card is-clickable ${statusFilter === "FINISHED" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('FINISHED')" title="แตะเพื่อกรองเฉพาะคู่ที่แข่งจบแล้ว"><div><div class="stat-lbl">จบการแข่งขันแล้ว</div><div class="stat-val" style="color:#16a34a">${finishedCount}</div></div><span>✅</span></div>
+    <div class="stat-card is-clickable ${statusFilter === "ALL" && sportFilter === "ALL" && !searchQuery ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('ALL')" title="แตะเพื่อแสดงทั้งหมดและล้างตัวกรอง"><div><div class="stat-lbl">โรงเรียนเข้าร่วม</div><div class="stat-val">${state.schools.length}</div></div><span>🏫</span></div>
   `;
 
-  const filtered = state.matches.filter((m) => {
-    if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
-    if (statusFilter !== "ALL" && m.status !== statusFilter) return false;
-    return true;
-  });
+  const statusOrder = { LIVE: 0, UPCOMING: 1, FINISHED: 2 };
+  const filtered = state.matches
+    .filter((m) => {
+      if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
+      if (statusFilter !== "ALL" && m.status !== statusFilter) return false;
+      if (searchQuery) {
+        const sp = getSport(m.sportId);
+        const scA = m.schoolAId ? getSchool(m.schoolAId) : null;
+        const scB = m.schoolBId ? getSchool(m.schoolBId) : null;
+        const laneText =
+          m.matchType === "TRACK"
+            ? (m.lanes || [])
+                .map((l) => {
+                  const sc = l.schoolId ? getSchool(l.schoolId) : null;
+                  return `${sc?.name || ""} ${sc?.shortName || ""} ${l.athleteName || ""}`;
+                })
+                .join(" ")
+            : "";
+        const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${scA?.name || ""} ${scB?.name || ""} ${sp.name || ""} ${m.stage || ""} ${m.venue || ""} ${m.matchTime || ""} ${laneText}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const ra = statusOrder[a.status] ?? 9;
+      const rb = statusOrder[b.status] ?? 9;
+      if (ra !== rb) return ra - rb;
+      return `${a.matchDate || ""} ${a.matchTime || ""}`.localeCompare(`${b.matchDate || ""} ${b.matchTime || ""}`, undefined, { numeric: true });
+    });
+
+  renderMedalTally();
 
   const grid = document.getElementById("matchesGrid");
   if (!filtered.length) {
-    grid.innerHTML = `<div class="card empty-state">ยังไม่มีคู่แข่งขัน (แอดมินสามารถเพิ่มคู่แข่งหรือกด "สร้างข้อมูลกีฬาตัวอย่าง" ได้ในหน้าแอดมิน)</div>`;
+    const hasMatchesInSystem = state.matches.length > 0;
+    grid.innerHTML = hasMatchesInSystem
+      ? `<div class="card empty-state">
+          <div>ไม่พบคู่แข่งขันที่ตรงกับเงื่อนไขที่เลือก</div>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="setLiveStatusQuickFilter('ALL')">🔄 แสดงคู่แข่งขันทั้งหมด</button>
+        </div>`
+      : `<div class="card empty-state">ยังไม่มีรายการแข่งขันในระบบ</div>`;
     return;
   }
 
@@ -428,9 +482,14 @@ function renderLiveTab() {
               .join("")}
           </div>
           <div class="match-footer">
-            <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
-            <span>${esc(m.periodInfo || m.notes || `${lanes.length} ลู่วิ่ง`)}</span>
+            <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(formatShortThaiDate(m.matchDate))} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
+            <span>${esc(m.periodInfo || `${lanes.length} ลู่วิ่ง`)}</span>
           </div>
+          ${
+            m.notes
+              ? `<div style="margin-top:6px;padding:5px 8px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;font-size:0.78rem;color:#92400e;">📝 ${esc(m.notes)}</div>`
+              : ""
+          }
           ${
             m.lastUpdatedByName && m.status !== "UPCOMING"
               ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">👤 บันทึกผลโดย: ${esc(m.lastUpdatedByName)}</div>`
@@ -452,11 +511,14 @@ function renderLiveTab() {
               ${setsArr
                 .map(
                   (s) =>
-                    `<span class="badge" style="background:#f1f5f9;color:#334155;font-size:0.74rem;">S${s.set}: ${s.ptsA}-${s.ptsB}</span>`
+                    `<span class="badge" style="background:#f1f5f9;color:#334155;font-size:0.74rem;">เซ็ต ${s.set}: ${s.ptsA}-${s.ptsB}</span>`
                 )
                 .join("")}
             </div>`
           : "";
+      const notesHtml = m.notes
+        ? `<div style="margin-top:6px;padding:5px 8px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;font-size:0.78rem;color:#92400e;">📝 ${esc(m.notes)}</div>`
+        : "";
       return `
       <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
@@ -484,9 +546,10 @@ function renderLiveTab() {
         ${liveSetHtml}
         ${setHistoryHtml}
         <div class="match-footer">
-          <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
-          <span>${esc(m.periodInfo || m.notes || sp.scoreUnit)}</span>
+          <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(formatShortThaiDate(m.matchDate))} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
+          <span>${esc(m.periodInfo || sp.scoreUnit)}</span>
         </div>
+        ${notesHtml}
         ${
           m.status === "UPCOMING" && (m.checkedInA || m.checkedInB)
             ? `<div style="margin-top:6px;">${
@@ -508,7 +571,6 @@ function renderLiveTab() {
       </div>`;
     })
     .join("");
-  renderMedalTally();
 }
 
 function renderMedalTally() {
@@ -579,6 +641,7 @@ function renderMedalTally() {
 
 document.getElementById("liveSportFilter").addEventListener("change", renderLiveTab);
 document.getElementById("liveStatusFilter").addEventListener("change", renderLiveTab);
+document.getElementById("liveSearchInput")?.addEventListener("input", renderLiveTab);
 document.getElementById("scheduleSportFilter").addEventListener("change", renderScheduleTab);
 document.getElementById("schedDailySportFilter")?.addEventListener("change", renderScheduleTab);
 document.getElementById("schedDailySearch")?.addEventListener("input", renderScheduleTab);
