@@ -9,6 +9,9 @@
 </head>
 
 <body>
+  <div id="offlineAlertBanner" class="hidden" style="position:sticky;top:0;z-index:10000;background:#dc2626;color:#fff;text-align:center;padding:8px 14px;font-size:0.88rem;font-weight:700;box-shadow:0 4px 12px rgba(220,38,38,0.3);">
+    📡 ขาดการเชื่อมต่ออินเทอร์เน็ต! กรุณารอสัญญาณกลับมาก่อนบันทึกคะแนนหรือปิดหน้าจอ
+  </div>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
@@ -251,6 +254,16 @@
               <div id="consoleCheckInBar" class="checkin-bar hidden"></div>
 
               <div id="refTeamScoreboardBox">
+                <div id="refSetControlBar" class="hidden" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <div>
+                      <strong id="refSetCurrentLabel" style="color:#1e40af;font-size:0.95rem;">🏐 กำลังแข่ง: เซ็ตที่ 1</strong>
+                      <div id="refSetTotalSummary" style="font-size:0.84rem;color:#334155;margin-top:2px;">ผลเซ็ตรวม: 0 - 0 เซ็ต</div>
+                    </div>
+                    <button type="button" class="btn btn-success btn-sm" id="refFinishSetBtn" onclick="finishCurrentSet()">✅ จบเซ็ตนี้ &amp; ขึ้นเซ็ตใหม่</button>
+                  </div>
+                  <div id="refSetHistoryChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
+                </div>
                 <div class="scoreboard-console">
                   <div class="team-box">
                     <div class="team-name" id="consoleTeamA">ทีม A</div>
@@ -318,6 +331,16 @@
                   <label>ช่วงเวลา / เซ็ต / นาที</label>
                   <input type="text" id="consolePeriod" class="text-input"
                     placeholder="เช่น ครึ่งแรก น.25 หรือ เซ็ต 2" />
+                  <div class="quick-time-chips" id="refQuickPeriodChips" style="margin-top:6px;">
+                    <button type="button" class="chip-btn" data-period="เซ็ต 1">เซ็ต 1</button>
+                    <button type="button" class="chip-btn" data-period="เซ็ต 2">เซ็ต 2</button>
+                    <button type="button" class="chip-btn" data-period="เซ็ต 3">เซ็ต 3</button>
+                    <button type="button" class="chip-btn" data-period="พักเซ็ต">พักเซ็ต</button>
+                    <button type="button" class="chip-btn" data-period="ครึ่งแรก">ครึ่งแรก</button>
+                    <button type="button" class="chip-btn" data-period="พักครึ่ง">พักครึ่ง</button>
+                    <button type="button" class="chip-btn" data-period="ครึ่งหลัง">ครึ่งหลัง</button>
+                    <button type="button" class="chip-btn" data-period="ต่อเวลา">ต่อเวลา</button>
+                  </div>
                 </div>
                 <div class="form-group">
                   <label>บันทึกเหตุการณ์ / หมายเหตุ</label>
@@ -1642,7 +1665,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261129h"></script>
+  <script type="module" src="./app.js?v=20261129i"></script>
 </body>
 
 </html>
