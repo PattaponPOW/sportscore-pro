@@ -157,6 +157,11 @@ function startRealtimePublicListeners() {
     renderAnnouncementUI();
   });
 
+  onSnapshot(doc(db, "settings", "groupTieDraws"), (snap) => {
+    state.groupTieDraws = snap.exists() ? snap.data().draws || {} : {};
+    if (state.activeTab === "schedule") renderScheduleTab();
+  });
+
   onSnapshot(collection(db, "sport_coordinators"), (snap) => {
     state.sportCoordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderContactsTab();
@@ -549,12 +554,103 @@ function computeStandings(sportId) {
   }
   const res = {};
   Object.keys(groups).sort().forEach((stage) => {
-    res[stage] = Object.values(groups[stage]).sort(
-      (x, y) => y.points - x.points || y.gd - x.gd || y.gf - x.gf
-    );
+    const drawKey = `${sportId}__${stage}`;
+    const drawOrder = state.groupTieDraws?.[drawKey]?.order || [];
+    res[stage] = Object.values(groups[stage]).sort((x, y) => {
+      const diff = y.points - x.points || y.gd - x.gd || y.gf - x.gf;
+      if (diff !== 0) return diff;
+      const ix = drawOrder.indexOf(x.schoolId);
+      const iy = drawOrder.indexOf(y.schoolId);
+      if (ix !== -1 && iy !== -1) return ix - iy;
+      if (ix !== -1) return -1;
+      if (iy !== -1) return 1;
+      return 0;
+    });
   });
   return res;
 }
+
+function getGroupTiedTeams(rows) {
+  const buckets = {};
+  (rows || []).forEach((r) => {
+    if (r.played <= 0) return;
+    const key = `${r.points}|${r.gd}|${r.gf}`;
+    if (!buckets[key]) buckets[key] = [];
+    buckets[key].push(r);
+  });
+  return Object.values(buckets).filter((arr) => arr.length >= 2);
+}
+
+window.drawGroupTie = async (sportId, stage, mode) => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้นที่บันทึกผลจับสลากได้", "error");
+  const standings = computeStandings(sportId);
+  const rows = standings[stage] || [];
+  const tiedGroups = getGroupTiedTeams(rows);
+  if (!tiedGroups.length) return showToast("ไม่พบทีมที่มีสถิติเท่ากันในสายนี้", "info");
+
+  const tiedTeams = tiedGroups[0];
+  let ordered = [...tiedTeams];
+
+  if (mode === "DIGITAL") {
+    const names = tiedTeams.map((t) => t.schoolName).join(", ");
+    if (!confirm(`🎲 ยืนยันสุ่มจับสลากในระบบสำหรับสาย "${stage}" ?\n\nทีมที่สถิติเท่ากัน: ${names}\n(ระบบจะสุ่มลำดับและบันทึกลง Audit Log ทันที)`)) {
+      return;
+    }
+    for (let i = ordered.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+    }
+  } else {
+    const listText = tiedTeams.map((t, i) => `${i + 1}. ${t.schoolName}`).join("\n");
+    const ans = prompt(
+      `📝 บันทึกผลจับสลากหน้างานจริง (${stage})\nพิมพ์หมายเลขทีมที่จับสลากได้ "อันดับที่ดีกว่า" (ลำดับ 1):\n\n${listText}`,
+      "1"
+    );
+    if (ans === null) return;
+    const idx = parseInt(ans.trim(), 10) - 1;
+    if (isNaN(idx) || idx < 0 || idx >= tiedTeams.length) {
+      return showToast("กรุณากรอกหมายเลขทีมให้ถูกต้อง", "error");
+    }
+    const chosen = tiedTeams[idx];
+    ordered = [chosen, ...tiedTeams.filter((t) => t.schoolId !== chosen.schoolId)];
+  }
+
+  const drawKey = `${sportId}__${stage}`;
+  const nextDraws = {
+    ...(state.groupTieDraws || {}),
+    [drawKey]: {
+      order: ordered.map((t) => t.schoolId),
+      names: ordered.map((t) => t.schoolName),
+      method: mode === "DIGITAL" ? "DIGITAL_DRAW" : "MANUAL_ONSITE",
+      updatedAt: Date.now(),
+      actorName: state.userProfile?.name || state.user?.email || "admin",
+    },
+  };
+  try {
+    await setDoc(doc(db, "settings", "groupTieDraws"), { draws: nextDraws }, { merge: true });
+    const sp = getSport(sportId);
+    const summary = ordered.map((t, i) => `อันดับที่ ${i + 1}: ${t.schoolName}`).join(" > ");
+    logAuditEvent("GROUP_TIE_DRAW", "settings", drawKey, `จับสลาก ${sp.name} (${stage}) [${mode === "DIGITAL" ? "สุ่มในระบบ" : "หน้างาน"}]: ${summary}`);
+    showToast(`🎲 บันทึกผลจับสลาก ${stage} สำเร็จ! (${ordered[0].schoolName} ได้อันดับดีกว่า)`, "success");
+  } catch (err) {
+    showToast("บันทึกผลจับสลากไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+window.clearGroupTieDraw = async (sportId, stage) => {
+  if (state.userProfile?.role !== "admin") return;
+  if (!confirm(`↺ ล้างผลจับสลากของ "${stage}" เพื่อจับสลากใหม่ใช่หรือไม่?`)) return;
+  const drawKey = `${sportId}__${stage}`;
+  const nextDraws = { ...(state.groupTieDraws || {}) };
+  delete nextDraws[drawKey];
+  try {
+    await setDoc(doc(db, "settings", "groupTieDraws"), { draws: nextDraws });
+    logAuditEvent("GROUP_TIE_DRAW", "settings", drawKey, `ล้างผลจับสลากของ ${stage}`);
+    showToast("ล้างผลจับสลากเรียบร้อย", "info");
+  } catch (err) {
+    showToast("ล้างผลไม่สำเร็จ: " + err.message, "error");
+  }
+};
 
 function getFilteredScheduleMatches() {
   const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
@@ -655,20 +751,43 @@ function renderScheduleTab() {
 
   const standings = computeStandings(sportId);
   const groups = Object.keys(standings);
+  const isAdminUser = state.userProfile?.role === "admin";
   document.getElementById("standingsContainer").innerHTML = groups.length
     ? groups
-        .map(
-          (grp) => `
+        .map((grp) => {
+          const rows = standings[grp];
+          const tiedGroups = getGroupTiedTeams(rows);
+          const tiedIdSet = new Set(tiedGroups.flat().map((t) => t.schoolId));
+          const drawInfo = state.groupTieDraws?.[`${sportId}__${grp}`];
+          const tieAlertHtml = tiedGroups.length
+            ? drawInfo
+              ? `<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:8px 12px;margin:-6px 0 14px;font-size:0.83rem;color:#166534;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                  <span>✅ <strong>ตัดสินผลคะแนนเท่ากันแล้ว (${drawInfo.method === "DIGITAL_DRAW" ? "สุ่มในระบบ" : "จับสลากหน้างาน"}):</strong> ${esc((drawInfo.names || []).map((n, i) => `ที่ ${i + 1} ${n}`).join(" • "))}</span>
+                  ${isAdminUser ? `<button type="button" class="btn btn-outline btn-sm" onclick="clearGroupTieDraw('${sportId}', '${esc(grp)}')">↺ จับสลากใหม่</button>` : ""}
+                </div>`
+              : `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;margin:-6px 0 14px;font-size:0.84rem;color:#92400e;">
+                  <div>⚠️ <strong>แจ้งเตือน: มีทีมคะแนนและสถิติเท่ากันทุกประการใน ${esc(grp)}</strong> (${tiedGroups.map((tg) => tg.map((t) => esc(t.schoolName)).join(" เท่ากับ ")).join(" / ")}) → <em>ต้องตัดสินด้วยการจับสลาก</em></div>
+                  ${
+                    isAdminUser
+                      ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                          <button type="button" class="btn btn-warning btn-sm" onclick="drawGroupTie('${sportId}', '${esc(grp)}', 'DIGITAL')">🎲 สุ่มจับสลากในระบบ</button>
+                          <button type="button" class="btn btn-outline btn-sm" onclick="drawGroupTie('${sportId}', '${esc(grp)}', 'MANUAL')">📝 บันทึกผลจับสลากหน้างาน</button>
+                        </div>`
+                      : ""
+                  }
+                </div>`
+            : "";
+          return `
       <h4 style="margin: 10px 0 6px; color: var(--primary);">${esc(grp)}</h4>
       <div class="table-wrap" style="margin-bottom:14px;">
         <table class="data-table standings-table">
           <thead><tr><th>#</th><th>โรงเรียน</th><th>แข่ง</th><th>ชนะ</th><th>เสมอ</th><th>แพ้</th><th>ได้-เสีย</th><th>แต้ม</th></tr></thead>
           <tbody>
-            ${standings[grp]
+            ${rows
               .map(
                 (r, i) => `
-              <tr>
-                <td>${i + 1}</td><td><strong>${esc(r.schoolName)}</strong></td>
+              <tr style="${tiedIdSet.has(r.schoolId) ? "background:#fffbeb;" : ""}">
+                <td>${i + 1}</td><td><strong>${esc(r.schoolName)}</strong>${tiedIdSet.has(r.schoolId) && !drawInfo ? ` <span class="badge" style="background:#fef3c7;color:#92400e;font-size:0.7rem;">⚖️ เท่ากัน</span>` : ""}</td>
                 <td>${r.played}</td><td>${r.won}</td><td>${r.drawn}</td><td>${r.lost}</td>
                 <td>${r.gd >= 0 ? "+" + r.gd : r.gd}</td><td><strong>${r.points}</strong></td>
               </tr>`
@@ -676,8 +795,8 @@ function renderScheduleTab() {
               .join("")}
           </tbody>
         </table>
-      </div>`
-        )
+      </div>${tieAlertHtml}`;
+        })
         .join("")
     : `<div class="empty-state">ยังไม่มีข้อมูลตารางแบ่งกลุ่มสำหรับกีฬานี้</div>`;
 
@@ -5087,6 +5206,7 @@ function renderAdminAuditLogs() {
     UNLOCK_MATCH: { label: "🔓 ปลดล็อคคะแนน", bg: "#fef3c7", color: "#92400e" },
     FINISH_MATCH: { label: "✅ จบการแข่งขัน", bg: "#dcfce7", color: "#166534" },
     WALKOVER_MATCH: { label: "🏳️ ชนะบาย (W.O.)", bg: "#fef3c7", color: "#92400e" },
+    GROUP_TIE_DRAW: { label: "🎲 จับสลากแบ่งสาย", bg: "#fef3c7", color: "#92400e" },
     DELETE_DATA: { label: "🗑️ ลบข้อมูล", bg: "#fee2e2", color: "#991b1b" },
     ANNOUNCEMENT: { label: "📢 ประกาศด่วน", bg: "#e0f2fe", color: "#075985" },
     BACKUP_RESTORE: { label: "♻️ สำรอง/กู้คืน", bg: "#ede9fe", color: "#5b21b6" },
