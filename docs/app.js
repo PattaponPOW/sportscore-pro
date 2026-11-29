@@ -539,7 +539,10 @@ function computeStandings(sportId) {
       b.gf += sb; b.ga += sa;
       a.gd = a.gf - a.ga;
       b.gd = b.gf - b.ga;
-      if (sa > sb) { a.won++; a.points += 3; b.lost++; }
+      if (r.walkover && r.winnerSchoolId) {
+        if (r.winnerSchoolId === r.schoolAId) { a.won++; a.points += 3; b.lost++; }
+        else if (r.winnerSchoolId === r.schoolBId) { b.won++; b.points += 3; a.lost++; }
+      } else if (sa > sb) { a.won++; a.points += 3; b.lost++; }
       else if (sb > sa) { b.won++; b.points += 3; a.lost++; }
       else { a.drawn++; b.drawn++; a.points += 1; b.points += 1; }
     }
