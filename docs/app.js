@@ -5207,6 +5207,7 @@ function renderAdminAuditLogs() {
     FINISH_MATCH: { label: "✅ จบการแข่งขัน", bg: "#dcfce7", color: "#166534" },
     WALKOVER_MATCH: { label: "🏳️ ชนะบาย (W.O.)", bg: "#fef3c7", color: "#92400e" },
     GROUP_TIE_DRAW: { label: "🎲 จับสลากแบ่งสาย", bg: "#fef3c7", color: "#92400e" },
+    AUTO_FILL_KNOCKOUT: { label: "⚡ ดึงทีมเข้ารอบไขว้", bg: "#dbeafe", color: "#1e40af" },
     DELETE_DATA: { label: "🗑️ ลบข้อมูล", bg: "#fee2e2", color: "#991b1b" },
     ANNOUNCEMENT: { label: "📢 ประกาศด่วน", bg: "#e0f2fe", color: "#075985" },
     BACKUP_RESTORE: { label: "♻️ สำรอง/กู้คืน", bg: "#ede9fe", color: "#5b21b6" },
@@ -5388,4 +5389,134 @@ document.getElementById("admMatchFilterResetBtn")?.addEventListener("click", () 
     if (el) el.value = "";
   });
   renderAdminTables();
+});
+
+// ==================== AUTO-FILL KNOCKOUT CROSSOVER TEAMS ====================
+function resolveKnockoutPlaceholder(sportId, placeholderText) {
+  const txt = (placeholderText || "").trim();
+  if (!txt) return null;
+  const sp = getSport(sportId);
+
+  // 1) Group rank pattern: "ที่ 1 สาย A", "อันดับ 2 สาย B", "1 สาย A"
+  const grpMatch = txt.match(/(?:ที่|อันดับ)?\s*(\d+)\s*สาย\s*([^\s()]+)/i);
+  if (grpMatch) {
+    const rank = parseInt(grpMatch[1], 10);
+    const grpSuffix = grpMatch[2].trim();
+    const stageKey = `สาย ${grpSuffix}`;
+    const grpMatches = state.matches.filter((m) => m.sportId === sportId && m.stage === stageKey);
+    if (!grpMatches.length) {
+      return { error: `${sp.name} (${stageKey}): ยังไม่มีข้อมูลการแข่งขันในสายนี้` };
+    }
+    const unfinished = grpMatches.filter((m) => m.status !== "FINISHED").length;
+    if (unfinished > 0) {
+      return { error: `${sp.name} (${stageKey}): ยังแข่งไม่ครบ (เหลือ ${unfinished} คู่)` };
+    }
+    const standings = computeStandings(sportId);
+    const rows = standings[stageKey] || [];
+    const tiedGroups = getGroupTiedTeams(rows);
+    const drawInfo = state.groupTieDraws?.[`${sportId}__${stageKey}`];
+    if (tiedGroups.length > 0 && !drawInfo) {
+      return { error: `${sp.name} (${stageKey}): มีทีมคะแนนเท่ากัน กรุณาจับสลากก่อน` };
+    }
+    const target = rows[rank - 1];
+    if (!target?.schoolId) {
+      return { error: `${sp.name} (${stageKey}): ไม่พบทีมอันดับที่ ${rank}` };
+    }
+    return { schoolId: target.schoolId, schoolName: target.schoolName };
+  }
+
+  // 2) Semifinal winner/loser pattern: "ผู้ชนะรอบรอง 1", "ชนะรอบรองฯ 2", "ผู้แพ้รอบรอง 1"
+  const sfMatch = txt.match(/(ผู้ชนะ|ชนะ|ผู้แพ้|แพ้)\s*รอบรอง(?:ชนะเลิศ|ฯ)?\s*(\d+)/i);
+  if (sfMatch) {
+    const isLoser = sfMatch[1].includes("แพ้");
+    const sfIndex = parseInt(sfMatch[2], 10) - 1;
+    const sfMatches = state.matches.filter((m) => m.sportId === sportId && (m.stage || "").includes("รอง"));
+    const sf = sfMatches[sfIndex];
+    if (!sf) return { error: `${sp.name}: ไม่พบรอบรองฯ คู่ที่ ${sfIndex + 1}` };
+    if (sf.status !== "FINISHED" || !sf.winnerSchoolId) {
+      return { error: `${sp.name} (รอบรองฯ ${sfIndex + 1}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
+    }
+    const chosenId = isLoser ? (sf.winnerSchoolId === sf.schoolAId ? sf.schoolBId : sf.schoolAId) : sf.winnerSchoolId;
+    if (!chosenId) return null;
+    const sc = getSchool(chosenId);
+    return { schoolId: chosenId, schoolName: sc ? sc.shortName : chosenId };
+  }
+
+  return null;
+}
+
+document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้น", "error");
+  const filterSportName = document.getElementById("admMatchFilterSport")?.value || "";
+  const candidates = state.matches.filter((m) => {
+    if (m.matchType === "TRACK") return false;
+    if ((m.stage || "").startsWith("สาย ")) return false;
+    if (filterSportName && getSport(m.sportId).name !== filterSportName) return false;
+    return (!m.schoolAId && m.placeholderA) || (!m.schoolBId && m.placeholderB);
+  });
+
+  if (!candidates.length) {
+    return showToast("ไม่พบคู่รอบไขว้ที่รอใส่ชื่อทีม (หรือใส่ครบทุกคู่แล้ว)", "info");
+  }
+
+  const updatesByMatch = {};
+  const previewLines = [];
+  const warnings = new Set();
+
+  for (const m of candidates) {
+    const sp = getSport(m.sportId);
+    const patch = {};
+    if (!m.schoolAId && m.placeholderA) {
+      const resA = resolveKnockoutPlaceholder(m.sportId, m.placeholderA);
+      if (resA?.error) warnings.add(resA.error);
+      else if (resA?.schoolId) {
+        patch.schoolAId = resA.schoolId;
+        previewLines.push(`• ${sp.name} (${m.stage}) ฝั่ง A [${m.placeholderA}] → ${resA.schoolName}`);
+      }
+    }
+    if (!m.schoolBId && m.placeholderB) {
+      const resB = resolveKnockoutPlaceholder(m.sportId, m.placeholderB);
+      if (resB?.error) warnings.add(resB.error);
+      else if (resB?.schoolId) {
+        patch.schoolBId = resB.schoolId;
+        previewLines.push(`• ${sp.name} (${m.stage}) ฝั่ง B [${m.placeholderB}] → ${resB.schoolName}`);
+      }
+    }
+    const finalA = patch.schoolAId || m.schoolAId;
+    const finalB = patch.schoolBId || m.schoolBId;
+    if (finalA && finalB && finalA === finalB) {
+      warnings.add(`${sp.name} (${m.stage}): ฝั่ง A และ B ซ้ำกัน (${finalA})`);
+      continue;
+    }
+    if (Object.keys(patch).length > 0) {
+      updatesByMatch[m.id] = patch;
+    }
+  }
+
+  const matchIds = Object.keys(updatesByMatch);
+  if (!matchIds.length) {
+    const warnMsg = warnings.size ? "\n\nสาเหตุ:\n- " + [...warnings].slice(0, 6).join("\n- ") : "";
+    return alert(`⏳ ยังไม่สามารถดึงทีมเข้ารอบไขว้ได้ในขณะนี้${warnMsg}`);
+  }
+
+  const warnText = warnings.size ? `\n\n⚠️ ข้ามบางสายที่ยังไม่พร้อม:\n- ${[...warnings].slice(0, 4).join("\n- ")}` : "";
+  if (
+    !confirm(
+      `⚡ พบทีมเข้ารอบพร้อมอัปเดต ${previewLines.length} ช่อง (${matchIds.length} คู่):\n\n${previewLines.slice(0, 12).join("\n")}${previewLines.length > 12 ? `\n...และอีก ${previewLines.length - 12} รายการ` : ""}${warnText}\n\nยืนยันดึงชื่อโรงเรียนเข้ารอบไขว้สายทันทีหรือไม่?`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    for (const id of matchIds) {
+      batch.update(doc(db, "matches", id), updatesByMatch[id]);
+    }
+    await batch.commit();
+    logAuditEvent("AUTO_FILL_KNOCKOUT", "matches", matchIds.join(","), `ดึงทีมเข้ารอบไขว้สายอัตโนมัติ ${matchIds.length} คู่ (${previewLines.length} ช่อง)`);
+    showToast(`⚡ ดึงชื่อโรงเรียนเข้ารอบไขว้สายสำเร็จ ${matchIds.length} คู่!`, "success");
+  } catch (err) {
+    showToast("ดึงทีมเข้ารอบไม่สำเร็จ: " + err.message, "error");
+  }
 });
