@@ -9,6 +9,9 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   doc,
   getDoc,
@@ -23,6 +26,7 @@ import {
   where,
   orderBy,
   limit,
+  limitToLast,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
@@ -46,6 +50,8 @@ const state = {
   prevMatchStatus: {},
   unreadMatchIds: new Set(),
   adminImpersonatedSchoolId: null,
+  staffChatLimit: 80,
+  staffChatLoadingOlder: false,
 };
 
 function getActiveSchoolIdForPortal() {
@@ -93,7 +99,14 @@ if (!isFirebaseConfigured) {
 } else {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
+  try {
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    });
+  } catch (e) {
+    console.warn("Persistent local cache unavailable, falling back to memory cache:", e);
+    db = getFirestore(app);
+  }
   // Secondary app lets Admin create School/Referee accounts without signing Admin out
   secondaryApp = initializeApp(firebaseConfig, "Secondary");
   secondaryAuth = getAuth(secondaryApp);
@@ -239,8 +252,14 @@ function updateOfflineBanner() {
   if (!el) return;
   el.classList.toggle("hidden", navigator.onLine !== false);
 }
-window.addEventListener("online", updateOfflineBanner);
-window.addEventListener("offline", updateOfflineBanner);
+window.addEventListener("online", () => {
+  updateOfflineBanner();
+  showToast("🟢 อินเทอร์เน็ตกลับมาแล้ว! กำลังซิงค์ข้อมูลอัตโนมัติ", "success");
+});
+window.addEventListener("offline", () => {
+  updateOfflineBanner();
+  showToast("⚠️ ขาดการเชื่อมต่ออินเทอร์เน็ต — ระบบจะพักข้อมูลไว้ในเครื่องชั่วคราว", "error");
+});
 updateOfflineBanner();
 
 function getSchool(id) {
@@ -1106,13 +1125,9 @@ function listenAuthState() {
       return;
     }
 
-    const chatQ = query(collection(db, "staff_chat"), orderBy("createdAt", "asc"));
-    state.unsubStaffChat = onSnapshot(chatQ, (snap) => {
-      const messages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      renderStaffChatMessages(messages);
-    }, (err) => {
-      console.warn("Staff chat listener error:", err.message);
-    });
+    state.staffChatLimit = 80;
+    state.staffChatLoadingOlder = false;
+    subscribeStaffChat();
 
     const snap = await getDoc(doc(db, "users", user.uid));
     state.userProfile = snap.exists() ? snap.data() : null;
@@ -1264,6 +1279,7 @@ document.getElementById("adminLoginForm").addEventListener("submit", (e) => {
 
 function startUserPresenceHeartbeat(user) {
   if (!user) return;
+  let lastWrittenAt = 0;
   const writePresence = (isLogin = false) => {
     const now = Date.now();
     const payload = {
@@ -1273,16 +1289,29 @@ function startUserPresenceHeartbeat(user) {
       lastSeenAtMs: now,
     };
     if (isLogin) payload.lastLoginAtMs = now;
+    lastWrittenAt = now;
     setDoc(doc(db, "user_presence", user.uid), payload, { merge: true }).catch(() => {});
   };
   writePresence(true);
   clearInterval(window._presenceTimer);
-  window._presenceTimer = setInterval(() => writePresence(false), 60000);
+  window._presenceTimer = setInterval(() => {
+    if (document.visibilityState !== "hidden") {
+      writePresence(false);
+    }
+  }, 180000);
+  if (!window._presenceVisibilityBound) {
+    window._presenceVisibilityBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && state.user && Date.now() - lastWrittenAt >= 150000) {
+        writePresence(false);
+      }
+    });
+  }
 }
 
 function isUserOnlineNow(uid) {
   const p = state.userPresenceMap?.[uid];
-  return !!(p && p.isOnline && Date.now() - (p.lastSeenAtMs || 0) < 3 * 60 * 1000);
+  return !!(p && p.isOnline && Date.now() - (p.lastSeenAtMs || 0) < 5 * 60 * 1000);
 }
 
 function formatPresenceBadge(uid) {
@@ -4869,13 +4898,40 @@ function updateStaffChatUI() {
   }
 }
 
+function subscribeStaffChat() {
+  if (state.unsubStaffChat) {
+    state.unsubStaffChat();
+    state.unsubStaffChat = null;
+  }
+  const lim = state.staffChatLimit || 80;
+  const chatQ = query(collection(db, "staff_chat"), orderBy("createdAt", "asc"), limitToLast(lim));
+  state.unsubStaffChat = onSnapshot(
+    chatQ,
+    (snap) => {
+      const messages = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      renderStaffChatMessages(messages);
+    },
+    (err) => {
+      console.warn("Staff chat listener error:", err.message);
+    }
+  );
+}
+
+window.loadOlderStaffChat = () => {
+  state.staffChatLoadingOlder = true;
+  state.staffChatLimit = (state.staffChatLimit || 80) + 80;
+  subscribeStaffChat();
+};
+
 function renderStaffChatMessages(messages) {
   state.staffChatMessages = messages || [];
   const container = document.getElementById("staffChatMessages");
   if (!container) return;
   const isScrolledToBottom = container.scrollHeight - container.clientHeight <= container.scrollTop + 40;
+  const prevScrollHeight = container.scrollHeight;
 
   if (!messages.length) {
+    state.staffChatLoadingOlder = false;
     container.innerHTML = `<div class="empty-state" style="margin:auto;font-size:0.82rem;">ยังไม่มีข้อความประสานงาน</div>`;
     return;
   }
@@ -4886,8 +4942,14 @@ function renderStaffChatMessages(messages) {
     school: { bg: "#f0fdf4", border: "#4ade80", badge: "🏫 โรงเรียน", color: "#166534" },
   };
   const isAdmin = state.userProfile?.role === "admin";
+  const hasMore = messages.length >= (state.staffChatLimit || 80);
+  const loadMoreHtml = hasMore
+    ? `<div style="text-align:center;margin-bottom:8px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="loadOlderStaffChat()" style="font-size:0.78rem;">⬆️ โหลดข้อความเก่าเพิ่มเติม (+80)</button>
+      </div>`
+    : `<div class="muted" style="text-align:center;font-size:0.72rem;margin-bottom:6px;">— แสดงข้อความทั้งหมดแล้ว (${messages.length} ข้อความ) —</div>`;
 
-  container.innerHTML = messages
+  container.innerHTML = loadMoreHtml + messages
     .map((m) => {
       const conf = roleStyles[m.senderRole] || { bg: "#f1f5f9", border: "#cbd5e1", badge: "เจ้าหน้าที่", color: "#475569" };
       const isOwner = state.user && m.senderId === state.user.uid;
@@ -4920,7 +4982,10 @@ function renderStaffChatMessages(messages) {
     })
     .join("");
 
-  if (isScrolledToBottom || messages.length !== lastChatCount) {
+  if (state.staffChatLoadingOlder) {
+    state.staffChatLoadingOlder = false;
+    container.scrollTop = Math.max(0, container.scrollHeight - prevScrollHeight);
+  } else if (isScrolledToBottom || messages.length !== lastChatCount) {
     container.scrollTop = container.scrollHeight;
   }
 
