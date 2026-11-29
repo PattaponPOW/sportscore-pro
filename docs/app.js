@@ -1615,6 +1615,29 @@ window.startJudgingMatch = async () => {
     showToast("ยกเลิกการเริ่มคู่ใหม่ — กรุณาปิดการแข่งขันคู่เดิมก่อนครับ", "info");
     return;
   }
+
+  const m = state.matches.find((x) => x.id === state.selectedMatchId);
+  if (m && m.matchType !== "TRACK" && (m.schoolAId || m.schoolBId) && (!m.checkedInA || !m.checkedInB)) {
+    const missingTeams = [];
+    if (!m.checkedInA) missingTeams.push(teamLabel(m, "A"));
+    if (!m.checkedInB) missingTeams.push(teamLabel(m, "B"));
+    const ok = confirm(
+      `⚠️ แจ้งเตือน: ยังมีทีมที่ไม่ได้กดรายงานตัว (${missingTeams.join(" และ ")})\n\nต้องการยืนยันว่า "รายงานตัวครบแล้ว และเริ่มแข่งทันที" เลยหรือไม่?\n\n• กด ตกลง = ติ๊กรายงานตัวครบทั้ง 2 ทีมและเริ่มแข่งทันที\n• กด ยกเลิก = กลับไปรอนักกีฬามารายงานตัวก่อน`
+    );
+    if (!ok) {
+      showToast("ยกเลิกการเริ่มแข่ง — กรุณารอรายงานตัวให้ครบก่อนครับ", "info");
+      return;
+    }
+    try {
+      await updateDoc(doc(db, "matches", m.id), { checkedInA: true, checkedInB: true });
+      m.checkedInA = true;
+      m.checkedInB = true;
+    } catch (err) {
+      showToast("อัปเดตรายงานตัวอัตโนมัติไม่สำเร็จ: " + err.message, "error");
+      return;
+    }
+  }
+
   await saveMatchScore("LIVE");
   syncActiveRefConsole();
 };
