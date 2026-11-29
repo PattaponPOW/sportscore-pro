@@ -176,10 +176,31 @@ function getSport(id) {
 }
 
 function isSetSport(sp) {
-  const unit = (sp?.scoreUnit || "").toLowerCase();
-  const name = (sp?.name || "").toLowerCase();
+  if (!sp) return false;
+  const unit = (sp.scoreUnit || "").toLowerCase();
+  const name = (sp.name || "").toLowerCase();
   if (unit.includes("เซ็ต") || unit.includes("เซต") || unit.includes("set")) return true;
-  return ["วอลเลย์", "ตะกร้อ", "แบดมินตัน", "เทเบิลเทนนิส", "ปิงปอง", "เทนนิส"].some((k) => name.includes(k));
+  const keywords = [
+    "วอลเลย์", "วอลเล่ย์", "วอลเล่", "วอลเล", "volley",
+    "ตะกร้อ", "เซปัก", "takraw", "sepak",
+    "แบดมินตัน", "badminton",
+    "เทเบิลเทนนิส", "ปิงปอง", "table tennis", "pingpong",
+    "เทนนิส", "tennis",
+    "เปตอง", "petanque"
+  ];
+  return keywords.some((k) => name.includes(k));
+}
+
+function isMatchSetMode(m, sp) {
+  if (!m || m.matchType === "TRACK") return false;
+  if (m.isSetScoring === true) return true;
+  if (m.isSetScoring === false) return false;
+  if (Array.isArray(m.sets) && m.sets.length > 0) return true;
+  if (m.curSetNum && m.curSetNum > 1) return true;
+  if (m.curSetPtsA !== undefined && m.curSetPtsA !== null && m.curSetPtsA !== 0) return true;
+  if (m.curSetPtsB !== undefined && m.curSetPtsB !== null && m.curSetPtsB !== 0) return true;
+  const s = sp || getSport(m.sportId);
+  return isSetSport(s);
 }
 
 function updateOfflineBanner() {
@@ -419,7 +440,7 @@ function renderLiveTab() {
       }
       const winA = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolAId;
       const winB = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolBId;
-      const setMode = isSetSport(sp);
+      const setMode = isMatchSetMode(m, sp);
       const setsArr = Array.isArray(m.sets) ? m.sets : [];
       const liveSetHtml =
         setMode && m.status === "LIVE"
@@ -1249,7 +1270,7 @@ window.selectRefMatch = async (matchId) => {
   document.getElementById("refNoMatchSelected").classList.add("hidden");
   document.getElementById("refActiveConsole").classList.remove("hidden");
   const sp = getSport(m.sportId);
-  const setMode = m.matchType !== "TRACK" && isSetSport(sp);
+  const setMode = isMatchSetMode(m, sp);
   document.getElementById("consoleScoreA").textContent = setMode && m.status !== "FINISHED" ? m.curSetPtsA ?? 0 : m.scoreA ?? 0;
   document.getElementById("consoleScoreB").textContent = setMode && m.status !== "FINISHED" ? m.curSetPtsB ?? 0 : m.scoreB ?? 0;
   document.getElementById("consolePeriod").value = m.periodInfo || "";
@@ -1294,7 +1315,7 @@ function syncActiveRefConsole(matchObj) {
   document.getElementById("consoleTeamA").textContent = teamLabel(m, "A");
   document.getElementById("consoleTeamB").textContent = teamLabel(m, "B");
 
-  const setMode = m.matchType !== "TRACK" && isSetSport(sp);
+  const setMode = isMatchSetMode(m, sp);
   const setsArr = Array.isArray(m.sets) ? m.sets : [];
   const curSetNum = m.curSetNum || setsArr.length + 1;
 
@@ -1305,6 +1326,18 @@ function syncActiveRefConsole(matchObj) {
     const nEl = document.getElementById("consoleNotes");
     if (pEl && document.activeElement !== pEl) pEl.value = m.periodInfo || "";
     if (nEl && document.activeElement !== nEl) nEl.value = m.notes || "";
+  }
+
+  const unitA = document.getElementById("consoleScoreUnitA");
+  const unitB = document.getElementById("consoleScoreUnitB");
+  if (unitA) unitA.textContent = setMode && m.status !== "FINISHED" ? `🏐 แต้มเซ็ตที่ ${curSetNum}` : (sp.scoreUnit || "คะแนน");
+  if (unitB) unitB.textContent = setMode && m.status !== "FINISHED" ? `🏐 แต้มเซ็ตที่ ${curSetNum}` : (sp.scoreUnit || "คะแนน");
+
+  const toggleHeaderBtn = document.getElementById("refToggleSetModeHeaderBtn");
+  if (toggleHeaderBtn) {
+    toggleHeaderBtn.textContent = setMode ? "🏐 โหมดเซ็ต: เปิด" : "⚽ โหมดปกติ (นับรวม)";
+    toggleHeaderBtn.className = `btn btn-sm ${setMode ? "btn-primary" : "btn-outline"}`;
+    toggleHeaderBtn.classList.toggle("hidden", m.matchType === "TRACK");
   }
 
   const isLockedByOther = m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id;
@@ -1518,7 +1551,19 @@ window.adjustScore = (side, delta) => {
     return showToast(`คู่นี้กำลังถูกตัดสินโดย ${m.activeRefereeName || "กรรมการท่านอื่น"} กรุณากด 'ช่วยเหลือผู้ตัดสิน' ก่อน`, "error");
   }
   const el = document.getElementById(side === "A" ? "consoleScoreA" : "consoleScoreB");
-  el.textContent = Math.max(0, Number(el.textContent) + delta);
+  const nextVal = Math.max(0, Number(el.textContent) + delta);
+  el.textContent = nextVal;
+
+  const sp = getSport(m.sportId);
+  const setMode = isMatchSetMode(m, sp);
+  if (setMode) {
+    if (side === "A") m.curSetPtsA = nextVal;
+    else m.curSetPtsB = nextVal;
+  } else {
+    if (side === "A") m.scoreA = nextVal;
+    else m.scoreB = nextVal;
+  }
+
   scheduleScoreAutoSave(m.id);
 };
 
@@ -1744,7 +1789,7 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
   }
 
   const sp = m ? getSport(m.sportId) : null;
-  const setMode = m && isSetSport(sp);
+  const setMode = isMatchSetMode(m, sp);
   let scoreA = domA;
   let scoreB = domB;
   let extraSetFields = {};
@@ -1760,8 +1805,17 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
         curSetNum,
         curSetPtsA: domA,
         curSetPtsB: domB,
+        isSetScoring: true,
       };
       if (!periodInfo) periodInfo = `เซ็ต ${curSetNum}`;
+
+      m.sets = setsArr;
+      m.curSetNum = curSetNum;
+      m.curSetPtsA = domA;
+      m.curSetPtsB = domB;
+      m.scoreA = scoreA;
+      m.scoreB = scoreB;
+      m.isSetScoring = true;
     } else if (status === "FINISHED") {
       if ((domA > 0 || domB > 0) && confirm(`🏐 แต้มเซ็ตที่ ${curSetNum} (${domA} - ${domB}) ยังไม่ได้กด "จบเซ็ตนี้"\nต้องการบันทึกผลเซ็ตที่ ${curSetNum} นี้รวมเข้าด้วยเลยหรือไม่?`)) {
         const w = domA > domB ? "A" : domB > domA ? "B" : null;
@@ -1776,7 +1830,20 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
         curSetNum,
         curSetPtsA: 0,
         curSetPtsB: 0,
+        isSetScoring: true,
       };
+      m.sets = setsArr;
+      m.curSetNum = curSetNum;
+      m.curSetPtsA = 0;
+      m.curSetPtsB = 0;
+      m.scoreA = scoreA;
+      m.scoreB = scoreB;
+      m.isSetScoring = true;
+    }
+  } else if (m) {
+    if (status === "LIVE") {
+      m.scoreA = scoreA;
+      m.scoreB = scoreB;
     }
   }
 
@@ -1895,15 +1962,63 @@ window.closeRefConsole = () => {
   renderRefMatchList();
 };
 
-document.getElementById("refQuickPeriodChips")?.addEventListener("click", (e) => {
+document.getElementById("refQuickPeriodChips")?.addEventListener("click", async (e) => {
   const btn = e.target.closest(".chip-btn");
   if (!btn || !btn.dataset.period) return;
   const pEl = document.getElementById("consolePeriod");
   if (!pEl || pEl.disabled) return;
-  pEl.value = btn.dataset.period;
+  const targetPeriod = btn.dataset.period;
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
-  if (m && m.status === "LIVE") scheduleScoreAutoSave(m.id);
+  if (!m) return;
+  const sp = getSport(m.sportId);
+  const setMode = isMatchSetMode(m, sp);
+
+  const setMatch = targetPeriod.match(/เซ็ต\s*(\d+)/i);
+  if (setMode && setMatch && m.status === "LIVE") {
+    const clickedSetNum = Number(setMatch[1]);
+    const curPtsA = Number(document.getElementById("consoleScoreA")?.textContent ?? 0);
+    const curPtsB = Number(document.getElementById("consoleScoreB")?.textContent ?? 0);
+    const curSetNum = m.curSetNum || (Array.isArray(m.sets) ? m.sets.length + 1 : 1);
+
+    if (clickedSetNum > curSetNum && (curPtsA > 0 || curPtsB > 0)) {
+      if (curPtsA === curPtsB) {
+        return showToast(`แต้มเซ็ตที่ ${curSetNum} ยังเสมอกันอยู่ (${curPtsA}-${curPtsB}) กรุณาตัดสินผู้ชนะก่อนขึ้นเซ็ตใหม่`, "error");
+      }
+      const ok = confirm(`🏐 คุณกด "${targetPeriod}"\n\nต้องการบันทึกจบเซ็ตที่ ${curSetNum} (${curPtsA} - ${curPtsB}) และเริ่มเซ็ตใหม่ที่ 0 - 0 หรือไม่?`);
+      if (ok) {
+        await finishCurrentSet();
+        return;
+      }
+    }
+  }
+
+  pEl.value = targetPeriod;
+  if (m.status === "LIVE") scheduleScoreAutoSave(m.id);
 });
+
+window.toggleMatchSetScoring = async () => {
+  if (!state.selectedMatchId) return;
+  const m = state.matches.find((x) => x.id === state.selectedMatchId);
+  if (!m || m.matchType === "TRACK") return;
+  const sp = getSport(m.sportId);
+  const currentMode = isMatchSetMode(m, sp);
+  const nextMode = !currentMode;
+  if (!confirm(`ยืนยัน${nextMode ? "เปิด" : "ปิด"} "โหมดนับคะแนนเป็นเซ็ต" สำหรับคู่นี้?`)) return;
+
+  m.isSetScoring = nextMode;
+  if (nextMode && !m.curSetNum) m.curSetNum = 1;
+  syncActiveRefConsole(m);
+
+  try {
+    await updateDoc(doc(db, "matches", state.selectedMatchId), {
+      isSetScoring: nextMode,
+      curSetNum: m.curSetNum || 1,
+    });
+    showToast(nextMode ? "🏐 เปิดโหมดนับคะแนนเป็นเซ็ตแล้ว" : "⚽ เปลี่ยนเป็นโหมดนับคะแนนปกติแล้ว", "success");
+  } catch (err) {
+    showToast("บันทึกการตั้งค่าไม่สำเร็จ: " + err.message, "error");
+  }
+};
 
 window.finishCurrentSet = async () => {
   clearTimeout(window._scoreAutoSaveTimer);
@@ -1941,6 +2056,27 @@ window.finishCurrentSet = async () => {
   const totalB = setsArr.filter((s) => s.winner === "B").length;
   const nextSetNum = curSetNum + 1;
 
+  // Immediately update in-memory match object
+  m.sets = setsArr;
+  m.scoreA = totalA;
+  m.scoreB = totalB;
+  m.curSetNum = nextSetNum;
+  m.curSetPtsA = 0;
+  m.curSetPtsB = 0;
+  m.periodInfo = `เซ็ต ${nextSetNum}`;
+  m.isSetScoring = true;
+
+  // Force DOM scores to 0 immediately
+  const scoreAEl = document.getElementById("consoleScoreA");
+  const scoreBEl = document.getElementById("consoleScoreB");
+  if (scoreAEl) scoreAEl.textContent = "0";
+  if (scoreBEl) scoreBEl.textContent = "0";
+  const periodEl = document.getElementById("consolePeriod");
+  if (periodEl) periodEl.value = `เซ็ต ${nextSetNum}`;
+
+  // Sync active referee console immediately
+  syncActiveRefConsole(m);
+
   try {
     await updateDoc(doc(db, "matches", state.selectedMatchId), {
       sets: setsArr,
@@ -1950,16 +2086,14 @@ window.finishCurrentSet = async () => {
       curSetPtsA: 0,
       curSetPtsB: 0,
       periodInfo: `เซ็ต ${nextSetNum}`,
+      isSetScoring: true,
       lastUpdatedById: curRef.id,
       lastUpdatedByName: curRef.name,
     });
-    document.getElementById("consoleScoreA").textContent = "0";
-    document.getElementById("consoleScoreB").textContent = "0";
-    if (document.getElementById("consolePeriod")) document.getElementById("consolePeriod").value = `เซ็ต ${nextSetNum}`;
     const autoSt = document.getElementById("consoleAutoSaveStatus");
     if (autoSt) {
       autoSt.style.color = "#16a34a";
-      autoSt.textContent = `✅ บันทึกเซ็ตที่ ${curSetNum} เรียบร้อย`;
+      autoSt.textContent = `✅ บันทึกเซ็ตที่ ${curSetNum} เรียบร้อย (เริ่มเซ็ตที่ ${nextSetNum}: 0 - 0)`;
     }
     showToast(`🏐 จบเซ็ตที่ ${curSetNum} (${ptsA}-${ptsB})! ผลรวมตอนนี้ ${totalA} - ${totalB} เซ็ต`, "success");
   } catch (err) {
@@ -1990,6 +2124,11 @@ window.editCompletedSet = async (idx) => {
   const totalA = setsArr.filter((s) => s.winner === "A").length;
   const totalB = setsArr.filter((s) => s.winner === "B").length;
   const curRef = getCurrentRefIdentity();
+
+  m.sets = setsArr;
+  m.scoreA = totalA;
+  m.scoreB = totalB;
+  syncActiveRefConsole(m);
 
   try {
     await updateDoc(doc(db, "matches", state.selectedMatchId), {

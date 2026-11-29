@@ -243,11 +243,14 @@
             <h3>🎮 แผงควบคุมคะแนนสด</h3>
             <div id="refNoMatchSelected" class="empty-state">กรุณาเลือกคู่แข่งขันจากรายการด้านซ้าย</div>
             <div id="refActiveConsole" class="hidden">
-              <div class="console-meta">
-                <span id="consoleSport" class="badge"></span>
-                <span id="consoleStage" class="badge badge-info"></span>
-                <span id="consoleVenue" class="muted"></span>
-                <span id="consoleActiveRef" class="badge hidden"></span>
+              <div class="console-meta" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <span id="consoleSport" class="badge"></span>
+                  <span id="consoleStage" class="badge badge-info"></span>
+                  <span id="consoleVenue" class="muted"></span>
+                  <span id="consoleActiveRef" class="badge hidden"></span>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="refToggleSetModeHeaderBtn" onclick="toggleMatchSetScoring()" style="font-size:0.75rem;padding:3px 8px;">🏐 โหมดเซ็ต</button>
               </div>
               <div id="consoleConflictAlert" class="conflict-banner hidden"></div>
               <div id="consoleLockBanner" class="conflict-banner hidden"></div>
@@ -260,13 +263,17 @@
                       <strong id="refSetCurrentLabel" style="color:#1e40af;font-size:0.95rem;">🏐 กำลังแข่ง: เซ็ตที่ 1</strong>
                       <div id="refSetTotalSummary" style="font-size:0.84rem;color:#334155;margin-top:2px;">ผลเซ็ตรวม: 0 - 0 เซ็ต</div>
                     </div>
-                    <button type="button" class="btn btn-success btn-sm" id="refFinishSetBtn" onclick="finishCurrentSet()">✅ จบเซ็ตนี้ &amp; ขึ้นเซ็ตใหม่</button>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-outline btn-sm" id="refToggleSetModeBtn" onclick="toggleMatchSetScoring()" title="สลับโหมดนับคะแนนเป็นเซ็ต / ปกติ">⚙️ โหมดเซ็ต</button>
+                      <button type="button" class="btn btn-success btn-sm" id="refFinishSetBtn" onclick="finishCurrentSet()">✅ จบเซ็ตนี้ &amp; ขึ้นเซ็ตใหม่</button>
+                    </div>
                   </div>
                   <div id="refSetHistoryChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
                 </div>
                 <div class="scoreboard-console">
                   <div class="team-box">
                     <div class="team-name" id="consoleTeamA">ทีม A</div>
+                    <div id="consoleScoreUnitA" class="muted" style="font-size:0.75rem;font-weight:700;color:var(--primary);margin:2px 0;">แต้มในเซ็ต</div>
                     <div class="big-score" id="consoleScoreA">0</div>
                     <div class="score-btns">
                       <button type="button" class="btn-score-minus" onclick="adjustScore('A', -1)">-1</button>
@@ -280,6 +287,7 @@
 
                   <div class="team-box">
                     <div class="team-name" id="consoleTeamB">ทีม B</div>
+                    <div id="consoleScoreUnitB" class="muted" style="font-size:0.75rem;font-weight:700;color:var(--primary);margin:2px 0;">แต้มในเซ็ต</div>
                     <div class="big-score" id="consoleScoreB">0</div>
                     <div class="score-btns">
                       <button type="button" class="btn-score-minus" onclick="adjustScore('B', -1)">-1</button>
