@@ -176,7 +176,10 @@ function getSport(id) {
 }
 
 function isSetSport(sp) {
-  return (sp?.scoreUnit || "").includes("เซ็ต");
+  const unit = (sp?.scoreUnit || "").toLowerCase();
+  const name = (sp?.name || "").toLowerCase();
+  if (unit.includes("เซ็ต") || unit.includes("เซต") || unit.includes("set")) return true;
+  return ["วอลเลย์", "ตะกร้อ", "แบดมินตัน", "เทเบิลเทนนิส", "ปิงปอง", "เทนนิส"].some((k) => name.includes(k));
 }
 
 function updateOfflineBanner() {
@@ -1340,6 +1343,14 @@ function syncActiveRefConsole(matchObj) {
       }
     }
   }
+  document.querySelectorAll("#refQuickPeriodChips .chip-btn").forEach((b) => {
+    const p = b.dataset.period || "";
+    if (setMode && (p === "เซ็ต 1" || p === "เซ็ต 2" || p === "เซ็ต 3")) {
+      b.classList.add("hidden");
+    } else {
+      b.classList.remove("hidden");
+    }
+  });
 
   document.getElementById("refTeamScoreboardBox")?.classList.toggle("hidden", isTrack);
   document.getElementById("refTrackScoreboardBox")?.classList.toggle("hidden", !isTrack);
