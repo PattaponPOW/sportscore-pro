@@ -3133,10 +3133,39 @@ function resetAdminMatchForm() {
     card.style.border = "";
     card.style.background = "";
   }
+  const keepSport = document.getElementById("admMatchSport")?.value || "";
+  const keepDate = document.getElementById("admMatchDate")?.value || "";
+  const keepVenue = document.getElementById("admMatchVenue")?.value || "";
+  const keepStage = document.getElementById("admMatchStage")?.value || "";
+  const keepRef = document.getElementById("admMatchRef")?.value || "";
+
   document.getElementById("adminAddMatchForm").reset();
+
+  if (keepSport && document.getElementById("admMatchSport")) {
+    document.getElementById("admMatchSport").value = keepSport;
+    refreshStageOptionsForSport(keepSport);
+  }
+  if (keepDate && document.getElementById("admMatchDate")) document.getElementById("admMatchDate").value = keepDate;
+  if (keepVenue && document.getElementById("admMatchVenue")) document.getElementById("admMatchVenue").value = keepVenue;
+  if (keepStage && document.getElementById("admMatchStage")) {
+    const stSel = document.getElementById("admMatchStage");
+    if ([...stSel.options].some((o) => o.value === keepStage)) stSel.value = keepStage;
+  }
+  if (keepRef && document.getElementById("admMatchRef")) document.getElementById("admMatchRef").value = keepRef;
+
+  clearMatchPairInputs();
+}
+
+function clearMatchPairInputs() {
+  ["admMatchSearchA", "admMatchSearchB", "admMatchPlaceA", "admMatchPlaceB"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  if (document.getElementById("admMatchTeamA")) document.getElementById("admMatchTeamA").value = "";
+  if (document.getElementById("admMatchTeamB")) document.getElementById("admMatchTeamB").value = "";
+  document.getElementById("admMatchSuggestA")?.classList.add("hidden");
+  document.getElementById("admMatchSuggestB")?.classList.add("hidden");
   renderMatchTeamSelects();
-  const spId = document.getElementById("admMatchSport")?.value;
-  if (spId) refreshStageOptionsForSport(spId);
 }
 
 document.getElementById("admMatchCancelEditBtn")?.addEventListener("click", resetAdminMatchForm);
@@ -3244,6 +3273,8 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
         });
         showToast("สร้างรอบการแข่งขันวิ่งเรียบร้อย", "success");
         incrementMatchOrderInput();
+        const lc = Number(document.getElementById("admTrackLaneCount")?.value || 6);
+        initAdmTrackLanes(lc, []);
       }
     } catch (err) {
       showToast(err.message, "error");
@@ -3279,6 +3310,7 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
       });
       showToast("สร้างคู่การแข่งขันเรียบร้อย", "success");
       incrementMatchOrderInput();
+      clearMatchPairInputs();
     }
   } catch (err) {
     showToast(err.message, "error");
