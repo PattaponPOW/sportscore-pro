@@ -658,7 +658,7 @@ function renderScheduleTab() {
           (grp) => `
       <h4 style="margin: 10px 0 6px; color: var(--primary);">${esc(grp)}</h4>
       <div class="table-wrap" style="margin-bottom:14px;">
-        <table class="data-table">
+        <table class="data-table standings-table">
           <thead><tr><th>#</th><th>โรงเรียน</th><th>แข่ง</th><th>ชนะ</th><th>เสมอ</th><th>แพ้</th><th>ได้-เสีย</th><th>แต้ม</th></tr></thead>
           <tbody>
             ${standings[grp]
