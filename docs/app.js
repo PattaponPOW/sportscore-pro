@@ -1098,6 +1098,7 @@ function listenAuthState() {
     } else if (state.userProfile?.role === "referee") {
       state.unsubAllAthletes = onSnapshot(collection(db, "athletes"), (s) => {
         state.allAthletes = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderRefMatchList();
         if (state.selectedMatchId) syncActiveRefConsole();
       }, (err) => {
         console.warn("Referee athletes listener:", err.message);
@@ -1278,6 +1279,7 @@ function renderRefMatchList() {
           const assignedRef = m.refereeId ? getReferee(m.refereeId) : null;
           const isTrack = m.matchType === "TRACK";
           const trackFilled = isTrack ? (m.lanes || []).filter((l) => l.schoolId || l.athleteName).length : 0;
+          const liveConflicts = m.status !== "FINISHED" ? detectMatchLiveConflicts(m) : [];
           return `
       <div class="ref-match-item ${m.id === state.selectedMatchId ? "selected" : ""}" onclick="selectRefMatch('${m.id}')">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
@@ -1287,6 +1289,11 @@ function renderRefMatchList() {
         <div style="font-size:0.8rem;font-weight:700;color:var(--primary);margin-bottom:3px;">${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage)}</div>
         <div style="font-weight:700;">${isTrack ? `🏃‍♂️ กรีฑา ${trackFilled} ลู่วิ่ง` : `${esc(teamLabel(m, "A"))} (${m.scoreA ?? 0}) vs (${m.scoreB ?? 0}) ${esc(teamLabel(m, "B"))}`}</div>
         <div class="muted" style="font-size:0.78rem;">📅 ${esc(m.matchDate)}${m.venue ? ` • 📍 ${esc(m.venue)}` : ""}</div>
+        ${
+          liveConflicts.length > 0
+            ? `<div style="margin-top:4px;"><span class="badge" style="background:#fef3c7;color:#b45309;font-size:0.72rem;border:1px solid #fcd34d;">⚠️ นักกีฬาติดแข่ง LIVE (${liveConflicts.length})</span></div>`
+            : ""
+        }
         ${
           m.status === "LIVE" && m.activeRefereeId
             ? `<div style="margin-top:5px;">${
@@ -1617,6 +1624,24 @@ window.startJudgingMatch = async () => {
   }
 
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
+  if (m) {
+    const liveConflicts = detectMatchLiveConflicts(m);
+    if (liveConflicts.length > 0) {
+      const listTxt = liveConflicts
+        .slice(0, 4)
+        .map((c) => `• ${c.athleteName} (${c.schoolName}) กำลังแข่ง ${c.liveSport} ที่ ${c.liveVenue}`)
+        .join("\n");
+      const moreTxt = liveConflicts.length > 4 ? `\n...และอีก ${liveConflicts.length - 4} รายการ` : "";
+      const proceed = confirm(
+        `⚠️ แจ้งเตือน: พบนักกีฬาในคู่นี้กำลังแข่งรายการอื่น (LIVE) อยู่ในขณะนี้!\n\n${listTxt}${moreTxt}\n\nต้องการยืนยันเริ่มการแข่งขันคู่นี้เลยหรือไม่?`
+      );
+      if (!proceed) {
+        showToast("ยกเลิกการเริ่มแข่ง — สามารถรอนักกีฬาหรือสลับคิวแข่งก่อนได้ครับ", "info");
+        return;
+      }
+    }
+  }
+
   if (m && m.matchType !== "TRACK" && (m.schoolAId || m.schoolBId) && (!m.checkedInA || !m.checkedInB)) {
     const missingTeams = [];
     if (!m.checkedInA) missingTeams.push(teamLabel(m, "A"));
@@ -5297,7 +5322,7 @@ document.getElementById("admClearAnnouncementBtn")?.addEventListener("click", as
 function normalizeAthName(name) {
   return String(name || "")
     .trim()
-    .replace(/^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|น\.ส\.|นาย|นาง)\s*/i, "")
+    .replace(/^(เด็กชาย|เด็กหญิง|ด\.?ช\.?|ด\.?ญ\.?|นางสาว|น\.?ส\.?|นาย|นาง)\s*/i, "")
     .replace(/\s+/g, " ")
     .toLowerCase();
 }
@@ -5307,10 +5332,15 @@ function getAthletesForMatch(m) {
   const allAth = state.allAthletes || [];
   if (m.matchType === "TRACK") {
     (m.lanes || []).forEach((l) => {
-      if (l.athleteName) {
-        list.push({ schoolId: l.schoolId || "", fullName: l.athleteName, norm: normalizeAthName(l.athleteName) });
-      }
-      if (l.schoolId) {
+      if (l.athleteName && String(l.athleteName).trim()) {
+        String(l.athleteName)
+          .split(/[,/]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((raw) => {
+            list.push({ schoolId: l.schoolId || "", fullName: raw, norm: normalizeAthName(raw) });
+          });
+      } else if (l.schoolId) {
         allAth
           .filter((a) => a.schoolId === l.schoolId && a.sportId === m.sportId)
           .forEach((a) => list.push({ schoolId: a.schoolId, fullName: a.fullName, norm: normalizeAthName(a.fullName) }));
@@ -5326,17 +5356,21 @@ function getAthletesForMatch(m) {
   return list;
 }
 
-function detectMatchLiveConflicts(m) {
+function findAthleteConflicts(m, targetStatus, sameDayOnly = false) {
   if (!m || m.status === "FINISHED") return [];
-  const liveOthers = state.matches.filter((o) => o.id !== m.id && o.status === "LIVE");
-  if (!liveOthers.length) return [];
+  const others = state.matches.filter((o) => {
+    if (o.id === m.id || o.status !== targetStatus) return false;
+    if (sameDayOnly && m.matchDate && o.matchDate && o.matchDate !== m.matchDate) return false;
+    return true;
+  });
+  if (!others.length) return [];
 
   const myAthletes = getAthletesForMatch(m);
   if (!myAthletes.length) return [];
 
   const conflicts = [];
   const seen = new Set();
-  liveOthers.forEach((other) => {
+  others.forEach((other) => {
     const otherAth = getAthletesForMatch(other);
     const spOther = getSport(other.sportId);
     myAthletes.forEach((mine) => {
@@ -5352,6 +5386,7 @@ function detectMatchLiveConflicts(m) {
           schoolName: sc ? sc.shortName : "",
           liveSport: `${spOther.icon} ${spOther.name}`,
           liveVenue: other.venue || "ไม่ระบุสนาม",
+          matchTime: other.matchTime || "-",
         });
       }
     });
@@ -5359,19 +5394,40 @@ function detectMatchLiveConflicts(m) {
   return conflicts;
 }
 
+function detectMatchLiveConflicts(m) {
+  return findAthleteConflicts(m, "LIVE", false);
+}
+
+function detectMatchUpcomingConflicts(m) {
+  if (!m || m.status !== "LIVE") return [];
+  return findAthleteConflicts(m, "UPCOMING", true);
+}
+
 function renderConsoleConflictAndCheckIn(m, lockedByOther) {
   const conflictEl = document.getElementById("consoleConflictAlert");
   if (conflictEl) {
-    const conflicts = detectMatchLiveConflicts(m);
-    if (conflicts.length > 0 && m.status !== "FINISHED") {
-      conflictEl.innerHTML = `
-        <div>⚠️ <strong>แจ้งเตือน: พบนักกีฬาติดแข่งรายการอื่น (LIVE) อยู่ในขณะนี้!</strong></div>
-        <ul style="margin:4px 0 0 18px;font-size:0.8rem;">
-          ${conflicts
-            .slice(0, 5)
-            .map((c) => `<li><strong>${esc(c.athleteName)}</strong> (${esc(c.schoolName)}) กำลังแข่ง <strong>${esc(c.liveSport)}</strong> อยู่ที่ ${esc(c.liveVenue)}</li>`)
-            .join("")}
-        </ul>`;
+    const liveConflicts = detectMatchLiveConflicts(m);
+    const upcomingConflicts = detectMatchUpcomingConflicts(m);
+    if ((liveConflicts.length > 0 || upcomingConflicts.length > 0) && m.status !== "FINISHED") {
+      const liveHtml = liveConflicts.length
+        ? `<div>⚠️ <strong>แจ้งเตือน: พบนักกีฬาติดแข่งรายการอื่น (LIVE) อยู่ในขณะนี้!</strong></div>
+           <ul style="margin:4px 0 0 18px;font-size:0.8rem;">
+             ${liveConflicts
+               .slice(0, 5)
+               .map((c) => `<li><strong>${esc(c.athleteName)}</strong> (${esc(c.schoolName)}) กำลังแข่ง <strong>${esc(c.liveSport)}</strong> อยู่ที่ ${esc(c.liveVenue)}</li>`)
+               .join("")}
+           </ul>`
+        : "";
+      const upcomingHtml = upcomingConflicts.length
+        ? `<div style="${liveHtml ? "margin-top:8px;padding-top:8px;border-top:1px dashed #fdba74;" : ""}color:#9a3412;">🕒 <strong>แจ้งเตือนคิวถัดไป: นักกีฬาในคู่นี้มีรายการรอแข่งในวันนี้อีก (${upcomingConflicts.length} รายการ):</strong></div>
+           <ul style="margin:4px 0 0 18px;font-size:0.8rem;color:#9a3412;">
+             ${upcomingConflicts
+               .slice(0, 5)
+               .map((c) => `<li><strong>${esc(c.athleteName)}</strong> (${esc(c.schoolName)}) มีคิวแข่ง <strong>${esc(c.liveSport)}</strong> (${esc(c.matchTime)}) ที่ ${esc(c.liveVenue)}</li>`)
+               .join("")}
+           </ul>`
+        : "";
+      conflictEl.innerHTML = `${liveHtml}${upcomingHtml}`;
       conflictEl.classList.remove("hidden");
     } else {
       conflictEl.classList.add("hidden");
