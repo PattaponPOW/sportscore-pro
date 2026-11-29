@@ -45,7 +45,28 @@ const state = {
   matchesLoadedOnce: false,
   prevMatchStatus: {},
   unreadMatchIds: new Set(),
+  adminImpersonatedSchoolId: null,
 };
+
+function getActiveSchoolIdForPortal() {
+  if (state.userProfile?.role === "school") return state.user?.uid || null;
+  if (state.userProfile?.role === "admin") {
+    if (state.adminImpersonatedSchoolId && state.schools.some((s) => s.id === state.adminImpersonatedSchoolId)) {
+      return state.adminImpersonatedSchoolId;
+    }
+    return state.schools[0]?.id || null;
+  }
+  return null;
+}
+
+function getActiveSchoolAthletesForPortal() {
+  const scId = getActiveSchoolIdForPortal();
+  if (!scId) return [];
+  if (state.userProfile?.role === "admin") {
+    return (state.allAthletes || []).filter((a) => a.schoolId === scId);
+  }
+  return state.ownAthletes || [];
+}
 
 function esc(str) {
   if (str === null || str === undefined) return "";
@@ -1107,6 +1128,7 @@ function listenAuthState() {
       state.unsubAllAthletes = onSnapshot(collection(db, "athletes"), (s) => {
         state.allAthletes = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderAdminTables();
+        renderOwnAthletes();
       });
       state.unsubAllUsers = onSnapshot(collection(db, "users"), (s) => {
         state.allUsers = s.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1143,11 +1165,28 @@ function updateAuthUI() {
     renderRefMatchList();
   }
 
-  // School UI
-  document.getElementById("schoolLoginBox").classList.toggle("hidden", role === "school");
-  document.getElementById("schoolWorkspace").classList.toggle("hidden", role !== "school");
+  // School UI (allow both school and admin impersonation)
+  const isSchoolOrAdmin = role === "school" || role === "admin";
+  document.getElementById("schoolLoginBox").classList.toggle("hidden", isSchoolOrAdmin);
+  document.getElementById("schoolWorkspace").classList.toggle("hidden", !isSchoolOrAdmin);
+  document.getElementById("adminSchoolImpersonateBar")?.classList.toggle("hidden", role !== "admin");
   if (role === "school") {
     document.getElementById("schoolNameDisplay").textContent = state.userProfile.name || state.user.email;
+  } else if (role === "admin") {
+    const sel = document.getElementById("adminSchoolImpersonateSelect");
+    const activeScId = getActiveSchoolIdForPortal();
+    if (sel) {
+      sel.innerHTML = state.schools.length
+        ? state.schools.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.shortName)})</option>`).join("")
+        : `<option value="">-- ยังไม่มีโรงเรียนในระบบ --</option>`;
+      if (activeScId) sel.value = activeScId;
+    }
+    const activeSc = getSchool(activeScId);
+    document.getElementById("schoolNameDisplay").textContent = activeSc
+      ? `${activeSc.name} (👑 แอดมินจัดการแทน)`
+      : "กรุณาเพิ่มโรงเรียนในหน้าแอดมินก่อน";
+    renderOwnAthletes();
+    renderSchoolSportCoords();
   }
 
   // Admin UI
@@ -2298,10 +2337,11 @@ window.editCompletedSet = async (idx) => {
 
 function updateRegistrationLockUI() {
   const locked = !!state.registrationLocked;
+  const isAdmin = state.userProfile?.role === "admin";
   const schoolBanner = document.getElementById("schoolRegLockBanner");
   const schoolFormCard = document.getElementById("schoolAthFormCard");
   if (schoolBanner) schoolBanner.classList.toggle("hidden", !locked);
-  if (schoolFormCard) schoolFormCard.classList.toggle("hidden", locked);
+  if (schoolFormCard) schoolFormCard.classList.toggle("hidden", locked && !isAdmin);
 
   const admStatus = document.getElementById("admRegLockStatus");
   const admBtn = document.getElementById("admToggleRegLockBtn");
@@ -2315,8 +2355,19 @@ function updateRegistrationLockUI() {
     admBtn.textContent = locked ? "🔓 เปิดรับสมัคร (ปลดล็อก)" : "🔒 ปิดรับสมัคร & ล็อกรายชื่อ";
     admBtn.className = `btn btn-sm ${locked ? "btn-success" : "btn-warning"}`;
   }
-  if (state.userProfile?.role === "school") renderOwnAthletes();
+  if (state.userProfile?.role === "school" || isAdmin) renderOwnAthletes();
 }
+
+document.getElementById("adminSchoolImpersonateSelect")?.addEventListener("change", (e) => {
+  state.adminImpersonatedSchoolId = e.target.value || null;
+  updateAuthUI();
+});
+
+window.adminManageSchoolAthletes = (schoolId) => {
+  state.adminImpersonatedSchoolId = schoolId;
+  switchTab("school");
+  updateAuthUI();
+};
 
 document.getElementById("admToggleRegLockBtn")?.addEventListener("click", async () => {
   if (state.userProfile?.role !== "admin") return;
@@ -2335,14 +2386,17 @@ document.getElementById("admToggleRegLockBtn")?.addEventListener("click", async 
 
 // ==================== 4. SCHOOL ATHLETES (ISOLATED) ====================
 function renderOwnAthletes() {
+  const activeScId = getActiveSchoolIdForPortal();
+  const activeAthletes = getActiveSchoolAthletesForPortal();
+  const isAdmin = state.userProfile?.role === "admin";
   const sportFilterEl = document.getElementById("ownAthSportFilter");
   if (sportFilterEl) {
     const prev = sportFilterEl.value || "ALL";
     sportFilterEl.innerHTML =
-      `<option value="ALL">ทุกชนิดกีฬา / ทุกประเภท (${state.ownAthletes.length} คน)</option>` +
+      `<option value="ALL">ทุกชนิดกีฬา / ทุกประเภท (${activeAthletes.length} คน)</option>` +
       state.sports
         .map((s) => {
-          const cnt = state.ownAthletes.filter((a) => a.sportId === s.id).length;
+          const cnt = activeAthletes.filter((a) => a.sportId === s.id).length;
           return `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)}) — ${cnt} คน</option>`;
         })
         .join("");
@@ -2352,30 +2406,30 @@ function renderOwnAthletes() {
   const q = (document.getElementById("ownAthSearch")?.value || "").trim().toLowerCase();
   const spFilter = sportFilterEl?.value || "ALL";
 
-  const filtered = state.ownAthletes.filter((a) => {
+  const filtered = activeAthletes.filter((a) => {
     if (spFilter !== "ALL" && a.sportId !== spFilter) return false;
     if (q && !(a.fullName || "").toLowerCase().includes(q) && !(a.jerseyNo || "").toLowerCase().includes(q)) return false;
     return true;
   });
 
   document.getElementById("ownAthleteCount").textContent =
-    filtered.length === state.ownAthletes.length
-      ? state.ownAthletes.length
-      : `${filtered.length} / ${state.ownAthletes.length}`;
+    filtered.length === activeAthletes.length
+      ? activeAthletes.length
+      : `${filtered.length} / ${activeAthletes.length}`;
 
   const sportsByName = {};
-  state.ownAthletes.forEach((a) => {
+  activeAthletes.forEach((a) => {
     const k = (a.fullName || "").trim();
     if (!sportsByName[k]) sportsByName[k] = new Set();
     sportsByName[k].add(a.sportId);
   });
   const liveSchoolMatches = state.matches.filter(
-    (m) => m.status === "LIVE" && (m.schoolAId === state.user?.uid || m.schoolBId === state.user?.uid)
+    (m) => m.status === "LIVE" && (m.schoolAId === activeScId || m.schoolBId === activeScId)
   );
 
   if (!filtered.length) {
     document.getElementById("ownAthletesBody").innerHTML =
-      `<tr><td colspan="5" class="empty-state">${state.ownAthletes.length ? "ไม่พบรายชื่อนักกีฬาตามเงื่อนไขที่เลือก" : "ยังไม่มีรายชื่อนักกีฬาของโรงเรียน"}</td></tr>`;
+      `<tr><td colspan="5" class="empty-state">${activeAthletes.length ? "ไม่พบรายชื่อนักกีฬาตามเงื่อนไขที่เลือก" : "ยังไม่มีรายชื่อนักกีฬาของโรงเรียน"}</td></tr>`;
     populateCertOptions();
     return;
   }
@@ -2418,7 +2472,7 @@ function renderOwnAthletes() {
           <td>${esc(a.jerseyNo || "-")}</td>
           <td style="display:flex;gap:6px;">
             ${
-              state.registrationLocked
+              state.registrationLocked && !isAdmin
                 ? `<span class="muted" style="font-size:0.78rem;">🔒 ล็อกแล้ว</span>`
                 : `<button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
                    <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>`
@@ -2444,9 +2498,11 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
   if (state.userProfile?.role === "school" && state.registrationLocked) {
     return showToast("ปิดรับสมัครแล้ว ไม่สามารถเพิ่มรายชื่อได้", "error");
   }
+  const targetSchoolId = getActiveSchoolIdForPortal();
+  if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
   try {
     await addDoc(collection(db, "athletes"), {
-      schoolId: state.user.uid,
+      schoolId: targetSchoolId,
       sportId: document.getElementById("athSport").value,
       fullName: document.getElementById("athName").value.trim(),
       grade: document.getElementById("athGrade").value.trim(),
@@ -2545,11 +2601,13 @@ document.getElementById("bulkImportBtn")?.addEventListener("click", async () => 
     return showToast(`พบช่วงชั้นไม่ถูกต้อง (${invalidRows.length} รายการ) — ไม่อนุญาตให้นำเข้า`, "error");
   }
   if (!items.length) return showToast("กรุณาวางรายชื่อนักกีฬาหรือเลือกไฟล์ Excel/CSV ก่อน", "error");
+  const targetSchoolId = getActiveSchoolIdForPortal();
+  if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
   try {
     await Promise.all(
       items.map((it) =>
         addDoc(collection(db, "athletes"), {
-          schoolId: state.user.uid,
+          schoolId: targetSchoolId,
           sportId,
           ...it,
           createdAt: serverTimestamp(),
@@ -2585,7 +2643,8 @@ function renderAdminTables() {
       <td><strong>${esc(s.name)}</strong> (${esc(s.shortName)})<div style="margin-top:3px;">${formatPresenceBadge(s.id)}</div></td>
       <td>${esc(s.coordinator || "-")}</td>
       <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
-      <td style="display:flex;gap:6px;">
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-sm" onclick="adminManageSchoolAthletes('${s.id}')" title="เข้าหน้าส่งรายชื่อและนำเข้า Excel แทนโรงเรียนนี้">📥 ส่งรายชื่อแทน</button>
         <button class="btn btn-outline btn-sm" onclick="editSchool('${s.id}')">✏️ แก้ไข</button>
         <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('schools', '${s.id}')">ลบ</button>
       </td>
@@ -5546,8 +5605,9 @@ window.postponeMatchToNextDay = async (matchId) => {
 // ==================== SPORT-SPECIFIC COORDINATORS ====================
 function renderSchoolSportCoords() {
   const tbody = document.getElementById("schoolSportCoordsBody");
-  if (!tbody || !state.user) return;
-  const mine = (state.sportCoordinators || []).filter((c) => c.schoolId === state.user.uid);
+  const activeScId = getActiveSchoolIdForPortal();
+  if (!tbody || !state.user || !activeScId) return;
+  const mine = (state.sportCoordinators || []).filter((c) => c.schoolId === activeScId);
   tbody.innerHTML = mine.length
     ? mine
         .map((c) => {
@@ -5566,8 +5626,10 @@ function renderSchoolSportCoords() {
 document.getElementById("schoolSportCoordForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!state.user) return;
+  const targetSchoolId = getActiveSchoolIdForPortal();
+  if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
   const payload = {
-    schoolId: state.user.uid,
+    schoolId: targetSchoolId,
     sportId: document.getElementById("scCoordSport").value,
     name: document.getElementById("scCoordName").value.trim(),
     phone: document.getElementById("scCoordPhone").value.trim(),
