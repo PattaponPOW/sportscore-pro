@@ -88,7 +88,12 @@ service cloud.firestore {
       return !data.diff(resource.data).affectedKeys().hasAny(['sportId', 'schoolAId', 'schoolBId', 'matchType', 'stage']) &&
              data.status in ['UPCOMING', 'LIVE', 'FINISHED'] &&
              (!('scoreA' in data) || (data.scoreA is number && data.scoreA >= 0 && data.scoreA <= 999)) &&
-             (!('scoreB' in data) || (data.scoreB is number && data.scoreB >= 0 && data.scoreB <= 999));
+             (!('scoreB' in data) || (data.scoreB is number && data.scoreB >= 0 && data.scoreB <= 999)) &&
+             (resource.data.get('matchType', 'TEAM') == 'TRACK' ||
+              !('winnerSchoolId' in data) ||
+              data.winnerSchoolId == null ||
+              data.winnerSchoolId == resource.data.get('schoolAId', '') ||
+              data.winnerSchoolId == resource.data.get('schoolBId', ''));
     }
 
     // ตารางแข่งและคะแนน (ผู้ชมอ่านได้, แอดมินสร้าง/ลบได้, กรรมการที่ล็อกอินแล้วอัปเดตคะแนน/รับช่วงต่อ/ช่วยตัดสินได้ภายใต้เงื่อนไขความปลอดภัย)
