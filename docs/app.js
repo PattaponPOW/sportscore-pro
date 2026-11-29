@@ -208,6 +208,15 @@ function populateDropdowns() {
     .join("");
   if (prevSched && [...schedSel.options].some((o) => o.value === prevSched)) schedSel.value = prevSched;
 
+  const dailySchedSel = document.getElementById("schedDailySportFilter");
+  if (dailySchedSel) {
+    const prevDaily = dailySchedSel.value || "ALL";
+    dailySchedSel.innerHTML =
+      `<option value="ALL">🏅 ทุกชนิดกีฬา</option>` +
+      state.sports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+    if ([...dailySchedSel.options].some((o) => o.value === prevDaily)) dailySchedSel.value = prevDaily;
+  }
+
   const athSel = document.getElementById("athSport");
   if (athSel) {
     athSel.innerHTML = state.sports
@@ -498,6 +507,9 @@ function renderMedalTally() {
 document.getElementById("liveSportFilter").addEventListener("change", renderLiveTab);
 document.getElementById("liveStatusFilter").addEventListener("change", renderLiveTab);
 document.getElementById("scheduleSportFilter").addEventListener("change", renderScheduleTab);
+document.getElementById("schedDailySportFilter")?.addEventListener("change", renderScheduleTab);
+document.getElementById("schedDailySearch")?.addEventListener("input", renderScheduleTab);
+document.getElementById("printDailyScheduleBtn")?.addEventListener("click", printDailySchedule);
 
 // ==================== 2. SCHEDULE & STANDINGS ====================
 function computeStandings(sportId) {
@@ -541,30 +553,84 @@ function computeStandings(sportId) {
   return res;
 }
 
+function getFilteredScheduleMatches() {
+  const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
+  const search = (document.getElementById("schedDailySearch")?.value || "").trim().toLowerCase();
+  return state.matches.filter((m) => {
+    if (state.selectedDate !== "ALL" && m.matchDate !== state.selectedDate) return false;
+    if (dailySportId !== "ALL" && m.sportId !== dailySportId) return false;
+    if (search) {
+      const sp = getSport(m.sportId);
+      const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${m.stage || ""} ${m.venue || ""} ${sp.name || ""} ${sp.category || ""} ${m.matchTime || ""}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+}
+
+function renderBracketNodeHtml(m) {
+  const isFinished = m.status === "FINISHED";
+  const isLive = m.status === "LIVE";
+  const labelA = teamLabel(m, "A");
+  const labelB = teamLabel(m, "B");
+  const winA = isFinished && m.winnerSchoolId && m.winnerSchoolId === m.schoolAId;
+  const winB = isFinished && m.winnerSchoolId && m.winnerSchoolId === m.schoolBId;
+  const loseA = isFinished && m.winnerSchoolId && m.winnerSchoolId !== m.schoolAId;
+  const loseB = isFinished && m.winnerSchoolId && m.winnerSchoolId !== m.schoolBId;
+  const tbdA = !m.schoolAId;
+  const tbdB = !m.schoolBId;
+  const clsA = winA ? "is-winner" : loseA ? "is-loser" : tbdA ? "is-tbd" : "";
+  const clsB = winB ? "is-winner" : loseB ? "is-loser" : tbdB ? "is-tbd" : "";
+  const nodeCls = isLive ? "is-live" : isFinished ? "is-finished" : "";
+  const statusTag = isLive
+    ? `<span style="color:#dc2626;font-weight:700;">🔴 LIVE</span>`
+    : isFinished
+    ? `<span style="color:#16a34a;font-weight:700;">${m.walkover ? "🏳️ W.O." : "✅ จบ"}</span>`
+    : `<span>⏳ รอแข่ง</span>`;
+  return `
+    <div class="bracket-node ${nodeCls}">
+      <div class="bracket-node-meta">
+        <span>📅 ${esc(m.matchDate)} ${esc(m.matchTime)}${m.venue ? ` • ${esc(m.venue)}` : ""}</span>
+        ${statusTag}
+      </div>
+      <div class="bracket-team-row ${clsA}">
+        <span>${winA ? "👑 " : ""}${esc(labelA)}</span>
+        <span class="bracket-score-pill">${m.status === "UPCOMING" ? "-" : m.scoreA ?? 0}</span>
+      </div>
+      <div class="bracket-team-row ${clsB}">
+        <span>${winB ? "👑 " : ""}${esc(labelB)}</span>
+        <span class="bracket-score-pill">${m.status === "UPCOMING" ? "-" : m.scoreB ?? 0}</span>
+      </div>
+    </div>`;
+}
+
 function renderScheduleTab() {
   const sportId = document.getElementById("scheduleSportFilter").value || (state.sports[0]?.id ?? "");
   const dates = [...new Set(state.matches.map((m) => m.matchDate))].sort();
-  if (!state.selectedDate || !dates.includes(state.selectedDate)) {
-    state.selectedDate = dates[0] || "";
+  if (!state.selectedDate || (state.selectedDate !== "ALL" && !dates.includes(state.selectedDate))) {
+    state.selectedDate = dates[0] || "ALL";
   }
 
-  document.getElementById("dateTabs").innerHTML = dates
-    .map((d) => `<button class="pill-btn ${d === state.selectedDate ? "active" : ""}" onclick="selectDate('${esc(d)}')">${esc(d)}</button>`)
-    .join("");
+  document.getElementById("dateTabs").innerHTML =
+    `<button class="pill-btn ${state.selectedDate === "ALL" ? "active" : ""}" onclick="selectDate('ALL')">📅 ทั้งหมด (ทุกวัน)</button>` +
+    dates
+      .map((d) => `<button class="pill-btn ${d === state.selectedDate ? "active" : ""}" onclick="selectDate('${esc(d)}')">${esc(d)}</button>`)
+      .join("");
 
-  const dayMatches = state.matches.filter((m) => m.matchDate === state.selectedDate);
+  const dayMatches = getFilteredScheduleMatches();
   document.getElementById("dailyScheduleBody").innerHTML = dayMatches.length
     ? dayMatches
         .map((m) => {
           const sp = getSport(m.sportId);
+          const datePrefix = state.selectedDate === "ALL" ? `<div class="muted" style="font-size:0.74rem;">${esc(m.matchDate)}</div>` : "";
           if (m.matchType === "TRACK") {
             const filled = (m.lanes || []).filter((l) => l.schoolId || l.athleteName);
             const top1 = filled.find((l) => l.rank === 1 && (l.dqStatus || "OK") === "OK");
             const top1Name = top1 ? (getSchool(top1.schoolId)?.shortName || top1.athleteName || "-") : "";
             return `
             <tr>
-              <td><strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<br><span class="muted" style="font-size:0.78rem;">🕒 ${esc(m.approxTime)}</span>` : ""}</td>
-              <td>${esc(sp.icon)} ${esc(sp.name)}</td>
+              <td>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<br><span class="muted" style="font-size:0.78rem;">🕒 ${esc(m.approxTime)}</span>` : ""}</td>
+              <td>${esc(sp.icon)} ${esc(sp.name)}<br><span class="muted" style="font-size:0.75rem;">${esc(sp.category || "")}</span></td>
               <td><span class="badge badge-info">${esc(m.stage)}</span></td>
               <td>🏃‍♂️ แข่ง ${filled.length} ลู่วิ่ง</td>
               <td>${esc(m.venue || "-")}</td>
@@ -573,16 +639,16 @@ function renderScheduleTab() {
           }
           return `
           <tr>
-            <td><strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<br><span class="muted" style="font-size:0.78rem;">🕒 ${esc(m.approxTime)}</span>` : ""}</td>
-            <td>${esc(sp.icon)} ${esc(sp.name)}</td>
+            <td>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<br><span class="muted" style="font-size:0.78rem;">🕒 ${esc(m.approxTime)}</span>` : ""}</td>
+            <td>${esc(sp.icon)} ${esc(sp.name)}<br><span class="muted" style="font-size:0.75rem;">${esc(sp.category || "")}</span></td>
             <td><span class="badge badge-info">${esc(m.stage)}</span></td>
             <td><strong>${esc(teamLabel(m, "A"))}</strong> vs <strong>${esc(teamLabel(m, "B"))}</strong></td>
             <td>${esc(m.venue || "-")}</td>
-            <td>${m.status === "UPCOMING" ? statusBadge("UPCOMING") : `<strong>${m.scoreA} - ${m.scoreB}</strong> ${statusBadge(m.status)}`}</td>
+            <td>${m.status === "UPCOMING" ? statusBadge("UPCOMING") : `<strong>${m.scoreA} - ${m.scoreB}</strong>${m.walkover ? ` <span class="badge" style="background:#fef3c7;color:#92400e;">W.O.</span>` : ""} ${statusBadge(m.status)}`}</td>
           </tr>`;
         })
         .join("")
-    : `<tr><td colspan="6" class="empty-state">ไม่มีตารางแข่งในวันนี้</td></tr>`;
+    : `<tr><td colspan="6" class="empty-state">ไม่พบตารางแข่งที่ตรงกับเงื่อนไข</td></tr>`;
 
   const standings = computeStandings(sportId);
   const groups = Object.keys(standings);
@@ -618,26 +684,103 @@ function renderScheduleTab() {
     if (!byStage[m.stage]) byStage[m.stage] = [];
     byStage[m.stage].push(m);
   });
-  document.getElementById("bracketContainer").innerHTML = koMatches.length
-    ? Object.entries(byStage)
-        .map(
-          ([stage, list]) => `
-      <div>
-        <div class="bracket-round-title">${esc(stage)}</div>
-        ${list
-          .map(
-            (m) => `
-          <div class="bracket-match">
-            <div class="muted" style="font-size:0.78rem;margin-bottom:4px;">📅 ${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` (${esc(m.approxTime)})` : ""}${m.venue ? ` • ${esc(m.venue)}` : ""}</div>
-            <div class="bracket-row"><span>${esc(teamLabel(m, "A"))}</span><span>${m.status === "UPCOMING" ? "-" : m.scoreA}</span></div>
-            <div class="bracket-row"><span>${esc(teamLabel(m, "B"))}</span><span>${m.status === "UPCOMING" ? "-" : m.scoreB}</span></div>
-          </div>`
-          )
+
+  const stageOrderWeight = (st) => {
+    if (st.includes("16")) return 1;
+    if (st.includes("8")) return 2;
+    if (st.includes("รอง")) return 3;
+    if (st.includes("ชิงชนะเลิศ")) return 4;
+    if (st.includes("อันดับ 3") || st.includes("ที่ 3")) return 99;
+    return 0;
+  };
+
+  const mainStages = Object.keys(byStage)
+    .filter((st) => !(st.includes("อันดับ 3") || st.includes("ที่ 3")))
+    .sort((a, b) => stageOrderWeight(a) - stageOrderWeight(b));
+  const thirdStages = Object.keys(byStage).filter((st) => st.includes("อันดับ 3") || st.includes("ที่ 3"));
+
+  if (!koMatches.length) {
+    document.getElementById("bracketContainer").innerHTML = `<div class="empty-state">ยังไม่มีผังรอบไขว้สำหรับกีฬานี้</div>`;
+  } else {
+    const treeHtml = mainStages.length
+      ? `<div class="bracket-tree">
+          ${mainStages
+            .map(
+              (stage) => `
+            <div class="bracket-round-col">
+              <div class="bracket-round-title">${esc(stage)}</div>
+              <div class="bracket-round-matches">
+                ${byStage[stage].map((m) => renderBracketNodeHtml(m)).join("")}
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>`
+      : "";
+    const thirdHtml = thirdStages.length
+      ? `<div class="bracket-third-section">
+          ${thirdStages
+            .map(
+              (stage) => `
+            <div class="bracket-round-title" style="color:#9a3412;">🥉 ${esc(stage)}</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;">
+              ${byStage[stage].map((m) => renderBracketNodeHtml(m)).join("")}
+            </div>`
+            )
+            .join("")}
+        </div>`
+      : "";
+    document.getElementById("bracketContainer").innerHTML = treeHtml + thirdHtml;
+  }
+}
+
+function printDailySchedule() {
+  const area = document.getElementById("officialReportPrintArea");
+  if (!area) return;
+  const rows = getFilteredScheduleMatches();
+  if (!rows.length) return showToast("ไม่มีรายการแข่งขันให้พิมพ์ตามตัวกรองที่เลือก", "error");
+  const ev = document.getElementById("certEvent")?.value || "การแข่งขันกีฬานักเรียน";
+  const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
+  const sportLabel = dailySportId === "ALL" ? "ทุกชนิดกีฬา" : `${getSport(dailySportId).name} (${getSport(dailySportId).category || ""})`;
+  const dateLabel = state.selectedDate === "ALL" ? "ทุกวันแข่งขัน" : `วันที่ ${state.selectedDate}`;
+
+  area.innerHTML = `
+    <h1>🗓️ ตารางการแข่งขันกีฬา</h1>
+    <div class="report-sub">${esc(ev)} • ${esc(dateLabel)} • ชนิดกีฬา: ${esc(sportLabel)} (ทั้งหมด ${rows.length} คู่)</div>
+    <table>
+      <thead>
+        <tr>
+          <th>วันที่</th>
+          <th>ลำดับคู่ / เวลา</th>
+          <th>ชนิดกีฬา</th>
+          <th>รอบ / สาย</th>
+          <th>คู่การแข่งขัน</th>
+          <th>สนาม</th>
+          <th>ผล / สถานะ</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows
+          .map((m) => {
+            const sp = getSport(m.sportId);
+            const matchTxt = m.matchType === "TRACK" ? `🏃‍♂️ วิ่ง ${(m.lanes || []).filter((l) => l.schoolId || l.athleteName).length} ลู่วิ่ง` : `${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
+            const statusTxt = m.matchType === "TRACK" ? m.status : m.status === "UPCOMING" ? "รอแข่ง" : `${m.scoreA ?? 0} - ${m.scoreB ?? 0}${m.walkover ? " (W.O.)" : ""}`;
+            return `<tr>
+              <td>${esc(m.matchDate)}</td>
+              <td>${esc(m.matchTime)}${m.approxTime ? ` (${esc(m.approxTime)})` : ""}</td>
+              <td>${esc(sp.name)} (${esc(sp.category || "")})</td>
+              <td>${esc(m.stage)}</td>
+              <td>${esc(matchTxt)}</td>
+              <td>${esc(m.venue || "-")}</td>
+              <td>${esc(statusTxt)}</td>
+            </tr>`;
+          })
           .join("")}
-      </div>`
-        )
-        .join("")
-    : `<div class="empty-state">ยังไม่มีผังรอบไขว้สำหรับกีฬานี้</div>`;
+      </tbody>
+    </table>
+  `;
+  document.body.classList.add("printing-official-report");
+  window.print();
 }
 
 window.selectDate = (d) => {
