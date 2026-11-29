@@ -1490,3 +1490,44 @@ body {
     print-color-adjust: exact !important;
   }
 }
+
+/* ==================== LIVE SCHOOL SEARCH SUGGESTIONS ==================== */
+.live-suggest-wrap {
+  position: relative;
+}
+
+.live-suggest-list {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: #ffffff;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.live-suggest-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #f1f5f9;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  cursor: pointer;
+  color: var(--text, #0f172a);
+}
+
+.live-suggest-item:last-child {
+  border-bottom: none;
+}
+
+.live-suggest-item:hover {
+  background: #eff6ff;
+  color: var(--primary, #1d4ed8);
+}
