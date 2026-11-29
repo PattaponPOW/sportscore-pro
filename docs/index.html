@@ -1215,6 +1215,20 @@
                   </div>
                 </div>
               </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>หัวข้อหลัก (เช่น เกียรติบัตร / วุฒิบัตร)</label>
+                  <input type="text" id="certTitleText" class="text-input" value="เกียรติบัตร" placeholder="เว้นว่างได้ถ้ามีในรูปแล้ว" />
+                </div>
+                <div class="form-group">
+                  <label>คำนำหน้าชนิดกีฬา</label>
+                  <input type="text" id="certSportPrefix" class="text-input" value="การแข่งขันกีฬา" placeholder="เว้นว่างได้" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>คำโปรยใต้หัวข้อ</label>
+                <input type="text" id="certSubtitleText" class="text-input" value="ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า" placeholder="เว้นว่างได้" />
+              </div>
               <div class="form-group">
                 <label>ชื่อรายการแข่งขัน</label>
                 <input type="text" id="certEvent" class="text-input"
@@ -1222,12 +1236,22 @@
               </div>
               <div class="form-grid">
                 <div class="form-group">
+                  <label>คำนำหน้าวันที่</label>
+                  <input type="text" id="certDatePrefix" class="text-input" value="ให้ไว้ ณ วันที่" placeholder="เว้นว่างได้" />
+                </div>
+                <div class="form-group">
                   <label>วันที่ออกเกียรติบัตร</label>
                   <input type="text" id="certDate" class="text-input" value="27 พฤศจิกายน 2569" />
                 </div>
+              </div>
+              <div class="form-grid">
                 <div class="form-group">
-                  <label>ผู้ลงนาม</label>
+                  <label>ชื่อผู้ลงนาม (บรรทัดบน)</label>
                   <input type="text" id="certSigner" class="text-input" value="ประธานคณะกรรมการจัดการแข่งขัน" />
+                </div>
+                <div class="form-group">
+                  <label>ตำแหน่งผู้ลงนาม (บรรทัดล่าง - ไม่บังคับ)</label>
+                  <input type="text" id="certSignerTitle" class="text-input" value="" placeholder="เช่น ผู้อำนวยการสำนักงานเขตพื้นที่ฯ" />
                 </div>
               </div>
               <button type="button" class="btn btn-primary full-width" id="saveCertConfigBtn">💾
@@ -1244,12 +1268,13 @@
                   <div class="cert-recipient">ด.ช.ตัวอย่าง นักกีฬา</div>
                   <div class="cert-school">โรงเรียนตัวอย่างวิทยา</div>
                   <div class="cert-award-box">🥇 รางวัลชนะเลิศ (ที่ 1)</div>
-                  <div class="cert-detail">การแข่งขันกีฬา ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)</div>
+                  <div class="cert-detail" id="admPrevCertSport">การแข่งขันกีฬา ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)</div>
                   <div class="cert-detail" id="admPrevCertEvent">การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569</div>
                   <div class="cert-date" id="admPrevCertDate">ให้ไว้ ณ วันที่ 27 พฤศจิกายน 2569</div>
                   <div class="cert-sign">
                     <img id="admPrevCertSigImg" class="cert-sign-img hidden" alt="ลายเซ็น" />
                     <div class="cert-sign-line" id="admPrevCertSigner">ประธานคณะกรรมการจัดการแข่งขัน</div>
+                    <div class="muted" id="admPrevCertSignerTitle" style="font-size:0.84em;margin-top:2px;"></div>
                   </div>
                 </div>
               </div>
@@ -1538,6 +1563,7 @@
             <div class="cert-sign" id="certSignEl">
               <img id="prevCertSigImg" class="cert-sign-img hidden" alt="ลายเซ็น" />
               <div class="cert-sign-line" id="prevCertSigner">ประธานคณะกรรมการจัดการแข่งขัน</div>
+              <div class="muted" id="prevCertSignerTitle" style="font-size:0.84em;margin-top:2px;"></div>
             </div>
           </div>
         </div>

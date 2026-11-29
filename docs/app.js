@@ -4491,21 +4491,28 @@ function buildCertBatchItemHtml(cfg, { recipient, school, award, sportText }) {
   const styleAttr = getCertSheetStyleString(cfg);
   const offset = Number(cfg.offset_y || 0);
   const hideHeader = !!cfg.hide_header;
-  const ev = cfg.event_name || "การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569";
-  const dt = cfg.cert_date || "27 พฤศจิกายน 2569";
-  const sg = cfg.signer_name || "ประธานคณะกรรมการจัดการแข่งขัน";
+  const titleTxt = cfg.title_text !== undefined ? cfg.title_text : "เกียรติบัตร";
+  const subTxt = cfg.subtitle_text !== undefined ? cfg.subtitle_text : "ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า";
+  const spPrefix = cfg.sport_prefix !== undefined ? cfg.sport_prefix : "การแข่งขันกีฬา";
+  const dtPrefix = cfg.date_prefix !== undefined ? cfg.date_prefix : "ให้ไว้ ณ วันที่";
+  const ev = cfg.event_name !== undefined ? cfg.event_name : "การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569";
+  const dt = cfg.cert_date !== undefined ? cfg.cert_date : "27 พฤศจิกายน 2569";
+  const sg = cfg.signer_name !== undefined ? cfg.signer_name : "ประธานคณะกรรมการจัดการแข่งขัน";
+  const sgTitle = cfg.signer_title || "";
   const sigHtml = buildCertSignatureHtml(cfg);
+  const sportLine = spPrefix ? `${spPrefix} ${sportText}` : sportText;
+  const dateLine = dt ? (dtPrefix ? `${dtPrefix} ${dt}` : dt) : "";
   return `
     <div class="certificate-sheet ${modeClass} ${singleLineClass}" style="${styleAttr}">
       <div style="transform:translateY(${offset}px)">
-        ${hideHeader ? "" : `<div class="cert-emblem">🏆</div><div class="cert-title">เกียรติบัตร</div><div class="cert-subtitle">ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า</div>`}
+        ${hideHeader ? "" : `<div class="cert-emblem">🏆</div>${titleTxt ? `<div class="cert-title">${esc(titleTxt)}</div>` : ""}${subTxt ? `<div class="cert-subtitle">${esc(subTxt)}</div>` : ""}`}
         <div class="cert-recipient">${esc(recipient)}</div>
         <div class="cert-school">${esc(school)}</div>
         <div class="cert-award-box">${esc(award)}</div>
-        <div class="cert-detail">การแข่งขันกีฬา ${esc(sportText)}</div>
-        <div class="cert-detail">${esc(ev)}</div>
-        <div class="cert-date">${dt ? `ให้ไว้ ณ วันที่ ${esc(dt)}` : ""}</div>
-        <div class="cert-sign">${sigHtml}<div class="cert-sign-line">${esc(sg)}</div></div>
+        <div class="cert-detail">${esc(sportLine)}</div>
+        ${ev ? `<div class="cert-detail">${esc(ev)}</div>` : ""}
+        <div class="cert-date">${esc(dateLine)}</div>
+        <div class="cert-sign">${sigHtml}<div class="cert-sign-line">${esc(sg)}</div>${sgTitle ? `<div class="muted" style="font-size:0.84em;margin-top:2px;">${esc(sgTitle)}</div>` : ""}</div>
       </div>
     </div>`;
 }
@@ -4618,11 +4625,28 @@ window.selectAthleteForCert = (idx) => {
 };
 
 function updateCertPreview(isSample = !["school", "referee", "admin"].includes(state.userProfile?.role)) {
+  const cfg = state.certConfig || {};
+  const titleTxt = cfg.title_text !== undefined ? cfg.title_text : "เกียรติบัตร";
+  const subTxt = cfg.subtitle_text !== undefined ? cfg.subtitle_text : "ขอมอบเกียรติบัตรฉบับนี้ให้ไว้เพื่อแสดงว่า";
+  const spPrefix = cfg.sport_prefix !== undefined ? cfg.sport_prefix : "การแข่งขันกีฬา";
+  const dtPrefix = cfg.date_prefix !== undefined ? cfg.date_prefix : "ให้ไว้ ณ วันที่";
+  const ev = cfg.event_name !== undefined ? cfg.event_name : document.getElementById("certEvent")?.value || "การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569";
+  const dt = cfg.cert_date !== undefined ? cfg.cert_date : document.getElementById("certDate")?.value || "27 พฤศจิกายน 2569";
+  const sg = cfg.signer_name !== undefined ? cfg.signer_name : document.getElementById("certSigner")?.value || "ประธานคณะกรรมการจัดการแข่งขัน";
+  const sgTitle = cfg.signer_title || "";
+
+  if (document.getElementById("certTitleEl")) document.getElementById("certTitleEl").textContent = isSample ? `${titleTxt || "เกียรติบัตร"} (ตัวอย่าง)` : titleTxt;
+  if (document.getElementById("certSubtitleEl")) document.getElementById("certSubtitleEl").textContent = subTxt;
+  if (document.getElementById("prevCertEvent")) document.getElementById("prevCertEvent").textContent = ev || "";
+  if (document.getElementById("prevCertDate")) document.getElementById("prevCertDate").textContent = dt ? (dtPrefix ? `${dtPrefix} ${dt}` : dt) : "";
+  if (document.getElementById("prevCertSigner")) document.getElementById("prevCertSigner").textContent = sg || "-";
+  if (document.getElementById("prevCertSignerTitle")) document.getElementById("prevCertSignerTitle").textContent = sgTitle;
+
   if (isSample) {
     document.getElementById("prevCertRecipient").textContent = "ด.ช.ตัวอย่าง นักกีฬา";
     document.getElementById("prevCertSchool").textContent = "โรงเรียนตัวอย่าง";
     document.getElementById("prevCertAward").textContent = "รางวัลชนะเลิศ (ที่ 1)";
-    document.getElementById("prevCertSport").textContent = "การแข่งขันกีฬา ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
+    document.getElementById("prevCertSport").textContent = spPrefix ? `${spPrefix} ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)` : "ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
     return;
   }
   const d = state.certPreviewData;
@@ -4630,18 +4654,11 @@ function updateCertPreview(isSample = !["school", "referee", "admin"].includes(s
   const sc = d ? d.school : document.getElementById("certSchoolName")?.value || "";
   const sp = d ? d.sport : document.getElementById("certSportDisplay")?.value || "";
   const aw = d ? d.award : document.getElementById("certAward")?.value || "";
-  const cfg = state.certConfig || {};
-  const ev = cfg.event_name || document.getElementById("certEvent")?.value || "การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569";
-  const dt = cfg.cert_date || document.getElementById("certDate")?.value || "27 พฤศจิกายน 2569";
-  const sg = cfg.signer_name || document.getElementById("certSigner")?.value || "ประธานคณะกรรมการจัดการแข่งขัน";
 
   document.getElementById("prevCertRecipient").textContent = rec || "-";
   document.getElementById("prevCertSchool").textContent = sc || "-";
   document.getElementById("prevCertAward").textContent = aw || "-";
-  document.getElementById("prevCertSport").textContent = sp ? `การแข่งขันกีฬา ${sp}` : "-";
-  document.getElementById("prevCertEvent").textContent = ev || "-";
-  document.getElementById("prevCertDate").textContent = dt ? `ให้ไว้ ณ วันที่ ${dt}` : "";
-  document.getElementById("prevCertSigner").textContent = sg || "-";
+  document.getElementById("prevCertSport").textContent = sp ? (spPrefix ? `${spPrefix} ${sp}` : sp) : "-";
 }
 
 ["certSportSelect", "certAward"].forEach((id) => {
@@ -4666,9 +4683,14 @@ function syncAdminCertFormFromConfig() {
   if (document.getElementById("certSigOffsetVal")) document.getElementById("certSigOffsetVal").textContent = cfg.sig_offset_y ?? 0;
   const sigSt = document.getElementById("certSigStatus");
   if (sigSt) sigSt.textContent = cfg.sig_data ? "✅ มีลายเซ็นบันทึกไว้แล้ว" : "ยังไม่มีรูปลายเซ็น";
-  if (cfg.event_name && document.getElementById("certEvent")) document.getElementById("certEvent").value = cfg.event_name;
-  if (cfg.cert_date && document.getElementById("certDate")) document.getElementById("certDate").value = cfg.cert_date;
-  if (cfg.signer_name && document.getElementById("certSigner")) document.getElementById("certSigner").value = cfg.signer_name;
+  if (cfg.title_text !== undefined && document.getElementById("certTitleText")) document.getElementById("certTitleText").value = cfg.title_text;
+  if (cfg.subtitle_text !== undefined && document.getElementById("certSubtitleText")) document.getElementById("certSubtitleText").value = cfg.subtitle_text;
+  if (cfg.sport_prefix !== undefined && document.getElementById("certSportPrefix")) document.getElementById("certSportPrefix").value = cfg.sport_prefix;
+  if (cfg.date_prefix !== undefined && document.getElementById("certDatePrefix")) document.getElementById("certDatePrefix").value = cfg.date_prefix;
+  if (cfg.event_name !== undefined && document.getElementById("certEvent")) document.getElementById("certEvent").value = cfg.event_name;
+  if (cfg.cert_date !== undefined && document.getElementById("certDate")) document.getElementById("certDate").value = cfg.cert_date;
+  if (cfg.signer_name !== undefined && document.getElementById("certSigner")) document.getElementById("certSigner").value = cfg.signer_name;
+  if (cfg.signer_title !== undefined && document.getElementById("certSignerTitle")) document.getElementById("certSignerTitle").value = cfg.signer_title;
   const urlInput = document.getElementById("certBgUrlInput");
   if (urlInput && cfg.bg_data && cfg.bg_data.startsWith("http")) urlInput.value = cfg.bg_data;
   const st = document.getElementById("certBgStatus");
@@ -4752,12 +4774,22 @@ function updateAdminCertPreview() {
   const draftCfg = getDraftCertConfigFromAdminForm();
   applyStyleToSheet("adminCertPreview", "admCertInnerBox", ["admCertEmblemEl", "admCertTitleEl", "admCertSubtitleEl"], "admPrevCertSigImg", draftCfg);
 
+  const titleTxt = document.getElementById("certTitleText")?.value ?? "";
+  const subTxt = document.getElementById("certSubtitleText")?.value ?? "";
+  const spPrefix = document.getElementById("certSportPrefix")?.value?.trim() || "";
+  const dtPrefix = document.getElementById("certDatePrefix")?.value?.trim() || "";
   const ev = document.getElementById("certEvent")?.value || "";
   const dt = document.getElementById("certDate")?.value || "";
   const sg = document.getElementById("certSigner")?.value || "";
-  if (document.getElementById("admPrevCertEvent")) document.getElementById("admPrevCertEvent").textContent = ev || "-";
-  if (document.getElementById("admPrevCertDate")) document.getElementById("admPrevCertDate").textContent = dt ? `ให้ไว้ ณ วันที่ ${dt}` : "";
+  const sgTitle = document.getElementById("certSignerTitle")?.value || "";
+
+  if (document.getElementById("admCertTitleEl")) document.getElementById("admCertTitleEl").textContent = titleTxt;
+  if (document.getElementById("admCertSubtitleEl")) document.getElementById("admCertSubtitleEl").textContent = subTxt;
+  if (document.getElementById("admPrevCertSport")) document.getElementById("admPrevCertSport").textContent = spPrefix ? `${spPrefix} ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)` : "ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
+  if (document.getElementById("admPrevCertEvent")) document.getElementById("admPrevCertEvent").textContent = ev;
+  if (document.getElementById("admPrevCertDate")) document.getElementById("admPrevCertDate").textContent = dt ? (dtPrefix ? `${dtPrefix} ${dt}` : dt) : "";
   if (document.getElementById("admPrevCertSigner")) document.getElementById("admPrevCertSigner").textContent = sg || "-";
+  if (document.getElementById("admPrevCertSignerTitle")) document.getElementById("admPrevCertSignerTitle").textContent = sgTitle;
 }
 
 document.getElementById("certTemplateMode")?.addEventListener("change", (e) => {
@@ -4777,7 +4809,7 @@ document.getElementById("certTemplateMode")?.addEventListener("change", (e) => {
     updateAdminCertPreview();
   });
 });
-["certHideStaticHeader", "certFontFamily", "certSingleLine", "certShowSig", "certEvent", "certDate", "certSigner", "certBgUrlInput"].forEach((id) => {
+["certHideStaticHeader", "certFontFamily", "certSingleLine", "certShowSig", "certTitleText", "certSubtitleText", "certSportPrefix", "certDatePrefix", "certEvent", "certDate", "certSigner", "certSignerTitle", "certBgUrlInput"].forEach((id) => {
   document.getElementById(id)?.addEventListener("input", updateAdminCertPreview);
   document.getElementById(id)?.addEventListener("change", updateAdminCertPreview);
 });
@@ -4894,9 +4926,14 @@ document.getElementById("saveCertConfigBtn")?.addEventListener("click", async ()
   const draft = getDraftCertConfigFromAdminForm();
   const payload = {
     ...draft,
+    title_text: document.getElementById("certTitleText").value.trim(),
+    subtitle_text: document.getElementById("certSubtitleText").value.trim(),
+    sport_prefix: document.getElementById("certSportPrefix").value.trim(),
+    date_prefix: document.getElementById("certDatePrefix").value.trim(),
     event_name: document.getElementById("certEvent").value.trim(),
     cert_date: document.getElementById("certDate").value.trim(),
     signer_name: document.getElementById("certSigner").value.trim(),
+    signer_title: document.getElementById("certSignerTitle").value.trim(),
   };
   try {
     await setDoc(doc(db, "settings", "certificate"), payload);
