@@ -1417,6 +1417,13 @@ function syncActiveRefConsole(matchObj) {
       lockBanner.classList.remove("hidden");
     } else if (isUpcoming) {
       const assignedOther = m.refereeId && curRef.id && m.refereeId !== curRef.id;
+      const otherLive = getOtherLiveMatchesForRef(m.id);
+      const otherLiveHtml = otherLive.length
+        ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #93c5fd;color:#9a3412;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>⚠️ คุณกำลังตัดสินคู่อื่น (LIVE) ค้างอยู่: <strong>${esc(formatMatchBrief(otherLive[0]))}</strong>${otherLive.length > 1 ? ` (+อีก ${otherLive.length - 1} คู่)` : ""}</span>
+            <button type="button" class="btn btn-warning btn-sm" onclick="selectRefMatch('${esc(otherLive[0].id)}')">↩️ กลับไปปิดคู่เดิม</button>
+          </div>`
+        : "";
       lockBanner.style.background = "#eff6ff";
       lockBanner.style.borderColor = "#93c5fd";
       lockBanner.style.color = "#1e40af";
@@ -1428,7 +1435,7 @@ function syncActiveRefConsole(matchObj) {
               : `⏳ คู่นี้ยังไม่เริ่มแข่งขัน — กด <strong>"เริ่มตัดสินคู่นี้"</strong> เพื่อเปิดปุ่มนับคะแนนและล็อคสิทธิ์ผู้ตัดสิน`
           }</span>
           <button type="button" class="btn btn-primary btn-sm" onclick="startJudgingMatch()">▶️ เริ่มตัดสินคู่นี้ (LIVE)</button>
-        </div>`;
+        </div>${otherLiveHtml}`;
       lockBanner.classList.remove("hidden");
     } else if (isFinished) {
       document.getElementById("consoleScoreA").textContent = m.scoreA ?? 0;
@@ -1514,7 +1521,37 @@ window.exitAssistMode = () => {
   showToast("ออกจากโหมดช่วยเหลือผู้ตัดสินแล้ว", "info");
 };
 
+function getOtherLiveMatchesForRef(targetMatchId) {
+  const curRef = getCurrentRefIdentity();
+  if (!curRef.id) return [];
+  return state.matches.filter(
+    (x) => x.id !== targetMatchId && x.status === "LIVE" && x.activeRefereeId === curRef.id
+  );
+}
+
+function formatMatchBrief(m) {
+  const sp = getSport(m.sportId);
+  if (m.matchType === "TRACK") {
+    return `${sp.icon} ${sp.name} (${m.eventName || m.round || m.stage || "กรีฑา"})`;
+  }
+  return `${sp.icon} ${sp.name}: ${teamLabel(m, "A")} พบ ${teamLabel(m, "B")}`;
+}
+
+function confirmIfRefereeHasOtherLiveMatch(targetMatchId) {
+  const others = getOtherLiveMatchesForRef(targetMatchId);
+  if (others.length === 0) return true;
+  const listText = others.map((x) => `• ${formatMatchBrief(x)}`).join("\n");
+  return confirm(
+    `⚠️ แจ้งเตือน: คุณยังมีรายการที่กำลังตัดสินค้างอยู่ (LIVE) ${others.length} คู่:\n${listText}\n\nแนะนำให้กลับไปกด "✅ ยืนยันจบการแข่งขัน" คู่เดิมก่อน\nต้องการยืนยันเปิดตัดสินคู่นี้พร้อมกันเลยหรือไม่?`
+  );
+}
+
 window.startJudgingMatch = async () => {
+  if (!state.selectedMatchId) return;
+  if (!confirmIfRefereeHasOtherLiveMatch(state.selectedMatchId)) {
+    showToast("ยกเลิกการเริ่มคู่ใหม่ — กรุณาปิดการแข่งขันคู่เดิมก่อนครับ", "info");
+    return;
+  }
   await saveMatchScore("LIVE");
   syncActiveRefConsole();
 };
@@ -1525,6 +1562,10 @@ window.takeoverCurrentMatch = async () => {
   const curRef = getCurrentRefIdentity();
   const activeName = m?.activeRefereeName || "กรรมการท่านอื่น";
   if (!confirm(`⚠️ ยืนยันขอรับช่วงต่อการตัดสินจาก "${activeName}" ?`)) return;
+  if (!confirmIfRefereeHasOtherLiveMatch(state.selectedMatchId)) {
+    showToast("ยกเลิกการรับช่วงต่อ — กรุณาปิดการแข่งขันคู่เดิมก่อนครับ", "info");
+    return;
+  }
   try {
     await updateDoc(doc(db, "matches", state.selectedMatchId), {
       activeRefereeId: curRef.id,
