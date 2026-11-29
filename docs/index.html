@@ -817,8 +817,8 @@
         <!-- Subtab: Schools -->
         <div id="admin-sub-schools" class="admin-subpanel">
           <div class="two-col-grid">
-            <div class="card">
-              <h3>➕ เพิ่มโรงเรียนและสร้างบัญชีล็อกอิน</h3>
+            <div class="card" id="admSchoolFormCard">
+              <h3 id="admSchoolFormTitle">➕ เพิ่มโรงเรียนและสร้างบัญชีล็อกอิน</h3>
               <form id="adminAddSchoolForm">
                 <div class="form-group">
                   <label>ชื่อโรงเรียนเต็ม</label>
@@ -840,7 +840,10 @@
                   <label>รหัสผ่านสำหรับโรงเรียนเข้าใช้งาน (เว้นว่าง = สุ่ม 6 หลักอัตโนมัติ)</label>
                   <input type="text" id="admSchoolPass" class="text-input" placeholder="เช่น skr1234 หรือเว้นว่าง" minlength="6" />
                 </div>
-                <button type="submit" class="btn btn-primary full-width">สร้างโรงเรียน &amp; สร้างรหัสผ่าน</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" id="admSchoolSubmitBtn" class="btn btn-primary" style="flex:1;">สร้างโรงเรียน &amp; สร้างรหัสผ่าน</button>
+                  <button type="button" id="admSchoolCancelEditBtn" class="btn btn-outline hidden">ยกเลิก</button>
+                </div>
               </form>
               <div id="admSchoolCreateResult" class="demo-hint hidden" style="margin-top:10px;"></div>
 
@@ -1202,8 +1205,8 @@
         <!-- Admin Subtab: Coordinators -->
         <div id="admin-sub-coords" class="admin-subpanel">
           <div class="two-col-grid">
-            <div class="card">
-              <h3>➕ เพิ่มผู้ประสานงานฝ่ายจัดการแข่งขัน</h3>
+            <div class="card" id="admCoordFormCard">
+              <h3 id="admCoordFormTitle">➕ เพิ่มผู้ประสานงานฝ่ายจัดการแข่งขัน</h3>
               <form id="addCoordForm">
                 <div class="form-group">
                   <label>ชื่อ-นามสกุล ผู้ประสานงาน</label>
@@ -1228,7 +1231,10 @@
                   <label>หมายเหตุ</label>
                   <input type="text" id="coordNote" class="text-input" placeholder="เช่น ประจำกองอำนวยการกลาง" />
                 </div>
-                <button type="submit" class="btn btn-primary full-width">เพิ่มผู้ประสานงาน</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" id="admCoordSubmitBtn" class="btn btn-primary" style="flex:1;">เพิ่มผู้ประสานงาน</button>
+                  <button type="button" id="admCoordCancelEditBtn" class="btn btn-outline hidden">ยกเลิก</button>
+                </div>
               </form>
             </div>
             <div class="card">

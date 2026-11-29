@@ -2961,59 +2961,42 @@ document.getElementById("admExportAthletesBtn")?.addEventListener("click", () =>
   URL.revokeObjectURL(url);
 });
 
-window.editSchool = async (id) => {
+window.editSchool = (id) => {
   const sc = state.schools.find((s) => s.id === id);
   if (!sc) return;
-  const newName = prompt("แก้ไขชื่อโรงเรียนเต็ม:", sc.name);
-  if (newName === null) return;
-  const trimmedName = newName.trim();
-  if (!trimmedName) return showToast("ชื่อโรงเรียนห้ามว่าง", "error");
-  const newShort = prompt("แก้ไขชื่อย่อ:", sc.shortName || trimmedName);
-  if (newShort === null) return;
-  const newCoord = prompt("แก้ไขชื่อผู้ประสานงาน:", sc.coordinator || "");
-  if (newCoord === null) return;
-
   const u = (state.allUsers || []).find((x) => x.id === id);
-  const oldPass = u?.accessCode || "";
-  const newPassInput = prompt(
-    "แก้ไขรหัสผ่าน (อย่างน้อย 6 ตัว, กด Cancel หรือเว้นว่างหากไม่เปลี่ยน):",
-    oldPass
-  );
-  const trimmedPass = newPassInput !== null ? newPassInput.trim() : "";
-
-  if (trimmedPass && trimmedPass.length < 6) {
-    return showToast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "error");
+  state.editingSchoolId = id;
+  document.getElementById("admSchoolName").value = sc.name || "";
+  document.getElementById("admSchoolShort").value = sc.shortName || "";
+  document.getElementById("admSchoolCoord").value = sc.coordinator || "";
+  document.getElementById("admSchoolPass").value = u?.accessCode || "";
+  document.getElementById("admSchoolFormTitle").textContent = `✏️ แก้ไขข้อมูลโรงเรียน (${sc.shortName || sc.name})`;
+  document.getElementById("admSchoolSubmitBtn").textContent = "💾 บันทึกการแก้ไข";
+  document.getElementById("admSchoolCancelEditBtn")?.classList.remove("hidden");
+  document.getElementById("admSchoolCreateResult")?.classList.add("hidden");
+  const card = document.getElementById("admSchoolFormCard");
+  if (card) {
+    card.style.border = "2px solid #f59e0b";
+    card.style.background = "#fffbeb";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
-
-  try {
-    await updateDoc(doc(db, "schools", id), {
-      name: trimmedName,
-      shortName: newShort.trim() || trimmedName,
-      coordinator: newCoord.trim(),
-    });
-
-    const userUpdates = { name: trimmedName };
-    let passChanged = false;
-    if (trimmedPass && trimmedPass !== oldPass) {
-      if (!oldPass || !sc.loginEmail) {
-        showToast("บันทึกข้อมูลโรงเรียนแล้ว แต่เปลี่ยนรหัสผ่านไม่ได้เพราะไม่พบรหัสเดิม (แนะนำให้ลบแล้วสร้างใหม่)", "error");
-      } else {
-        const cred = await signInWithEmailAndPassword(secondaryAuth, sc.loginEmail, oldPass);
-        await updatePassword(cred.user, trimmedPass);
-        await signOut(secondaryAuth);
-        userUpdates.accessCode = trimmedPass;
-        passChanged = true;
-      }
-    }
-
-    await updateDoc(doc(db, "users", id), userUpdates).catch(() => {});
-    if (passChanged || !trimmedPass || trimmedPass === oldPass) {
-      showToast(passChanged ? "แก้ไขข้อมูลและรหัสผ่านโรงเรียนเรียบร้อย" : "แก้ไขข้อมูลโรงเรียนเรียบร้อย", "success");
-    }
-  } catch (err) {
-    showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
-  }
+  showToast(`กำลังแก้ไขโรงเรียน: ${sc.shortName || sc.name}`, "info");
 };
+
+function resetAdminSchoolForm() {
+  state.editingSchoolId = null;
+  document.getElementById("adminAddSchoolForm")?.reset();
+  document.getElementById("admSchoolFormTitle").textContent = "➕ เพิ่มโรงเรียนและสร้างบัญชีล็อกอิน";
+  document.getElementById("admSchoolSubmitBtn").textContent = "สร้างโรงเรียน & สร้างรหัสผ่าน";
+  document.getElementById("admSchoolCancelEditBtn")?.classList.add("hidden");
+  const card = document.getElementById("admSchoolFormCard");
+  if (card) {
+    card.style.border = "";
+    card.style.background = "";
+  }
+}
+
+document.getElementById("admSchoolCancelEditBtn")?.addEventListener("click", resetAdminSchoolForm);
 
 window.editReferee = (id) => {
   const ref = state.referees.find((r) => r.id === id);
@@ -3157,6 +3140,45 @@ document.getElementById("adminAddSchoolForm").addEventListener("submit", async (
   const shortName = document.getElementById("admSchoolShort").value.trim() || name;
   const coordinator = document.getElementById("admSchoolCoord").value.trim();
   const rawPass = document.getElementById("admSchoolPass").value.trim();
+
+  if (state.editingSchoolId) {
+    const id = state.editingSchoolId;
+    const sc = state.schools.find((s) => s.id === id);
+    const u = (state.allUsers || []).find((x) => x.id === id);
+    const oldPass = u?.accessCode || "";
+    if (!name) return showToast("ชื่อโรงเรียนห้ามว่าง", "error");
+    if (rawPass && rawPass.length < 6) {
+      return showToast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "error");
+    }
+    try {
+      const userUpdates = { name };
+      let passChanged = false;
+      let passWarning = false;
+      if (rawPass && rawPass !== oldPass) {
+        if (!oldPass || !sc?.loginEmail) {
+          passWarning = true;
+        } else {
+          const cred = await signInWithEmailAndPassword(secondaryAuth, sc.loginEmail, oldPass);
+          await updatePassword(cred.user, rawPass);
+          await signOut(secondaryAuth);
+          userUpdates.accessCode = rawPass;
+          passChanged = true;
+        }
+      }
+      await updateDoc(doc(db, "schools", id), { name, shortName, coordinator });
+      await updateDoc(doc(db, "users", id), userUpdates).catch(() => {});
+      resetAdminSchoolForm();
+      if (passWarning) {
+        showToast("บันทึกข้อมูลโรงเรียนแล้ว แต่เปลี่ยนรหัสผ่านไม่ได้เพราะไม่พบรหัสเดิม (แนะนำให้ลบแล้วสร้างใหม่)", "error");
+      } else {
+        showToast(passChanged ? "แก้ไขข้อมูลและรหัสผ่านโรงเรียนเรียบร้อย" : "แก้ไขข้อมูลโรงเรียนเรียบร้อย", "success");
+      }
+    } catch (err) {
+      showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
+    }
+    return;
+  }
+
   const pass = rawPass ? (rawPass.length >= 6 ? rawPass : `${rawPass}123456`.slice(0, 6)) : generateRandomSchoolPass();
   const email = `sch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@sportscore.local`;
 
@@ -3486,10 +3508,19 @@ document.getElementById("adminAddSportForm").addEventListener("submit", async (e
 
   try {
     if (state.editingSportId) {
-      const gLabel = gender === "BOTH" ? "ชาย/หญิง" : gender;
+      if (gender === "BOTH") {
+        return showToast("โหมดแก้ไขไม่สามารถเลือก 'ชาย / หญิง (สร้างทั้ง 2 ประเภท)' ได้ กรุณาเลือก ชาย, หญิง หรือ ผสม", "error");
+      }
+      const oldSp = state.sports.find((s) => s.id === state.editingSportId);
+      const hasMatches = state.matches.some((m) => m.sportId === state.editingSportId);
+      if (oldSp && (oldSp.sportType || "TEAM") !== sportType && hasMatches) {
+        if (!confirm("⚠️ แจ้งเตือน: กีฬานี้มีตารางแข่งขันสร้างไว้แล้ว การเปลี่ยนประเภท (ทีม ↔ กรีฑา) อาจทำให้คู่แข่งเดิมแสดงผลไม่ตรงกัน\n\nยืนยันเปลี่ยนประเภทกีฬาหรือไม่?")) {
+          return;
+        }
+      }
       await updateDoc(doc(db, "sports", state.editingSportId), {
         name,
-        category: `${cat} (${gLabel})`,
+        category: `${cat} (${gender})`,
         scoreUnit,
         icon,
         numGroups,
@@ -4027,6 +4058,20 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
   }
   try {
     if (state.editingMatchId) {
+      const oldMatch = state.matches.find((x) => x.id === state.editingMatchId);
+      if (
+        oldMatch &&
+        oldMatch.status !== "UPCOMING" &&
+        (oldMatch.schoolAId !== basePayload.schoolAId || oldMatch.schoolBId !== basePayload.schoolBId)
+      ) {
+        if (
+          !confirm(
+            "⚠️ แจ้งเตือน: คู่นี้เริ่มแข่งขันแล้วหรือจบการแข่งขันแล้ว\nการเปลี่ยนโรงเรียนในคู่นี้จะทำให้คะแนนและผลแพ้-ชนะเดิมย้ายไปอยู่กับโรงเรียนใหม่ทันที\n\nยืนยันบันทึกการแก้ไขหรือไม่?"
+          )
+        ) {
+          return;
+        }
+      }
       await updateDoc(doc(db, "matches", state.editingMatchId), basePayload);
       resetAdminMatchForm();
       showToast("บันทึกการแก้ไขคู่แข่งขันเรียบร้อย", "success");
@@ -4682,46 +4727,66 @@ document.getElementById("contactSportFilter")?.addEventListener("change", render
 
 document.getElementById("addCoordForm")?.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const payload = {
+    name: document.getElementById("coordName").value.trim(),
+    roleTitle: document.getElementById("coordRole").value.trim(),
+    phone: document.getElementById("coordPhone").value.trim(),
+    lineId: document.getElementById("coordLine").value.trim(),
+    note: document.getElementById("coordNote").value.trim(),
+  };
   try {
-    await addDoc(collection(db, "coordinators"), {
-      name: document.getElementById("coordName").value.trim(),
-      roleTitle: document.getElementById("coordRole").value.trim(),
-      phone: document.getElementById("coordPhone").value.trim(),
-      lineId: document.getElementById("coordLine").value.trim(),
-      note: document.getElementById("coordNote").value.trim(),
-    });
-    e.target.reset();
-    showToast("เพิ่มผู้ประสานงานเรียบร้อย", "success");
+    if (state.editingCoordId) {
+      await updateDoc(doc(db, "coordinators", state.editingCoordId), payload);
+      resetAdminCoordForm();
+      showToast("แก้ไขข้อมูลผู้ประสานงานเรียบร้อย", "success");
+    } else {
+      await addDoc(collection(db, "coordinators"), payload);
+      e.target.reset();
+      showToast("เพิ่มผู้ประสานงานเรียบร้อย", "success");
+    }
   } catch (err) {
-    showToast("เพิ่มไม่สำเร็จ: " + err.message, "error");
+    showToast((state.editingCoordId ? "แก้ไขไม่สำเร็จ: " : "เพิ่มไม่สำเร็จ: ") + err.message, "error");
   }
 });
 
-window.editCoordinator = async (id) => {
+function resetAdminCoordForm() {
+  state.editingCoordId = null;
+  document.getElementById("addCoordForm")?.reset();
+  const titleEl = document.getElementById("admCoordFormTitle");
+  const btnEl = document.getElementById("admCoordSubmitBtn");
+  if (titleEl) titleEl.textContent = "➕ เพิ่มผู้ประสานงานฝ่ายจัดการแข่งขัน";
+  if (btnEl) btnEl.textContent = "เพิ่มผู้ประสานงาน";
+  document.getElementById("admCoordCancelEditBtn")?.classList.add("hidden");
+  const card = document.getElementById("admCoordFormCard");
+  if (card) {
+    card.style.border = "";
+    card.style.background = "";
+  }
+}
+
+document.getElementById("admCoordCancelEditBtn")?.addEventListener("click", resetAdminCoordForm);
+
+window.editCoordinator = (id) => {
   const c = (state.coordinators || []).find((x) => x.id === id);
   if (!c) return;
-  const name = prompt("แก้ไขชื่อผู้ประสานงาน:", c.name);
-  if (name === null || !name.trim()) return;
-  const roleTitle = prompt("แก้ไขหน้าที่/ตำแหน่ง:", c.roleTitle || "");
-  if (roleTitle === null) return;
-  const phone = prompt("แก้ไขเบอร์โทร:", c.phone || "");
-  if (phone === null || !phone.trim()) return;
-  const lineId = prompt("แก้ไข LINE ID:", c.lineId || "");
-  if (lineId === null) return;
-  const note = prompt("แก้ไขหมายเหตุ:", c.note || "");
-  if (note === null) return;
-  try {
-    await updateDoc(doc(db, "coordinators", id), {
-      name: name.trim(),
-      roleTitle: roleTitle.trim(),
-      phone: phone.trim(),
-      lineId: lineId.trim(),
-      note: note.trim(),
-    });
-    showToast("แก้ไขข้อมูลผู้ประสานงานเรียบร้อย", "success");
-  } catch (err) {
-    showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
+  state.editingCoordId = id;
+  document.getElementById("coordName").value = c.name || "";
+  document.getElementById("coordRole").value = c.roleTitle || "";
+  document.getElementById("coordPhone").value = c.phone || "";
+  document.getElementById("coordLine").value = c.lineId || "";
+  document.getElementById("coordNote").value = c.note || "";
+  const titleEl = document.getElementById("admCoordFormTitle");
+  const btnEl = document.getElementById("admCoordSubmitBtn");
+  if (titleEl) titleEl.textContent = `✏️ แก้ไขผู้ประสานงาน (${c.name})`;
+  if (btnEl) btnEl.textContent = "💾 บันทึกการแก้ไข";
+  document.getElementById("admCoordCancelEditBtn")?.classList.remove("hidden");
+  const card = document.getElementById("admCoordFormCard");
+  if (card) {
+    card.style.border = "2px solid #f59e0b";
+    card.style.background = "#fffbeb";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  showToast(`กำลังแก้ไขผู้ประสานงาน: ${c.name}`, "info");
 };
 
 // ==================== 8. STAFF CHAT (ประสานงานเฉพาะเจ้าหน้าที่) ====================
