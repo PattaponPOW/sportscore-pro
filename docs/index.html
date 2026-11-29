@@ -5,7 +5,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128x" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=20261129c" />
 </head>
 
 <body>
@@ -1161,6 +1164,57 @@
                   </label>
                 </div>
               </div>
+              <div class="form-grid" style="align-items:center;">
+                <div class="form-group">
+                  <label>🔤 ฟอนต์เกียรติบัตร</label>
+                  <select id="certFontFamily" class="select-input">
+                    <option value="Sarabun">Sarabun (สารบรรณ - มาตรฐานราชการ)</option>
+                    <option value="Prompt">Prompt (พร้อม - ทันสมัย อ่านง่าย)</option>
+                    <option value="Kanit">Kanit (คณิต - คมชัด โดดเด่น)</option>
+                    <option value="Charm">Charm (ชาร์ม - ลายมือ/อาลักษณ์)</option>
+                    <option value="DEFAULT">ฟอนต์มาตรฐานของเครื่อง</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                    <input type="checkbox" id="certSingleLine" checked /> ล็อกชื่อ/กีฬาให้อยู่ 1 บรรทัด (กันตกแถว)
+                  </label>
+                </div>
+              </div>
+              <div class="form-grid" style="align-items:center;">
+                <div class="form-group">
+                  <label>🔠 ขนาดตัวอักษร (<span id="certFontScaleVal">100</span>%)</label>
+                  <input type="range" id="certFontScale" min="75" max="130" value="100" style="width:100%;" />
+                </div>
+                <div class="form-group">
+                  <label>↕️ ระยะห่างระหว่างบรรทัด (<span id="certRowSpacingVal">100</span>%)</label>
+                  <input type="range" id="certRowSpacing" min="50" max="150" value="100" style="width:100%;" />
+                </div>
+              </div>
+              <div class="form-group" style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+                <label style="margin-bottom:6px;display:block;">✍️ ลายเซ็นอิเล็กทรอนิกส์ (แนะนำไฟล์ .png พื้นหลังโปร่งใส)</label>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;">
+                  <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                    ✒️ อัปโหลดรูปลายเซ็น (.png)
+                    <input type="file" id="certSigUpload" accept="image/*" style="display:none;" />
+                  </label>
+                  <button type="button" class="btn btn-outline btn-sm" id="certClearSigBtn">ลบลายเซ็น</button>
+                  <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.82rem;cursor:pointer;">
+                    <input type="checkbox" id="certShowSig" checked /> แสดงลายเซ็น
+                  </label>
+                  <span id="certSigStatus" class="muted" style="font-size:0.78rem;"></span>
+                </div>
+                <div class="form-grid">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label style="font-size:0.78rem;">ขนาดลายเซ็น (<span id="certSigWidthVal">150</span> px)</label>
+                    <input type="range" id="certSigWidth" min="70" max="260" value="150" style="width:100%;" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label style="font-size:0.78rem;">เลื่อนลายเซ็นขึ้น-ลง (<span id="certSigOffsetVal">0</span> px)</label>
+                    <input type="range" id="certSigOffsetY" min="-50" max="40" value="0" style="width:100%;" />
+                  </div>
+                </div>
+              </div>
               <div class="form-group">
                 <label>ชื่อรายการแข่งขัน</label>
                 <input type="text" id="certEvent" class="text-input"
@@ -1194,6 +1248,7 @@
                   <div class="cert-detail" id="admPrevCertEvent">การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569</div>
                   <div class="cert-date" id="admPrevCertDate">ให้ไว้ ณ วันที่ 27 พฤศจิกายน 2569</div>
                   <div class="cert-sign">
+                    <img id="admPrevCertSigImg" class="cert-sign-img hidden" alt="ลายเซ็น" />
                     <div class="cert-sign-line" id="admPrevCertSigner">ประธานคณะกรรมการจัดการแข่งขัน</div>
                   </div>
                 </div>
@@ -1367,6 +1422,11 @@
             <button type="button" class="btn btn-primary full-width" onclick="printSingleCert()">🖨️ พิมพ์เกียรติบัตรของฉัน</button>
           </div>
 
+          <div id="certAdminModeTabs" class="hidden" style="display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+            <button type="button" class="pill-btn active" id="certAdminModeRefBtn" onclick="setAdminCertMode('referee')">🧑‍⚖️ เกียรติบัตรกรรมการ</button>
+            <button type="button" class="pill-btn" id="certAdminModeSchoolBtn" onclick="setAdminCertMode('school')">🏫 พิมพ์แทนโรงเรียน</button>
+          </div>
+
           <div id="certAdminRefControls" class="hidden">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
               <h3 style="margin:0;">🧑‍⚖️ ออกเกียรติบัตรคณะกรรมการตัดสิน</h3>
@@ -1402,6 +1462,10 @@
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
               <h3 style="margin:0;">🏅 ออกเกียรติบัตร: <span id="certSchoolTitle" style="color:var(--primary);"></span>
               </h3>
+            </div>
+            <div id="certAdminSchoolPickerBox" class="form-group hidden" style="background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:8px 10px;">
+              <label style="color:#1e40af;margin-bottom:4px;display:block;">🔑 แอดมินเลือกโรงเรียนที่จะสั่งพิมพ์แทน:</label>
+              <select id="certAdminSchoolSelect" class="select-input"></select>
             </div>
 
             <div class="form-group">
@@ -1452,6 +1516,12 @@
                 (<span id="certSelectedCount">0</span> คน)</button>
             </div>
           </div>
+
+          <div id="certPdfGuideBox" class="hidden" style="margin-top:12px;background:#fefce8;border:1px solid #fde047;border-radius:8px;padding:10px 12px;font-size:0.78rem;color:#854d0e;line-height:1.45;">
+            <strong>💡 วิธีบันทึกเป็น PDF ให้พื้นหลังติดครบ:</strong><br />
+            1. เลือกเครื่องพิมพ์เป็น <strong>"บันทึกเป็น PDF (Save as PDF)"</strong><br />
+            2. กดตั้งค่าเพิ่มเติม → ติ๊กถูก <strong>☑️ กราฟิกพื้นหลัง (Background graphics)</strong> และเอาติ๊กถูกออกจาก <em>ส่วนหัวและส่วนท้าย (Headers &amp; footers)</em>
+          </div>
         </div>
 
         <div class="certificate-sheet" id="certificatePreview">
@@ -1466,6 +1536,7 @@
             <div class="cert-detail" id="prevCertEvent">การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569</div>
             <div class="cert-date" id="prevCertDate">ให้ไว้ ณ วันที่ 27 พฤศจิกายน 2569</div>
             <div class="cert-sign" id="certSignEl">
+              <img id="prevCertSigImg" class="cert-sign-img hidden" alt="ลายเซ็น" />
               <div class="cert-sign-line" id="prevCertSigner">ประธานคณะกรรมการจัดการแข่งขัน</div>
             </div>
           </div>

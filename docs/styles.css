@@ -830,6 +830,10 @@ body {
 
 /* ==================== CERTIFICATE (เกียรติบัตร) ==================== */
 .certificate-sheet {
+  --cert-scale: 1;
+  --cert-gap-scale: 1;
+  --cert-font: "Sarabun", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--cert-font);
   background: #fffdf7;
   border: 10px double #b45309;
   outline: 3px solid #1e3a8a;
@@ -840,6 +844,7 @@ body {
   color: #1e293b;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
   position: relative;
+  overflow: hidden;
 }
 
 .certificate-sheet.custom-bg {
@@ -873,39 +878,39 @@ body {
 }
 
 .cert-emblem {
-  font-size: 3rem;
-  margin-bottom: 6px;
+  font-size: calc(3rem * var(--cert-scale, 1));
+  margin-bottom: calc(6px * var(--cert-gap-scale, 1));
 }
 
 .cert-title {
-  font-size: 2rem;
+  font-size: calc(2rem * var(--cert-scale, 1));
   font-weight: 800;
   color: #1e3a8a;
   letter-spacing: 1px;
-  margin-bottom: 6px;
+  margin-bottom: calc(6px * var(--cert-gap-scale, 1));
 }
 
 .cert-subtitle {
-  font-size: 1rem;
+  font-size: calc(1rem * var(--cert-scale, 1));
   color: #475569;
-  margin-bottom: 18px;
+  margin-bottom: calc(18px * var(--cert-gap-scale, 1));
 }
 
 .cert-recipient {
-  font-size: 1.75rem;
+  font-size: calc(1.75rem * var(--cert-scale, 1));
   font-weight: 800;
   color: #0f172a;
   border-bottom: 2px dashed #cbd5e1;
   display: inline-block;
   padding: 4px 28px;
-  margin-bottom: 8px;
+  margin-bottom: calc(8px * var(--cert-gap-scale, 1));
 }
 
 .cert-school {
-  font-size: 1.15rem;
+  font-size: calc(1.15rem * var(--cert-scale, 1));
   font-weight: 700;
   color: #1d4ed8;
-  margin-bottom: 16px;
+  margin-bottom: calc(16px * var(--cert-gap-scale, 1));
 }
 
 .cert-award-box {
@@ -915,28 +920,47 @@ body {
   color: #92400e;
   padding: 8px 24px;
   border-radius: 999px;
-  font-size: 1.15rem;
+  font-size: calc(1.15rem * var(--cert-scale, 1));
   font-weight: 800;
-  margin-bottom: 14px;
+  margin-bottom: calc(14px * var(--cert-gap-scale, 1));
 }
 
 .cert-detail {
-  font-size: 1.05rem;
+  font-size: calc(1.05rem * var(--cert-scale, 1));
   color: #334155;
-  margin-bottom: 6px;
+  margin-bottom: calc(6px * var(--cert-gap-scale, 1));
 }
 
 .cert-date {
-  font-size: 0.92rem;
+  font-size: calc(0.92rem * var(--cert-scale, 1));
   color: #64748b;
-  margin-top: 14px;
-  margin-bottom: 28px;
+  margin-top: calc(14px * var(--cert-gap-scale, 1));
+  margin-bottom: calc(20px * var(--cert-gap-scale, 1));
 }
 
 .cert-sign {
-  margin-top: 18px;
+  margin-top: calc(14px * var(--cert-gap-scale, 1));
   display: inline-block;
   min-width: 260px;
+}
+
+.cert-sign-img {
+  display: block;
+  margin: 0 auto -6px;
+  max-height: 90px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.certificate-sheet.is-single-line .cert-recipient,
+.certificate-sheet.is-single-line .cert-school,
+.certificate-sheet.is-single-line .cert-detail {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .cert-sign-line {
