@@ -192,6 +192,12 @@ function getSchool(id) {
   return state.schools.find((s) => s.id === id) || null;
 }
 
+function matchOrderBadge(m) {
+  const ord = m?.matchTime || "-";
+  const approx = m?.approxTime ? ` • 🕒 ${esc(m.approxTime)}` : "";
+  return `<span class="match-order-badge ${m?.status === "LIVE" ? "is-live" : ""}">🏷️ ${esc(ord)}${approx}</span>`;
+}
+
 function getReferee(id) {
   return state.referees.find((r) => r.id === id) || null;
 }
@@ -360,9 +366,12 @@ function renderLiveTab() {
         const isFinal = (m.stage || "").includes("ชิงชนะเลิศ");
         return `
         <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
-          <div class="match-top">
-            <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            ${matchOrderBadge(m)}
             ${statusBadge(m.status)}
+          </div>
+          <div class="match-top" style="margin-bottom:8px;">
+            <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
           </div>
           <div class="track-public-lanes">
             ${sortedLanes
@@ -426,9 +435,12 @@ function renderLiveTab() {
           : "";
       return `
       <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
-        <div class="match-top">
-          <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          ${matchOrderBadge(m)}
           ${statusBadge(m.status)}
+        </div>
+        <div class="match-top" style="margin-bottom:8px;">
+          <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
         </div>
         <div class="match-teams">
           <div class="match-team ${winA ? "winner" : ""}">
@@ -1181,12 +1193,13 @@ function renderRefMatchList() {
           const trackFilled = isTrack ? (m.lanes || []).filter((l) => l.schoolId || l.athleteName).length : 0;
           return `
       <div class="ref-match-item ${m.id === state.selectedMatchId ? "selected" : ""}" onclick="selectRefMatch('${m.id}')">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <span style="font-size:0.8rem;font-weight:700;">${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage)}</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          ${matchOrderBadge(m)}
           ${statusBadge(m.status)}
         </div>
+        <div style="font-size:0.8rem;font-weight:700;color:var(--primary);margin-bottom:3px;">${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage)}</div>
         <div style="font-weight:700;">${isTrack ? `🏃‍♂️ กรีฑา ${trackFilled} ลู่วิ่ง` : `${esc(teamLabel(m, "A"))} (${m.scoreA ?? 0}) vs (${m.scoreB ?? 0}) ${esc(teamLabel(m, "B"))}`}</div>
-        <div class="muted" style="font-size:0.78rem;">${esc(m.matchDate)} ${esc(m.matchTime)}${m.approxTime ? ` (${esc(m.approxTime)})` : ""}${m.venue ? ` • ${esc(m.venue)}` : ""}</div>
+        <div class="muted" style="font-size:0.78rem;">📅 ${esc(m.matchDate)}${m.venue ? ` • 📍 ${esc(m.venue)}` : ""}</div>
         ${
           m.status === "LIVE" && m.activeRefereeId
             ? `<div style="margin-top:5px;">${
@@ -1249,7 +1262,10 @@ function syncActiveRefConsole(matchObj) {
   const curRef = getCurrentRefIdentity();
   document.getElementById("consoleSport").textContent = `${sp.icon} ${sp.name}`;
   document.getElementById("consoleStage").textContent = m.stage;
-  document.getElementById("consoleVenue").textContent = `${m.venue ? `${m.venue} ` : ""}(${m.matchTime}${m.approxTime ? ` • ${m.approxTime}` : ""})`;
+  const venueEl = document.getElementById("consoleVenue");
+  if (venueEl) {
+    venueEl.innerHTML = `<span class="match-order-badge ${m.status === "LIVE" ? "is-live" : ""}">🏷️ ${esc(m.matchTime || "-")}${m.approxTime ? ` • 🕒 ${esc(m.approxTime)}` : ""}</span>${m.venue ? ` <span style="margin-left:4px;">📍 ${esc(m.venue)}</span>` : ""}`;
+  }
   const activeRefEl = document.getElementById("consoleActiveRef");
   const assignedRef = m.refereeId ? getReferee(m.refereeId) : null;
   if (activeRefEl) {
