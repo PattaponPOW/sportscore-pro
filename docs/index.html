@@ -231,7 +231,20 @@
 
         <div class="two-col-grid">
           <div class="card">
-            <h3>📋 เลือกคู่ที่กำลังตัดสิน</h3>
+            <h3>📋 เลือกคู่ที่กำลังตัดสิน <span id="refMatchCountLabel" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
+            <div class="form-grid" style="margin-bottom:8px;">
+              <select id="refTypeFilter" class="select-input">
+                <option value="ALL">🏅 ทุกประเภทกีฬา</option>
+                <option value="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</option>
+                <option value="TEAM">⚽ กีฬาประเภททีม</option>
+              </select>
+              <select id="refGenderFilter" class="select-input">
+                <option value="ALL">👥 ทุกเพศ</option>
+                <option value="ชาย">👦 ชาย</option>
+                <option value="หญิง">👧 หญิง</option>
+                <option value="ผสม">🤝 ผสม/รวม</option>
+              </select>
+            </div>
             <div class="form-grid" style="margin-bottom:8px;">
               <select id="refSportFilter" class="select-input">
                 <option value="ALL">ทุกชนิดกีฬา</option>
@@ -243,11 +256,12 @@
               </select>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
-              <input type="text" id="refSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / รุ่น / สนาม..." style="flex:1;min-width:150px;" />
+              <input type="text" id="refSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / รุ่น / สนาม..." style="flex:1;min-width:140px;" />
               <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.84rem;font-weight:600;cursor:pointer;white-space:nowrap;background:#f8fafc;border:1px solid var(--border);padding:7px 10px;border-radius:8px;">
                 <input type="checkbox" id="refOnlyMineCheckbox" />
                 <span>👤 เฉพาะคู่ของฉัน</span>
               </label>
+              <button type="button" id="refFilterResetBtn" class="btn btn-outline btn-sm" style="white-space:nowrap;">↺ ล้าง</button>
             </div>
             <div id="refMatchList" class="ref-match-list"></div>
           </div>
@@ -1832,7 +1846,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261130g"></script>
+  <script type="module" src="./app.js?v=20261130h"></script>
 </body>
 
 </html>

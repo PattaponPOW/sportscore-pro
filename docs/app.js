@@ -323,14 +323,7 @@ function populateDropdowns() {
       .join("");
   }
 
-  const refSportSel = document.getElementById("refSportFilter");
-  if (refSportSel) {
-    const prevRef = refSportSel.value || "ALL";
-    refSportSel.innerHTML =
-      `<option value="ALL">ทุกชนิดกีฬา</option>` +
-      state.sports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
-    if ([...refSportSel.options].some((o) => o.value === prevRef)) refSportSel.value = prevRef;
-  }
+  populateRefSportFilterOptions();
 
   const scCoordSel = document.getElementById("scCoordSport");
   if (scCoordSel) {
@@ -1352,21 +1345,81 @@ function getCurrentRefIdentity() {
   };
 }
 
+function matchesSportGender(sp, genderFilter) {
+  if (!genderFilter || genderFilter === "ALL") return true;
+  const text = `${sp?.category || ""} ${sp?.name || ""}`;
+  const isMixed = text.includes("ชาย-หญิง") || text.includes("ผสม") || text.includes("รวม");
+  if (genderFilter === "ผสม") {
+    return isMixed || (!text.includes("ชาย") && !text.includes("หญิง"));
+  }
+  if (genderFilter === "ชาย") {
+    return text.includes("ชาย") && !isMixed;
+  }
+  if (genderFilter === "หญิง") {
+    return text.includes("หญิง") && !isMixed;
+  }
+  return text.includes(genderFilter);
+}
+
+function populateRefSportFilterOptions() {
+  const refSportSel = document.getElementById("refSportFilter");
+  if (!refSportSel) return;
+  const typeFilter = document.getElementById("refTypeFilter")?.value || "ALL";
+  const genderFilter = document.getElementById("refGenderFilter")?.value || "ALL";
+  const prevRef = refSportSel.value || "ALL";
+
+  const matchingSports = (state.sports || []).filter((s) => {
+    const sType = s.sportType || "TEAM";
+    if (typeFilter !== "ALL" && sType !== typeFilter) return false;
+    if (!matchesSportGender(s, genderFilter)) return false;
+    return true;
+  });
+
+  const trackSports = matchingSports.filter((s) => (s.sportType || "TEAM") === "TRACK");
+  const teamSports = matchingSports.filter((s) => (s.sportType || "TEAM") !== "TRACK");
+
+  let optionsHtml = `<option value="ALL">🏅 ทุกชนิดกีฬา (${matchingSports.length})</option>`;
+  if (trackSports.length) {
+    optionsHtml +=
+      `<optgroup label="🏃‍♂️ กรีฑา (ลู่วิ่ง)">` +
+      trackSports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("") +
+      `</optgroup>`;
+  }
+  if (teamSports.length) {
+    optionsHtml +=
+      `<optgroup label="⚽ กีฬาประเภททีม">` +
+      teamSports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("") +
+      `</optgroup>`;
+  }
+
+  refSportSel.innerHTML = optionsHtml;
+  if ([...refSportSel.options].some((o) => o.value === prevRef)) {
+    refSportSel.value = prevRef;
+  } else {
+    refSportSel.value = "ALL";
+  }
+}
+
 function renderRefMatchList() {
   const listEl = document.getElementById("refMatchList");
   if (!listEl) return;
+  const typeFilter = document.getElementById("refTypeFilter")?.value || "ALL";
+  const genderFilter = document.getElementById("refGenderFilter")?.value || "ALL";
   const sportFilter = document.getElementById("refSportFilter")?.value || "ALL";
   const statusFilter = document.getElementById("refStatusFilter")?.value || "ACTIVE";
   const onlyMine = Boolean(document.getElementById("refOnlyMineCheckbox")?.checked);
   const searchQuery = (document.getElementById("refSearchInput")?.value || "").trim().toLowerCase();
   const curRef = getCurrentRefIdentity();
   const filtered = state.matches.filter((m) => {
+    const sp = getSport(m.sportId);
+    const mType = m.matchType || sp.sportType || "TEAM";
+    if (typeFilter !== "ALL" && mType !== typeFilter) return false;
+    if (!matchesSportGender(sp, genderFilter)) return false;
     if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
     if (statusFilter === "ACTIVE" && m.status === "FINISHED") return false;
     if (statusFilter === "FINISHED" && m.status !== "FINISHED") return false;
     if (onlyMine && curRef.id && m.refereeId !== curRef.id && m.activeRefereeId !== curRef.id) return false;
     if (searchQuery) {
-      const sp = getSport(m.sportId);
       const laneTxt = m.matchType === "TRACK"
         ? (m.lanes || []).map((l) => `${getSchool(l.schoolId)?.shortName || ""} ${getSchool(l.schoolId)?.name || ""} ${l.athleteName || ""}`).join(" ")
         : "";
@@ -1375,6 +1428,8 @@ function renderRefMatchList() {
     }
     return true;
   });
+  const countEl = document.getElementById("refMatchCountLabel");
+  if (countEl) countEl.textContent = `(${filtered.length} คู่)`;
   listEl.innerHTML = filtered.length
     ? filtered
         .map((m) => {
@@ -1390,7 +1445,7 @@ function renderRefMatchList() {
           ${matchOrderBadge(m)}
           ${statusBadge(m.status)}
         </div>
-        <div style="font-size:0.8rem;font-weight:700;color:var(--primary);margin-bottom:3px;">${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage)}</div>
+        <div style="font-size:0.8rem;font-weight:700;color:var(--primary);margin-bottom:3px;">${esc(sp.icon)} ${esc(sp.name)}${sp.category ? ` <span class="muted" style="font-weight:500;">(${esc(sp.category)})</span>` : ""} • ${esc(m.stage)}</div>
         <div style="font-weight:700;">${isTrack ? `🏃‍♂️ กรีฑา ${trackFilled} ลู่วิ่ง` : `${esc(teamLabel(m, "A"))} (${m.scoreA ?? 0}) vs (${m.scoreB ?? 0}) ${esc(teamLabel(m, "B"))}`}</div>
         <div class="muted" style="font-size:0.78rem;">📅 ${esc(m.matchDate)}${m.venue ? ` • 📍 ${esc(m.venue)}` : ""}</div>
         ${
@@ -1415,10 +1470,28 @@ function renderRefMatchList() {
     : `<div class="empty-state">ไม่พบคู่แข่งขันในหมวดที่เลือก</div>`;
 }
 
+document.getElementById("refTypeFilter")?.addEventListener("change", () => {
+  populateRefSportFilterOptions();
+  renderRefMatchList();
+});
+document.getElementById("refGenderFilter")?.addEventListener("change", () => {
+  populateRefSportFilterOptions();
+  renderRefMatchList();
+});
 document.getElementById("refSportFilter")?.addEventListener("change", renderRefMatchList);
 document.getElementById("refStatusFilter")?.addEventListener("change", renderRefMatchList);
 document.getElementById("refSearchInput")?.addEventListener("input", renderRefMatchList);
 document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", renderRefMatchList);
+document.getElementById("refFilterResetBtn")?.addEventListener("click", () => {
+  if (document.getElementById("refTypeFilter")) document.getElementById("refTypeFilter").value = "ALL";
+  if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = "ALL";
+  if (document.getElementById("refStatusFilter")) document.getElementById("refStatusFilter").value = "ACTIVE";
+  if (document.getElementById("refSearchInput")) document.getElementById("refSearchInput").value = "";
+  if (document.getElementById("refOnlyMineCheckbox")) document.getElementById("refOnlyMineCheckbox").checked = false;
+  populateRefSportFilterOptions();
+  if (document.getElementById("refSportFilter")) document.getElementById("refSportFilter").value = "ALL";
+  renderRefMatchList();
+});
 
 window.selectRefMatch = async (matchId) => {
   const m = state.matches.find((x) => x.id === matchId);
