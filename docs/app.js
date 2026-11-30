@@ -6934,3 +6934,166 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
     showToast("ดึงทีมเข้ารอบไม่สำเร็จ: " + err.message, "error");
   }
 });
+
+document.getElementById("admAutoCreateTrackFinalBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้น", "error");
+  const filterSportName = document.getElementById("admMatchFilterSport")?.value || "";
+  const trackBySport = {};
+  state.matches.forEach((m) => {
+    if (m.matchType !== "TRACK") return;
+    if (filterSportName && getSport(m.sportId).name !== filterSportName) return;
+    if (!trackBySport[m.sportId]) trackBySport[m.sportId] = [];
+    trackBySport[m.sportId].push(m);
+  });
+
+  const sportIds = Object.keys(trackBySport);
+  if (!sportIds.length) {
+    return showToast("ไม่พบรายการแข่งขันกรีฑา (ลู่วิ่ง) ในระบบ", "info");
+  }
+
+  const actions = [];
+  const warnings = [];
+  const previewLines = [];
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  for (const sportId of sportIds) {
+    const sp = getSport(sportId);
+    const spLabel = `${sp.name}${sp.category ? ` (${sp.category})` : ""}`;
+    const list = trackBySport[sportId];
+    const heats = list.filter((m) => !(m.stage || "").includes("ชิงชนะเลิศ"));
+    const finals = list.filter((m) => (m.stage || "").includes("ชิงชนะเลิศ"));
+
+    if (!heats.length) continue;
+
+    const filledFinal = finals.find((f) => (f.lanes || []).some((l) => l.schoolId || l.athleteName));
+    if (filledFinal) {
+      warnings.push(`${spLabel}: มีรอบชิงชนะเลิศและรายชื่อนักกีฬาแล้ว`);
+      continue;
+    }
+
+    const unfinished = heats.filter((h) => h.status !== "FINISHED").length;
+    if (unfinished > 0) {
+      warnings.push(`${spLabel}: รอบคัดเลือกยังแข่งไม่ครบ (เหลือ ${unfinished} ฮีท)`);
+      continue;
+    }
+
+    const qualifiers = [];
+    heats.forEach((h) => {
+      (h.lanes || [])
+        .filter((l) => l.qualified && (l.dqStatus || "OK") === "OK" && (l.schoolId || l.athleteName))
+        .sort((a, b) => (a.rank || 99) - (b.rank || 99))
+        .forEach((l) => {
+          qualifiers.push({ schoolId: l.schoolId || "", athleteName: l.athleteName || "" });
+        });
+    });
+
+    if (qualifiers.length < 2) {
+      warnings.push(`${spLabel}: มีผู้ผ่านเข้ารอบเพียง ${qualifiers.length} คน (ต้องมีอย่างน้อย 2 คน)`);
+      continue;
+    }
+
+    if (qualifiers.length > 10) {
+      warnings.push(`${spLabel}: มีผู้เข้ารอบ ${qualifiers.length} คน (เกิน 10 ลู่ — ระบบตัดมาให้ 10 คนแรก)`);
+    }
+
+    const selected = qualifiers.slice(0, 10);
+    for (let i = selected.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [selected[i], selected[j]] = [selected[j], selected[i]];
+    }
+
+    const finalLanes = selected.map((q, idx) => ({
+      lane: idx + 1,
+      schoolId: q.schoolId || "",
+      athleteName: q.athleteName || "",
+      timeStr: "",
+      rank: null,
+      dqStatus: "OK",
+      qualified: false,
+    }));
+
+    const lastHeat = heats[heats.length - 1];
+    const emptyFinal = finals[0] || null;
+    const laneNames = finalLanes.map((l) => {
+      const sc = l.schoolId ? getSchool(l.schoolId) : null;
+      return `ลู่ ${l.lane}: ${sc ? sc.shortName : l.athleteName}`;
+    });
+
+    if (emptyFinal) {
+      actions.push({
+        type: "update",
+        id: emptyFinal.id,
+        spLabel,
+        payload: {
+          laneCount: finalLanes.length,
+          lanes: finalLanes,
+        },
+      });
+      previewLines.push(`• [อัปเดต] ${spLabel} (${finalLanes.length} ลู่สุ่มแล้ว: ${laneNames.slice(0, 3).join(", ")}${finalLanes.length > 3 ? "..." : ""})`);
+    } else {
+      actions.push({
+        type: "create",
+        spLabel,
+        payload: {
+          sportId,
+          matchDate: lastHeat.matchDate || todayStr,
+          matchTime: "ตามกำหนดการ",
+          approxTime: "",
+          venue: lastHeat.venue || "",
+          stage: "รอบชิงชนะเลิศ",
+          refereeId: lastHeat.refereeId || null,
+          matchType: "TRACK",
+          laneCount: finalLanes.length,
+          qualifyTopN: Math.max(1, Math.min(8, finalLanes.length)),
+          lanes: finalLanes,
+          schoolAId: null,
+          schoolBId: null,
+          placeholderA: "",
+          placeholderB: "",
+          scoreA: 0,
+          scoreB: 0,
+          periodInfo: "",
+          notes: "",
+          status: "UPCOMING",
+          winnerSchoolId: null,
+        },
+      });
+      previewLines.push(`• [สร้างใหม่] ${spLabel} (${finalLanes.length} ลู่สุ่มแล้ว: ${laneNames.slice(0, 3).join(", ")}${finalLanes.length > 3 ? "..." : ""})`);
+    }
+  }
+
+  if (!actions.length) {
+    const warnMsg = warnings.length ? "\n\nสาเหตุ:\n- " + warnings.slice(0, 8).join("\n- ") : "";
+    return alert(`⏳ ยังไม่พบรายการกรีฑาที่พร้อมสร้างรอบชิงชนะเลิศ${warnMsg}`);
+  }
+
+  const warnText = warnings.length ? `\n\n⚠️ รายการที่ข้าม:\n- ${warnings.slice(0, 5).join("\n- ")}` : "";
+  if (
+    !confirm(
+      `🏃‍♂️ พบรายการกรีฑาที่พร้อมจัดรอบชิงชนะเลิศ ${actions.length} รายการ:\n\n${previewLines.slice(0, 10).join("\n")}${previewLines.length > 10 ? `\n...และอีก ${previewLines.length - 10} รายการ` : ""}${warnText}\n\nระบบจะดึงผู้เข้ารอบลงลู่วิ่งและสุ่มลู่ให้อัตโนมัติ\nยืนยันสร้างรอบชิงชนะเลิศทันทีหรือไม่?`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    for (const act of actions) {
+      if (act.type === "update") {
+        batch.update(doc(db, "matches", act.id), act.payload);
+      } else {
+        batch.set(doc(collection(db, "matches")), act.payload);
+      }
+    }
+    await batch.commit();
+    logAuditEvent(
+      "AUTO_CREATE_TRACK_FINALS",
+      "matches",
+      actions.map((a) => a.spLabel).join(", "),
+      `สร้าง/อัปเดตรอบชิงชนะเลิศกรีฑาอัตโนมัติ ${actions.length} รายการ`
+    );
+    showToast(`🏃‍♂️ สร้างรอบชิงชนะเลิศกรีฑาสำเร็จ ${actions.length} รายการ!`, "success");
+  } catch (err) {
+    showToast("สร้างรอบชิงฯ กรีฑาไม่สำเร็จ: " + err.message, "error");
+  }
+});
