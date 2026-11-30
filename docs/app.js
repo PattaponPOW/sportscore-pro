@@ -1971,6 +1971,20 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
 
   if (m && m.matchType === "TRACK") {
     const lanes = collectRefTrackLanesFromDOM(m);
+    if (status === "FINISHED" && !isAutoSave) {
+      const rankFreq = {};
+      lanes.forEach((l) => {
+        if ((l.dqStatus || "OK") === "OK" && l.rank) {
+          rankFreq[l.rank] = (rankFreq[l.rank] || 0) + 1;
+        }
+      });
+      const dupRanks = Object.keys(rankFreq).filter((r) => rankFreq[r] > 1);
+      if (dupRanks.length > 0) {
+        if (!confirm(`⚠️ พบอันดับที่ซ้ำกันในฮีทนี้ (อันดับที่ ${dupRanks.join(", ")})\n\nหากไม่ใช่กรณีเข้าเส้นชัยเสมอกัน แนะนำให้กด "ยกเลิก" เพื่อแก้ไขอันดับก่อน\nต้องการยืนยันบันทึกผลเลยหรือไม่?`)) {
+          return;
+        }
+      }
+    }
     const qualifyTopN = Number(document.getElementById("refTrackQualifyN")?.value || m.qualifyTopN || 3);
     const top1 = lanes.find((l) => l.rank === 1 && (l.dqStatus || "OK") === "OK");
     const winnerSchoolId = top1?.schoolId || null;
@@ -5457,12 +5471,26 @@ function recalculateTrackLanes(autoRankFromTimes) {
     }
   }
 
+  const rankCounts = {};
   rows.forEach((row) => {
     const dq = row.querySelector(".ref-lane-dq")?.value || "OK";
     const rank = Number(row.querySelector(".ref-lane-rank")?.value || 0);
+    if (dq === "OK" && rank > 0) rankCounts[rank] = (rankCounts[rank] || 0) + 1;
+  });
+
+  rows.forEach((row) => {
+    const dq = row.querySelector(".ref-lane-dq")?.value || "OK";
+    const rankSel = row.querySelector(".ref-lane-rank");
+    const rank = Number(rankSel?.value || 0);
     const qualChk = row.querySelector(".ref-lane-qual");
     if (qualChk && !isFinal) {
       qualChk.checked = dq === "OK" && rank > 0 && rank <= qualifyTopN;
+    }
+    if (rankSel) {
+      const isDup = dq === "OK" && rank > 0 && rankCounts[rank] > 1;
+      rankSel.style.borderColor = isDup ? "#dc2626" : "";
+      rankSel.style.background = isDup ? "#fef2f2" : "";
+      rankSel.title = isDup ? `⚠️ อันดับที่ ${rank} ซ้ำกันหลายลู่` : "";
     }
     row.classList.toggle("is-dq", dq !== "OK");
     row.classList.toggle("is-qualified", dq === "OK" && !!qualChk?.checked);
