@@ -6325,41 +6325,134 @@ document.getElementById("admAuditSearchInput")?.addEventListener("input", render
 
 const BACKUP_COLLECTIONS = ["sports", "schools", "referees", "matches", "athletes", "coordinators", "sport_coordinators", "settings"];
 
+async function exportAllDataAsJsonBackup(prefix = "sportscore-backup") {
+  const collectionsData = {};
+  let totalDocs = 0;
+  for (const colName of BACKUP_COLLECTIONS) {
+    const snap = await getDocs(collection(db, colName));
+    collectionsData[colName] = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
+    totalDocs += snap.docs.length;
+  }
+  const backupPayload = {
+    app: "SportScore Pro",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    exportedBy: state.user?.email || state.user?.uid || "admin",
+    totalDocs,
+    collections: collectionsData,
+  };
+  const jsonStr = JSON.stringify(backupPayload, null, 2);
+  const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const fileName = `${prefix}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}.json`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  return { fileName, totalDocs };
+}
+
 document.getElementById("admExportBackupBtn")?.addEventListener("click", async () => {
   if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้นที่สำรองข้อมูลได้", "error");
   const statusEl = document.getElementById("admBackupStatus");
   try {
     if (statusEl) statusEl.textContent = "⏳ กำลังดึงข้อมูลทั้งหมดจาก Firestore...";
-    const collectionsData = {};
-    let totalDocs = 0;
-    for (const colName of BACKUP_COLLECTIONS) {
-      const snap = await getDocs(collection(db, colName));
-      collectionsData[colName] = snap.docs.map((d) => ({ _id: d.id, ...d.data() }));
-      totalDocs += snap.docs.length;
-    }
-    const backupPayload = {
-      app: "SportScore Pro",
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      exportedBy: state.user?.email || state.user?.uid || "admin",
-      totalDocs,
-      collections: collectionsData,
-    };
-    const jsonStr = JSON.stringify(backupPayload, null, 2);
-    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, "0");
-    const fileName = `sportscore-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}.json`;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = fileName;
-    a.click();
+    const { fileName, totalDocs } = await exportAllDataAsJsonBackup("sportscore-backup");
     if (statusEl) statusEl.textContent = `✅ สำรองข้อมูลสำเร็จ (${totalDocs} รายการ) -> ${fileName}`;
     logAuditEvent("BACKUP_RESTORE", "backup", fileName, `ดาวน์โหลดไฟล์สำรองข้อมูล (${totalDocs} รายการ)`);
     showToast(`ดาวน์โหลดไฟล์สำรองข้อมูล (${totalDocs} รายการ) เรียบร้อย!`, "success");
   } catch (err) {
     if (statusEl) statusEl.textContent = `❌ สำรองข้อมูลไม่สำเร็จ: ${err.message}`;
     showToast("สำรองข้อมูลไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+document.getElementById("admResetMatchesBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้นที่ล้างผลทดสอบได้", "error");
+  const confirmInput = document.getElementById("admResetConfirmInput");
+  const statusEl = document.getElementById("admBackupStatus");
+  const typed = (confirmInput?.value || "").trim();
+  if (typed !== "RESET") {
+    confirmInput?.focus();
+    return showToast('กรุณาพิมพ์คำว่า "RESET" (ตัวพิมพ์ใหญ่ทั้งหมด) ในช่องยืนยันก่อนกดปุ่ม', "error");
+  }
+  const matches = state.matches || [];
+  if (!matches.length) {
+    return showToast("ยังไม่มีรายการแข่งขันในระบบ", "info");
+  }
+  if (
+    !confirm(
+      `⚠️ ยืนยันคืนค่าการแข่งขันทั้งหมด (${matches.length} คู่) กลับเป็น "รอแข่งขัน (UPCOMING)"?\n\n- คะแนน, เซ็ต, เวลา/อันดับวิ่ง, การเช็กชื่อ และผลจับสลากสาย จะถูกล้างทั้งหมด\n- รายชื่อโรงเรียน, กีฬา, กรรมการ, นักกีฬา และตารางลู่วิ่งจะยังคงอยู่ครบ\n- ระบบจะดาวน์โหลดไฟล์สำรองข้อมูล (.json) เก็บไว้ให้ก่อนเริ่มรีเซ็ตอัตโนมัติ\n\nต้องการดำเนินการต่อหรือไม่?`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    if (statusEl) statusEl.textContent = "🛡️ กำลังสำรองข้อมูลอัตโนมัติก่อนรีเซ็ต...";
+    const { fileName } = await exportAllDataAsJsonBackup("sportscore-pre-reset-backup");
+
+    if (statusEl) statusEl.textContent = `⏳ กำลังรีเซ็ตการแข่งขัน ${matches.length} คู่...`;
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < matches.length; i += CHUNK_SIZE) {
+      const chunk = matches.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      chunk.forEach((m) => {
+        const ref = doc(db, "matches", m.id);
+        const baseReset = {
+          status: "UPCOMING",
+          activeRefereeId: null,
+          activeRefereeName: null,
+          lastUpdatedById: null,
+          lastUpdatedByName: null,
+          finishedAtMs: null,
+          checkedInA: false,
+          checkedInB: false,
+          winnerSchoolId: null,
+        };
+        if (m.matchType === "TRACK") {
+          const resetLanes = (m.lanes || []).map((l) => ({
+            ...l,
+            timeStr: "",
+            timeMs: null,
+            rank: null,
+            dqStatus: "OK",
+            dqNote: "",
+            qualified: false,
+          }));
+          batch.update(ref, {
+            ...baseReset,
+            lanes: resetLanes,
+          });
+        } else {
+          const teamReset = {
+            ...baseReset,
+            scoreA: 0,
+            scoreB: 0,
+            sets: [],
+            curSetNum: 1,
+            curSetPtsA: 0,
+            curSetPtsB: 0,
+            walkover: false,
+            periodInfo: "",
+          };
+          if (m.placeholderA) teamReset.schoolAId = null;
+          if (m.placeholderB) teamReset.schoolBId = null;
+          batch.update(ref, teamReset);
+        }
+      });
+      await batch.commit();
+    }
+
+    await setDoc(doc(db, "settings", "groupTieDraws"), { draws: {} });
+    if (confirmInput) confirmInput.value = "";
+    if (statusEl) statusEl.textContent = `✅ คืนค่าการแข่งขันทั้งหมด ${matches.length} คู่เรียบร้อย (สำรองไว้ที่ ${fileName})`;
+    logAuditEvent("RESET_MATCHES", "matches", "all", `คืนค่าการแข่งขันทั้งหมด ${matches.length} คู่กลับเป็น UPCOMING`);
+    showToast(`🔄 คืนค่าการแข่งขันทั้งหมด ${matches.length} คู่เรียบร้อย!`, "success");
+  } catch (err) {
+    if (statusEl) statusEl.textContent = `❌ รีเซ็ตไม่สำเร็จ: ${err.message}`;
+    showToast("รีเซ็ตไม่สำเร็จ: " + err.message, "error");
   }
 });
 

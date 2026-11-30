@@ -1367,6 +1367,18 @@
                   </div>
                 </div>
                 <div id="admBackupStatus" class="muted" style="font-size:0.86rem;"></div>
+                <div style="border-top:2px dashed #fca5a5;margin-top:6px;padding:12px;background:#fef2f2;border-radius:10px;">
+                  <label style="display:block;font-weight:700;color:#991b1b;margin-bottom:4px;">🔄 รีเซ็ตผลการแข่งขันทั้งหมด (ล้างผลหลังทดสอบระบบ)</label>
+                  <p style="font-size:0.82rem;color:#7f1d1d;margin-bottom:10px;line-height:1.45;">
+                    ระบบจะคืนค่าทุกคู่กลับเป็น <strong>รอแข่งขัน (UPCOMING)</strong>, ล้างคะแนน, ล้างเวลา/อันดับวิ่ง, ล้างผลจับสลากสาย และล้างชื่อทีมรอบไขว้
+                    (<strong>ไม่ลบ</strong> โรงเรียน, กีฬา, กรรมการ, นักกีฬา และตารางลู่วิ่ง)
+                    <br />🛡️ ระบบจะดาวน์โหลดไฟล์สำรองข้อมูลให้อัตโนมัติ 1 ไฟล์ก่อนล้างทุกครั้ง
+                  </p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <input type="text" id="admResetConfirmInput" class="text-input" placeholder="พิมพ์คำว่า RESET เพื่อยืนยัน" style="flex:1;min-width:180px;border-color:#fca5a5;background:#fff;" />
+                    <button type="button" class="btn btn-danger" id="admResetMatchesBtn">🔄 ล้างผลทดสอบทั้งหมด</button>
+                  </div>
+                </div>
               </div>
             </div>
 
