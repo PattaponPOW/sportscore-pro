@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261130b" />
+  <link rel="stylesheet" href="./styles.css?v=20261130c" />
 </head>
 
 <body>
@@ -85,6 +85,12 @@
         </div>
       </div>
 
+      <div id="liveTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:12px;">
+        <button type="button" class="pill-btn active" data-type="ALL">🏅 ทุกประเภท</button>
+        <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</button>
+        <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาประเภททีม</button>
+      </div>
+
       <div id="liveStatsBar" class="stats-bar"></div>
       <div id="matchesGrid" class="matches-grid"></div>
 
@@ -145,6 +151,11 @@
                 (คู่ต่อไปลงแข่งขันต่อเนื่องจากคู่ก่อนหน้า)</p>
             </div>
             <div id="dateTabs" class="pill-tabs"></div>
+          </div>
+          <div id="schedDailyTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:10px;">
+            <button type="button" class="pill-btn active" data-type="ALL">🏅 ทุกประเภท</button>
+            <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</button>
+            <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาประเภททีม</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
             <select id="schedDailySportFilter" class="select-input" style="width:auto;min-width:190px;">
@@ -232,12 +243,13 @@
         <div class="two-col-grid">
           <div class="card">
             <h3>📋 เลือกคู่ที่กำลังตัดสิน <span id="refMatchCountLabel" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:8px;">
-              <select id="refTypeFilter" class="select-input">
-                <option value="ALL">🏅 ทุกประเภทกีฬา</option>
-                <option value="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</option>
-                <option value="TEAM">⚽ กีฬาประเภททีม</option>
-              </select>
+            <div id="refTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:8px;">
+              <button type="button" class="pill-btn active" data-type="ALL">🏅 ทุกประเภท</button>
+              <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา</button>
+              <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาประเภททีม</button>
+            </div>
+            <div id="refMainSportPills" class="pill-tabs quick-filter-pills quick-sub-pills" style="margin-bottom:10px;"></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:8px;">
               <select id="refLevelFilter" class="select-input">
                 <option value="ALL">🎓 ทุกช่วงชั้น / รุ่น</option>
               </select>
@@ -246,11 +258,6 @@
                 <option value="ชาย">👦 ชาย</option>
                 <option value="หญิง">👧 หญิง</option>
                 <option value="ผสม">🤝 ผสม/รวม</option>
-              </select>
-            </div>
-            <div class="form-grid" style="margin-bottom:8px;">
-              <select id="refSportFilter" class="select-input">
-                <option value="ALL">ทุกชนิดกีฬา</option>
               </select>
               <select id="refStatusFilter" class="select-input">
                 <option value="ACTIVE">รอแข่ง &amp; กำลังแข่ง (LIVE)</option>
@@ -1866,7 +1873,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261130k"></script>
+  <script type="module" src="./app.js?v=20261130l"></script>
 </body>
 
 </html>

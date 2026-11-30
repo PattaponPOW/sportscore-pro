@@ -1840,3 +1840,23 @@ body {
     gap: 6px;
   }
 }
+
+/* ==================== QUICK FILTER PILLS ==================== */
+.quick-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-sub-pills .pill-btn {
+  font-size: 0.8rem;
+  padding: 5px 11px;
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+.quick-sub-pills .pill-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}

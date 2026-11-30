@@ -452,6 +452,26 @@ function formatShortThaiDate(dateStr) {
   return new Date(y, m - 1, d).toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 }
 
+function getInitialRefFilterState() {
+  try {
+    const raw = localStorage.getItem("sportscore_ref_filters_v1");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        type: parsed.type || "ALL",
+        mainSport: parsed.mainSport || "ALL",
+        level: parsed.level || "ALL",
+        gender: parsed.gender || "ALL",
+        status: parsed.status || "ACTIVE",
+        onlyMine: Boolean(parsed.onlyMine),
+      };
+    }
+  } catch (_) {}
+  return { type: "ALL", mainSport: "ALL", level: "ALL", gender: "ALL", status: "ACTIVE", onlyMine: false };
+}
+
+const refSavedFilters = getInitialRefFilterState();
+
 window.setLiveStatusQuickFilter = (nextStatus) => {
   const sel = document.getElementById("liveStatusFilter");
   if (!sel) return;
@@ -484,8 +504,12 @@ function renderLiveTab() {
   `;
 
   const statusOrder = { LIVE: 0, UPCOMING: 1, FINISHED: 2 };
+  const liveType = document.querySelector("#liveTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const filtered = state.matches
     .filter((m) => {
+      const sp = getSport(m.sportId);
+      const mType = m.matchType || sp.sportType || "TEAM";
+      if (liveType !== "ALL" && mType !== liveType) return false;
       if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
       if (statusFilter !== "ALL" && m.status !== statusFilter) return false;
       if (searchQuery) {
@@ -897,8 +921,12 @@ window.clearGroupTieDraw = async (sportId, stage) => {
 
 function getFilteredScheduleMatches() {
   const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
+  const dailyType = document.querySelector("#schedDailyTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const search = (document.getElementById("schedDailySearch")?.value || "").trim().toLowerCase();
   return state.matches.filter((m) => {
+    const sp = getSport(m.sportId);
+    const mType = m.matchType || sp.sportType || "TEAM";
+    if (dailyType !== "ALL" && mType !== dailyType) return false;
     if (state.selectedDate !== "ALL" && m.matchDate !== state.selectedDate) return false;
     if (dailySportId !== "ALL" && m.sportId !== dailySportId) return false;
     if (search) {
@@ -1417,10 +1445,33 @@ function matchesSportGender(sp, genderFilter) {
   return text.includes(genderFilter);
 }
 
+function saveRefFilterState() {
+  try {
+    refSavedFilters.level = document.getElementById("refLevelFilter")?.value || "ALL";
+    refSavedFilters.gender = document.getElementById("refGenderFilter")?.value || "ALL";
+    refSavedFilters.status = document.getElementById("refStatusFilter")?.value || "ACTIVE";
+    refSavedFilters.onlyMine = Boolean(document.getElementById("refOnlyMineCheckbox")?.checked);
+    localStorage.setItem("sportscore_ref_filters_v1", JSON.stringify(refSavedFilters));
+  } catch (_) {}
+}
+
+let refSavedRestoredOnce = false;
+
 function populateRefSportFilterOptions() {
+  if (!refSavedRestoredOnce) {
+    refSavedRestoredOnce = true;
+    if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = refSavedFilters.gender;
+    if (document.getElementById("refStatusFilter")) document.getElementById("refStatusFilter").value = refSavedFilters.status;
+    if (document.getElementById("refOnlyMineCheckbox")) document.getElementById("refOnlyMineCheckbox").checked = refSavedFilters.onlyMine;
+  }
+
+  document.querySelectorAll("#refTypePills .pill-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.type === refSavedFilters.type);
+  });
+
   const refLevelSel = document.getElementById("refLevelFilter");
   if (refLevelSel) {
-    const prevLvl = refLevelSel.value || "ALL";
+    const prevLvl = refLevelSel.value !== "ALL" ? refLevelSel.value : refSavedFilters.level || "ALL";
     const levels = [...new Set((state.sports || []).map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
       const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
       return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
@@ -1431,12 +1482,11 @@ function populateRefSportFilterOptions() {
     refLevelSel.value = [...refLevelSel.options].some((o) => o.value === prevLvl) ? prevLvl : "ALL";
   }
 
-  const refSportSel = document.getElementById("refSportFilter");
-  if (!refSportSel) return;
-  const typeFilter = document.getElementById("refTypeFilter")?.value || "ALL";
+  const subPillsEl = document.getElementById("refMainSportPills");
+  if (!subPillsEl) return;
+  const typeFilter = refSavedFilters.type || "ALL";
   const levelFilter = document.getElementById("refLevelFilter")?.value || "ALL";
   const genderFilter = document.getElementById("refGenderFilter")?.value || "ALL";
-  const prevRef = refSportSel.value || "ALL";
 
   const matchingSports = (state.sports || []).filter((s) => {
     const sType = s.sportType || "TEAM";
@@ -1446,38 +1496,37 @@ function populateRefSportFilterOptions() {
     return true;
   });
 
-  const trackSports = matchingSports.filter((s) => (s.sportType || "TEAM") === "TRACK");
-  const teamSports = matchingSports.filter((s) => (s.sportType || "TEAM") !== "TRACK");
+  const uniqueMain = [];
+  const seenNames = new Set();
+  matchingSports.forEach((s) => {
+    if (s.name && !seenNames.has(s.name)) {
+      seenNames.add(s.name);
+      uniqueMain.push({ name: s.name, icon: s.icon || "🏅" });
+    }
+  });
 
-  let optionsHtml = `<option value="ALL">🏅 ทุกชนิดกีฬา (${matchingSports.length})</option>`;
-  if (trackSports.length) {
-    optionsHtml +=
-      `<optgroup label="🏃‍♂️ กรีฑา (ลู่วิ่ง)">` +
-      trackSports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("") +
-      `</optgroup>`;
-  }
-  if (teamSports.length) {
-    optionsHtml +=
-      `<optgroup label="⚽ กีฬาประเภททีม">` +
-      teamSports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("") +
-      `</optgroup>`;
+  if (refSavedFilters.mainSport !== "ALL" && !seenNames.has(refSavedFilters.mainSport)) {
+    refSavedFilters.mainSport = "ALL";
   }
 
-  refSportSel.innerHTML = optionsHtml;
-  if ([...refSportSel.options].some((o) => o.value === prevRef)) {
-    refSportSel.value = prevRef;
-  } else {
-    refSportSel.value = "ALL";
-  }
+  const allLabel = typeFilter === "TRACK" ? "🏃‍♂️ ทุกรายการวิ่ง" : typeFilter === "TEAM" ? "⚽ ทุกกีฬาทีม" : "🏅 ทุกชนิดกีฬา";
+  subPillsEl.innerHTML =
+    `<button type="button" class="pill-btn ${refSavedFilters.mainSport === "ALL" ? "active" : ""}" data-sport-name="ALL">${allLabel}</button>` +
+    uniqueMain
+      .map(
+        (u) =>
+          `<button type="button" class="pill-btn ${refSavedFilters.mainSport === u.name ? "active" : ""}" data-sport-name="${esc(u.name)}">${esc(u.icon)} ${esc(u.name)}</button>`
+      )
+      .join("");
 }
 
 function renderRefMatchList() {
   const listEl = document.getElementById("refMatchList");
   if (!listEl) return;
-  const typeFilter = document.getElementById("refTypeFilter")?.value || "ALL";
+  const typeFilter = refSavedFilters.type || "ALL";
+  const mainSportFilter = refSavedFilters.mainSport || "ALL";
   const levelFilter = document.getElementById("refLevelFilter")?.value || "ALL";
   const genderFilter = document.getElementById("refGenderFilter")?.value || "ALL";
-  const sportFilter = document.getElementById("refSportFilter")?.value || "ALL";
   const statusFilter = document.getElementById("refStatusFilter")?.value || "ACTIVE";
   const onlyMine = Boolean(document.getElementById("refOnlyMineCheckbox")?.checked);
   const searchQuery = (document.getElementById("refSearchInput")?.value || "").trim().toLowerCase();
@@ -1486,9 +1535,9 @@ function renderRefMatchList() {
     const sp = getSport(m.sportId);
     const mType = m.matchType || sp.sportType || "TEAM";
     if (typeFilter !== "ALL" && mType !== typeFilter) return false;
+    if (mainSportFilter !== "ALL" && sp.name !== mainSportFilter) return false;
     if (levelFilter !== "ALL" && extractSportLevel(sp.category) !== levelFilter) return false;
     if (!matchesSportGender(sp, genderFilter)) return false;
-    if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
     if (statusFilter === "ACTIVE" && m.status === "FINISHED") return false;
     if (statusFilter === "FINISHED" && m.status !== "FINISHED") return false;
     if (onlyMine && curRef.id && m.refereeId !== curRef.id && m.activeRefereeId !== curRef.id) return false;
@@ -1543,31 +1592,74 @@ function renderRefMatchList() {
     : `<div class="empty-state">ไม่พบคู่แข่งขันในหมวดที่เลือก</div>`;
 }
 
-document.getElementById("refTypeFilter")?.addEventListener("change", () => {
+document.getElementById("liveTypePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  document.querySelectorAll("#liveTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderLiveTab();
+});
+
+document.getElementById("schedDailyTypePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  document.querySelectorAll("#schedDailyTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderScheduleTab();
+});
+
+document.getElementById("refTypePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  refSavedFilters.type = btn.dataset.type || "ALL";
+  refSavedFilters.mainSport = "ALL";
+  saveRefFilterState();
   populateRefSportFilterOptions();
   renderRefMatchList();
 });
+
+document.getElementById("refMainSportPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  refSavedFilters.mainSport = btn.dataset.sportName || "ALL";
+  saveRefFilterState();
+  populateRefSportFilterOptions();
+  renderRefMatchList();
+});
+
 document.getElementById("refLevelFilter")?.addEventListener("change", () => {
+  saveRefFilterState();
   populateRefSportFilterOptions();
   renderRefMatchList();
 });
 document.getElementById("refGenderFilter")?.addEventListener("change", () => {
+  saveRefFilterState();
   populateRefSportFilterOptions();
   renderRefMatchList();
 });
-document.getElementById("refSportFilter")?.addEventListener("change", renderRefMatchList);
-document.getElementById("refStatusFilter")?.addEventListener("change", renderRefMatchList);
+document.getElementById("refStatusFilter")?.addEventListener("change", () => {
+  saveRefFilterState();
+  renderRefMatchList();
+});
 document.getElementById("refSearchInput")?.addEventListener("input", renderRefMatchList);
-document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", renderRefMatchList);
+document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", () => {
+  saveRefFilterState();
+  renderRefMatchList();
+});
 document.getElementById("refFilterResetBtn")?.addEventListener("click", () => {
-  if (document.getElementById("refTypeFilter")) document.getElementById("refTypeFilter").value = "ALL";
+  refSavedFilters.type = "ALL";
+  refSavedFilters.mainSport = "ALL";
+  refSavedFilters.level = "ALL";
+  refSavedFilters.gender = "ALL";
+  refSavedFilters.status = "ACTIVE";
+  refSavedFilters.onlyMine = false;
   if (document.getElementById("refLevelFilter")) document.getElementById("refLevelFilter").value = "ALL";
   if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = "ALL";
   if (document.getElementById("refStatusFilter")) document.getElementById("refStatusFilter").value = "ACTIVE";
   if (document.getElementById("refSearchInput")) document.getElementById("refSearchInput").value = "";
   if (document.getElementById("refOnlyMineCheckbox")) document.getElementById("refOnlyMineCheckbox").checked = false;
+  saveRefFilterState();
   populateRefSportFilterOptions();
-  if (document.getElementById("refSportFilter")) document.getElementById("refSportFilter").value = "ALL";
   renderRefMatchList();
 });
 
