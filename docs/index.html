@@ -710,18 +710,24 @@
                     <div class="form-group">
                       <label>โรงเรียนฝั่ง A</label>
                       <div class="live-suggest-wrap">
-                        <input type="text" id="admMatchSearchA" class="text-input" placeholder="🔍 พิมพ์ชื่อโรงเรียนฝั่ง A เพื่อเลือกทันที..." autocomplete="off" style="margin-bottom:6px;" />
+                        <div style="display:flex;gap:4px;align-items:center;">
+                          <input type="text" id="admMatchSearchA" class="text-input" placeholder="🔍 คลิกเลือกหรือพิมพ์ชื่อโรงเรียนฝั่ง A..." autocomplete="off" />
+                          <button type="button" id="admMatchClearA" class="btn btn-outline btn-sm hidden" title="ล้างการเลือกฝั่ง A" style="padding:6px 9px;flex-shrink:0;">✕</button>
+                        </div>
                         <div id="admMatchSuggestA" class="live-suggest-list hidden"></div>
                       </div>
-                      <select id="admMatchTeamA" class="select-input"></select>
+                      <select id="admMatchTeamA" class="select-input hidden"></select>
                     </div>
                     <div class="form-group">
                       <label>โรงเรียนฝั่ง B</label>
                       <div class="live-suggest-wrap">
-                        <input type="text" id="admMatchSearchB" class="text-input" placeholder="🔍 พิมพ์ชื่อโรงเรียนฝั่ง B เพื่อเลือกทันที..." autocomplete="off" style="margin-bottom:6px;" />
+                        <div style="display:flex;gap:4px;align-items:center;">
+                          <input type="text" id="admMatchSearchB" class="text-input" placeholder="🔍 คลิกเลือกหรือพิมพ์ชื่อโรงเรียนฝั่ง B..." autocomplete="off" />
+                          <button type="button" id="admMatchClearB" class="btn btn-outline btn-sm hidden" title="ล้างการเลือกฝั่ง B" style="padding:6px 9px;flex-shrink:0;">✕</button>
+                        </div>
                         <div id="admMatchSuggestB" class="live-suggest-list hidden"></div>
                       </div>
-                      <select id="admMatchTeamB" class="select-input"></select>
+                      <select id="admMatchTeamB" class="select-input hidden"></select>
                     </div>
                   </div>
                   <div class="form-grid">
@@ -1808,7 +1814,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261130a"></script>
+  <script type="module" src="./app.js?v=20261130b"></script>
 </body>
 
 </html>

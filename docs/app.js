@@ -3715,33 +3715,164 @@ function syncAdmTrackLanesFromDOM() {
   });
 }
 
+function getTrackLaneSchoolLabel(schoolId) {
+  if (!schoolId) return "";
+  const s = getSchool(schoolId);
+  return s ? s.shortName || s.name || "" : "";
+}
+
+function autoFillTrackLaneAthlete(idx, schoolId) {
+  const athleteInp = document.querySelector(`.adm-lane-athlete[data-idx="${idx}"]`);
+  if (!athleteInp || !schoolId) return;
+  const sportId = document.getElementById("admMatchSport")?.value || "";
+  if (!sportId) return;
+  const sp = getSport(sportId);
+  const candidates = (state.allAthletes || []).filter((a) => a.schoolId === schoolId && a.sportId === sportId);
+  if (!candidates.length) return;
+  if (sp?.isRelay) {
+    athleteInp.value = candidates.slice(0, 4).map((a) => a.fullName).join(", ");
+  } else {
+    const usedNames = new Set(
+      (state.admTrackLanes || [])
+        .filter((_, i) => i !== idx)
+        .map((l) => (l.athleteName || "").trim())
+        .filter(Boolean)
+    );
+    const picked = candidates.find((a) => !usedNames.has((a.fullName || "").trim())) || candidates[0];
+    athleteInp.value = picked.fullName || "";
+  }
+  syncAdmTrackLanesFromDOM();
+}
+
+function updateTrackDuplicateSchoolWarnings() {
+  const lanes = state.admTrackLanes || [];
+  const counts = {};
+  lanes.forEach((l) => {
+    if (l.schoolId) counts[l.schoolId] = (counts[l.schoolId] || 0) + 1;
+  });
+  const dupNames = [];
+  document.querySelectorAll(".adm-lane-school-search").forEach((inp) => {
+    const idx = Number(inp.dataset.idx);
+    const sid = lanes[idx]?.schoolId || "";
+    const isDup = !!sid && counts[sid] > 1;
+    inp.style.borderColor = isDup ? "#d97706" : "";
+    inp.style.background = isDup ? "#fffbeb" : "";
+    if (isDup) {
+      const label = getTrackLaneSchoolLabel(sid);
+      if (label && !dupNames.includes(label)) dupNames.push(label);
+    }
+  });
+  const warnEl = document.getElementById("admTrackDupSchoolWarn");
+  if (warnEl) {
+    if (dupNames.length) {
+      warnEl.textContent = `⚠️ พบโรงเรียนซ้ำกันหลายลู่ในฮีทนี้: ${dupNames.join(", ")}`;
+      warnEl.classList.remove("hidden");
+    } else {
+      warnEl.classList.add("hidden");
+    }
+  }
+}
+
 function renderAdmTrackLanesBuilder() {
   const box = document.getElementById("admTrackLanesBuilder");
   if (!box) return;
   const lanes = state.admTrackLanes || [];
-  const schoolOpts =
-    `<option value="">-- ลู่ว่าง / ไม่ระบุ --</option>` +
-    (state.schools || []).map((s) => `<option value="${s.id}">${esc(s.shortName || s.name)}</option>`).join("");
 
-  box.innerHTML = lanes
-    .map(
-      (l, idx) => `
+  box.innerHTML =
+    lanes
+      .map(
+        (l, idx) => `
     <div style="display:grid;grid-template-columns:54px 1fr 1fr;gap:8px;align-items:center;">
       <span class="track-lane-badge">ลู่ ${l.lane}</span>
-      <select class="select-input adm-lane-school" data-idx="${idx}">${schoolOpts}</select>
-      <input type="text" class="text-input adm-lane-athlete" data-idx="${idx}" value="${esc(l.athleteName || "")}" placeholder="ชื่อนักกีฬา / ทีม (เว้นว่างได้)" />
+      <div class="live-suggest-wrap">
+        <div style="display:flex;gap:3px;align-items:center;">
+          <input type="text" class="text-input adm-lane-school-search" data-idx="${idx}" value="${esc(getTrackLaneSchoolLabel(l.schoolId))}" placeholder="🔍 พิมพ์/เลือกโรงเรียน..." autocomplete="off" />
+          <button type="button" class="btn btn-outline btn-sm adm-lane-clear ${l.schoolId ? "" : "hidden"}" data-idx="${idx}" title="ล้างลู่นี้" style="padding:5px 7px;flex-shrink:0;">✕</button>
+        </div>
+        <input type="hidden" class="adm-lane-school" data-idx="${idx}" value="${esc(l.schoolId || "")}" />
+        <div class="live-suggest-list hidden adm-lane-suggest" data-idx="${idx}"></div>
+      </div>
+      <input type="text" class="text-input adm-lane-athlete" data-idx="${idx}" value="${esc(l.athleteName || "")}" placeholder="ชื่อนักกีฬา / ทีม (ดึงอัตโนมัติ)" />
     </div>`
-    )
-    .join("");
+      )
+      .join("") +
+    `<div id="admTrackDupSchoolWarn" class="hidden" style="margin-top:6px;padding:7px 10px;border-radius:8px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:0.82rem;font-weight:600;"></div>`;
 
-  box.querySelectorAll(".adm-lane-school").forEach((sel) => {
-    const idx = Number(sel.dataset.idx);
-    sel.value = lanes[idx]?.schoolId || "";
-    sel.addEventListener("change", syncAdmTrackLanesFromDOM);
+  const openLaneSuggest = (idx, useFilter) => {
+    const searchInp = box.querySelector(`.adm-lane-school-search[data-idx="${idx}"]`);
+    const hiddenInp = box.querySelector(`.adm-lane-school[data-idx="${idx}"]`);
+    const listEl = box.querySelector(`.adm-lane-suggest[data-idx="${idx}"]`);
+    const clearBtn = box.querySelector(`.adm-lane-clear[data-idx="${idx}"]`);
+    const athleteInp = box.querySelector(`.adm-lane-athlete[data-idx="${idx}"]`);
+    if (!searchInp || !hiddenInp || !listEl) return;
+
+    const rawQ = useFilter ? searchInp.value.trim().toLowerCase() : "";
+    const curLabel = getTrackLaneSchoolLabel(hiddenInp.value).toLowerCase();
+    const q = rawQ && rawQ === curLabel ? "" : rawQ;
+    const matches = (state.schools || []).filter((s) => {
+      if (!q) return true;
+      return (s.name || "").toLowerCase().includes(q) || (s.shortName || "").toLowerCase().includes(q);
+    });
+    const emptyOpt = !q ? `<button type="button" class="live-suggest-item muted" data-id="">-- ลู่ว่าง / ไม่ระบุ --</button>` : "";
+    listEl.innerHTML = matches.length
+      ? emptyOpt + matches.slice(0, 20).map((s) => `<button type="button" class="live-suggest-item" data-id="${s.id}">${esc(s.shortName || s.name)}</button>`).join("")
+      : `${emptyOpt}<div class="muted" style="padding:7px 10px;font-size:0.82rem;">ไม่พบโรงเรียน</div>`;
+
+    listEl.querySelectorAll(".live-suggest-item").forEach((btn) => {
+      const pick = (e) => {
+        e.preventDefault();
+        const chosenId = btn.dataset.id || "";
+        hiddenInp.value = chosenId;
+        searchInp.value = getTrackLaneSchoolLabel(chosenId);
+        if (clearBtn) clearBtn.classList.toggle("hidden", !chosenId);
+        if (!chosenId && athleteInp) athleteInp.value = "";
+        syncAdmTrackLanesFromDOM();
+        if (chosenId) autoFillTrackLaneAthlete(idx, chosenId);
+        updateTrackDuplicateSchoolWarnings();
+        listEl.classList.add("hidden");
+        searchInp.blur();
+      };
+      btn.addEventListener("mousedown", pick);
+      btn.addEventListener("click", pick);
+    });
+    listEl.classList.remove("hidden");
+  };
+
+  box.querySelectorAll(".adm-lane-school-search").forEach((inp) => {
+    const idx = Number(inp.dataset.idx);
+    inp.addEventListener("input", () => openLaneSuggest(idx, true));
+    inp.addEventListener("focus", () => {
+      if (inp.value) inp.select();
+      openLaneSuggest(idx, false);
+    });
+    inp.addEventListener("blur", () => {
+      setTimeout(() => {
+        box.querySelector(`.adm-lane-suggest[data-idx="${idx}"]`)?.classList.add("hidden");
+        const hiddenInp = box.querySelector(`.adm-lane-school[data-idx="${idx}"]`);
+        if (hiddenInp) inp.value = getTrackLaneSchoolLabel(hiddenInp.value);
+      }, 220);
+    });
   });
+
+  box.querySelectorAll(".adm-lane-clear").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.idx);
+      const searchInp = box.querySelector(`.adm-lane-school-search[data-idx="${idx}"]`);
+      const hiddenInp = box.querySelector(`.adm-lane-school[data-idx="${idx}"]`);
+      const athleteInp = box.querySelector(`.adm-lane-athlete[data-idx="${idx}"]`);
+      if (hiddenInp) hiddenInp.value = "";
+      if (searchInp) searchInp.value = "";
+      if (athleteInp) athleteInp.value = "";
+      btn.classList.add("hidden");
+      syncAdmTrackLanesFromDOM();
+      updateTrackDuplicateSchoolWarnings();
+    });
+  });
+
   box.querySelectorAll(".adm-lane-athlete").forEach((inp) => {
     inp.addEventListener("input", syncAdmTrackLanesFromDOM);
   });
+  updateTrackDuplicateSchoolWarnings();
 }
 
 document.getElementById("admMatchStage")?.addEventListener("change", updateTrackStageControls);
@@ -3821,61 +3952,77 @@ document.getElementById("admAddStageBtn").addEventListener("click", () => {
   showToast(`เพิ่ม "${val}" ในตัวเลือกสายแล้ว`, "success");
 });
 
+function getSchoolDisplayLabel(schoolId) {
+  if (!schoolId) return "";
+  const s = getSchool(schoolId);
+  if (!s) return "";
+  return `${s.shortName || s.name}${s.name && s.shortName && s.name !== s.shortName ? ` (${s.name})` : ""}`;
+}
+
+function syncTeamComboboxDisplay(side) {
+  const selEl = document.getElementById(side === "A" ? "admMatchTeamA" : "admMatchTeamB");
+  const searchEl = document.getElementById(side === "A" ? "admMatchSearchA" : "admMatchSearchB");
+  const clearBtn = document.getElementById(side === "A" ? "admMatchClearA" : "admMatchClearB");
+  if (!selEl || !searchEl) return;
+  const val = selEl.value || "";
+  if (document.activeElement !== searchEl) {
+    searchEl.value = getSchoolDisplayLabel(val);
+  }
+  if (clearBtn) clearBtn.classList.toggle("hidden", !val);
+}
+
 function renderMatchTeamSelects() {
   const selA = document.getElementById("admMatchTeamA");
   const selB = document.getElementById("admMatchTeamB");
   if (!selA || !selB) return;
   const schools = state.schools || [];
-  const qA = (document.getElementById("admMatchSearchA")?.value || "").trim().toLowerCase();
-  const qB = (document.getElementById("admMatchSearchB")?.value || "").trim().toLowerCase();
   let valA = selA.value;
   let valB = selB.value;
   if (valA && valA === valB) valB = "";
 
-  const buildOpts = (query, excludeId, currentVal) => {
-    const filtered = schools.filter((s) => {
-      if (excludeId && String(s.id) === String(excludeId)) return false;
-      if (!query) return true;
-      return (
-        (s.name || "").toLowerCase().includes(query) ||
-        (s.shortName || "").toLowerCase().includes(query) ||
-        String(s.id) === String(currentVal)
-      );
-    });
-    return (
-      `<option value="">-- รอผลสาย / ไม่ระบุ --</option>` +
-      filtered
-        .map((s) => `<option value="${s.id}">${esc(s.shortName || s.name)}${s.name && s.shortName && s.name !== s.shortName ? ` (${esc(s.name)})` : ""}</option>`)
-        .join("")
-    );
-  };
+  const buildOpts = (excludeId) =>
+    `<option value="">-- รอผลสาย / ไม่ระบุ --</option>` +
+    schools
+      .filter((s) => !excludeId || String(s.id) !== String(excludeId))
+      .map((s) => `<option value="${s.id}">${esc(getSchoolDisplayLabel(s.id))}</option>`)
+      .join("");
 
-  selA.innerHTML = buildOpts(qA, valB, valA);
+  selA.innerHTML = buildOpts(valB);
   selA.value = valA;
-  selB.innerHTML = buildOpts(qB, valA, valB);
+  selB.innerHTML = buildOpts(valA);
   selB.value = valB;
+  syncTeamComboboxDisplay("A");
+  syncTeamComboboxDisplay("B");
 }
 
-document.getElementById("admMatchSearchA")?.addEventListener("input", () => {
-  renderMatchTeamSelects();
-  renderMatchSchoolSuggestions("A", true);
-});
-document.getElementById("admMatchSearchB")?.addEventListener("input", () => {
-  renderMatchTeamSelects();
-  renderMatchSchoolSuggestions("B", true);
-});
-document.getElementById("admMatchSearchA")?.addEventListener("focus", () => renderMatchSchoolSuggestions("A", true));
-document.getElementById("admMatchSearchB")?.addEventListener("focus", () => renderMatchSchoolSuggestions("B", true));
-document.getElementById("admMatchSearchA")?.addEventListener("blur", () => {
-  setTimeout(() => document.getElementById("admMatchSuggestA")?.classList.add("hidden"), 150);
-});
-document.getElementById("admMatchSearchB")?.addEventListener("blur", () => {
-  setTimeout(() => document.getElementById("admMatchSuggestB")?.classList.add("hidden"), 150);
-});
-document.getElementById("admMatchTeamA")?.addEventListener("change", renderMatchTeamSelects);
-document.getElementById("admMatchTeamB")?.addEventListener("change", renderMatchTeamSelects);
+["A", "B"].forEach((side) => {
+  const searchEl = document.getElementById(side === "A" ? "admMatchSearchA" : "admMatchSearchB");
+  const selEl = document.getElementById(side === "A" ? "admMatchTeamA" : "admMatchTeamB");
+  const listEl = document.getElementById(side === "A" ? "admMatchSuggestA" : "admMatchSuggestB");
+  const clearBtn = document.getElementById(side === "A" ? "admMatchClearA" : "admMatchClearB");
 
-function renderMatchSchoolSuggestions(side, open) {
+  searchEl?.addEventListener("input", () => {
+    renderMatchSchoolSuggestions(side, true, true);
+  });
+  searchEl?.addEventListener("focus", () => {
+    if (searchEl.value) searchEl.select();
+    renderMatchSchoolSuggestions(side, true, false);
+  });
+  searchEl?.addEventListener("blur", () => {
+    setTimeout(() => {
+      listEl?.classList.add("hidden");
+      syncTeamComboboxDisplay(side);
+    }, 220);
+  });
+  clearBtn?.addEventListener("click", () => {
+    if (selEl) selEl.value = "";
+    if (searchEl) searchEl.value = "";
+    renderMatchTeamSelects();
+    listEl?.classList.add("hidden");
+  });
+});
+
+function renderMatchSchoolSuggestions(side, open, useQueryFilter = true) {
   const listEl = document.getElementById(side === "A" ? "admMatchSuggestA" : "admMatchSuggestB");
   const searchEl = document.getElementById(side === "A" ? "admMatchSearchA" : "admMatchSearchB");
   const selEl = document.getElementById(side === "A" ? "admMatchTeamA" : "admMatchTeamB");
@@ -3885,35 +4032,42 @@ function renderMatchSchoolSuggestions(side, open) {
     listEl.classList.add("hidden");
     return;
   }
-  const q = searchEl.value.trim().toLowerCase();
+  const rawQ = useQueryFilter ? searchEl.value.trim().toLowerCase() : "";
+  const currentSelectedLabel = getSchoolDisplayLabel(selEl.value).toLowerCase();
+  const q = rawQ && rawQ === currentSelectedLabel ? "" : rawQ;
   const excludeId = otherSelEl?.value || "";
   const matches = (state.schools || []).filter((s) => {
     if (excludeId && String(s.id) === String(excludeId)) return false;
     if (!q) return true;
     return (s.name || "").toLowerCase().includes(q) || (s.shortName || "").toLowerCase().includes(q);
   });
+
+  const emptyOpt = !q
+    ? `<button type="button" class="live-suggest-item muted" data-id="">-- รอผลสาย / ไม่ระบุ --</button>`
+    : "";
   if (!matches.length) {
-    listEl.innerHTML = `<div class="muted" style="padding:8px 12px;font-size:0.84rem;">ไม่พบโรงเรียนที่ค้นหา</div>`;
-    listEl.classList.remove("hidden");
-    return;
+    listEl.innerHTML = `${emptyOpt}<div class="muted" style="padding:8px 12px;font-size:0.84rem;">ไม่พบโรงเรียนที่ค้นหา</div>`;
+  } else {
+    listEl.innerHTML =
+      emptyOpt +
+      matches
+        .slice(0, 20)
+        .map((s) => `<button type="button" class="live-suggest-item" data-id="${s.id}">${esc(getSchoolDisplayLabel(s.id))}</button>`)
+        .join("");
   }
-  listEl.innerHTML = matches
-    .slice(0, 12)
-    .map((s) => {
-      const label = `${s.shortName || s.name}${s.name && s.shortName && s.name !== s.shortName ? ` (${s.name})` : ""}`;
-      return `<button type="button" class="live-suggest-item" data-id="${s.id}">${esc(label)}</button>`;
-    })
-    .join("");
+
   listEl.querySelectorAll(".live-suggest-item").forEach((btn) => {
-    btn.addEventListener("mousedown", (e) => {
+    const pick = (e) => {
       e.preventDefault();
-      const chosenId = btn.dataset.id;
-      searchEl.value = "";
-      renderMatchTeamSelects();
+      const chosenId = btn.dataset.id || "";
       selEl.value = chosenId;
+      searchEl.value = getSchoolDisplayLabel(chosenId);
       renderMatchTeamSelects();
       listEl.classList.add("hidden");
-    });
+      searchEl.blur();
+    };
+    btn.addEventListener("mousedown", pick);
+    btn.addEventListener("click", pick);
   });
   listEl.classList.remove("hidden");
 }
