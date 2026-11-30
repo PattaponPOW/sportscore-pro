@@ -6372,10 +6372,12 @@ document.getElementById("admResetMatchesBtn")?.addEventListener("click", async (
   if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้นที่ล้างผลทดสอบได้", "error");
   const confirmInput = document.getElementById("admResetConfirmInput");
   const statusEl = document.getElementById("admBackupStatus");
-  const typed = (confirmInput?.value || "").trim();
+  const typed = (confirmInput?.value || "").trim().toUpperCase();
   if (typed !== "RESET") {
     confirmInput?.focus();
-    return showToast('กรุณาพิมพ์คำว่า "RESET" (ตัวพิมพ์ใหญ่ทั้งหมด) ในช่องยืนยันก่อนกดปุ่ม', "error");
+    const msg = '⚠️ กรุณาพิมพ์คำว่า "RESET" ในช่องยืนยันก่อนกดปุ่ม';
+    if (statusEl) statusEl.textContent = msg;
+    return showToast(msg, "error");
   }
   const matches = state.matches || [];
   if (!matches.length) {
