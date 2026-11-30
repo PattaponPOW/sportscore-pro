@@ -1746,3 +1746,97 @@ body {
   background: #dc2626;
   box-shadow: 0 2px 8px rgba(220, 38, 38, 0.28);
 }
+
+/* ==================== MOBILE & TABLET UX REFINEMENTS ==================== */
+.adm-track-lane-grid {
+  display: grid;
+  grid-template-columns: 54px 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+
+@media screen and (max-width: 640px) {
+  .adm-track-lane-grid {
+    grid-template-columns: 54px 1fr;
+    gap: 6px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed #e2e8f0;
+  }
+
+  .adm-track-lane-grid .adm-lane-athlete {
+    grid-column: 1 / -1;
+  }
+
+  .track-lanes-table th:first-child,
+  .track-lanes-table td:first-child {
+    position: sticky;
+    left: 0;
+    background: #ffffff;
+    z-index: 2;
+    box-shadow: 2px 0 6px rgba(15, 23, 42, 0.06);
+  }
+
+  .track-lanes-table .track-lane-row.is-dq td:first-child {
+    background: #fef2f2;
+  }
+
+  .track-lanes-table .track-lane-row.is-qualified td:first-child {
+    background: #f0fdf4;
+  }
+
+  .track-lanes-table input[type="text"],
+  .track-lanes-table input[type="number"],
+  .track-lanes-table select {
+    min-height: 38px;
+    font-size: 0.9rem;
+  }
+
+  .pill-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    max-width: 100%;
+    padding-bottom: 4px;
+  }
+
+  .pill-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pill-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .certificate-sheet {
+    padding: 20px 14px;
+    outline-offset: -10px;
+    border-width: 6px;
+  }
+
+  .cert-title {
+    font-size: calc(1.35rem * var(--cert-scale, 1));
+  }
+
+  .cert-recipient {
+    font-size: calc(1.2rem * var(--cert-scale, 1));
+  }
+}
+
+@media screen and (max-width: 480px) {
+  .match-teams {
+    gap: 6px;
+  }
+
+  .match-team .name {
+    font-size: 0.88rem;
+    word-break: break-word;
+  }
+
+  .match-score-box {
+    font-size: 1.2rem;
+    padding: 4px 10px;
+    gap: 6px;
+  }
+}

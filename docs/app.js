@@ -3974,7 +3974,7 @@ function renderAdmTrackLanesBuilder() {
     lanes
       .map(
         (l, idx) => `
-    <div style="display:grid;grid-template-columns:54px 1fr 1fr;gap:8px;align-items:center;">
+    <div class="adm-track-lane-grid">
       <span class="track-lane-badge">ลู่ ${l.lane}</span>
       <div class="live-suggest-wrap">
         <div style="display:flex;gap:3px;align-items:center;">
