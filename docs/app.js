@@ -1986,6 +1986,15 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
       }
     }
     const qualifyTopN = Number(document.getElementById("refTrackQualifyN")?.value || m.qualifyTopN || 3);
+    const isFinalTrack = (m.stage || "").includes("ชิงชนะเลิศ");
+    if (status === "FINISHED" && !isAutoSave && !isFinalTrack) {
+      const qualifiedCount = lanes.filter((l) => l.qualified && (l.dqStatus || "OK") === "OK").length;
+      if (qualifiedCount > qualifyTopN) {
+        if (!confirm(`⚠️ แจ้งเตือน: คุณเลือกทีมเข้ารอบไว้ ${qualifiedCount} ทีม ซึ่ง "เกินเกณฑ์ที่กำหนด (${qualifyTopN} ทีม)"\n\nหากไม่ต้องการให้เข้ารอบเกิน แนะนำให้กด "ยกเลิก" แล้วเอาติ๊กออกก่อน\nต้องการยืนยันบันทึกผลเกินเกณฑ์นี้หรือไม่?`)) {
+          return;
+        }
+      }
+    }
     const top1 = lanes.find((l) => l.rank === 1 && (l.dqStatus || "OK") === "OK");
     const winnerSchoolId = top1?.schoolId || null;
     const payload = {
@@ -3927,9 +3936,23 @@ document.getElementById("admPullTrackQualifiersBtn")?.addEventListener("click", 
   }
   const laneCountInput = document.getElementById("admTrackLaneCount");
   const targetCount = Math.max(Number(laneCountInput?.value || 6), Math.min(10, qualifiers.length));
+  if (qualifiers.length > targetCount) {
+    const excess = qualifiers.slice(targetCount).map((q) => {
+      const sc = q.schoolId ? getSchool(q.schoolId) : null;
+      return sc ? sc.shortName || sc.name : q.athleteName || "-";
+    });
+    alert(
+      `⚠️ แจ้งเตือน: จำนวนผู้เข้ารอบรวมจากฮีทคัดเลือกมี ${qualifiers.length} ทีม ซึ่งเกินจำนวนลู่วิ่งสูงสุด (${targetCount} ลู่)\n\nระบบดึงลงลู่ 1–${targetCount} ให้ก่อน และรายชื่อที่เกิน (${excess.length} ทีม) ได้แก่:\n• ${excess.join("\n• ")}\n\nกรุณาตรวจสอบหรือปรับลดผู้เข้ารอบในฮีทคัดเลือกให้ไม่เกิน ${targetCount} ทีมครับ`
+    );
+  }
   if (laneCountInput) laneCountInput.value = targetCount;
-  initAdmTrackLanes(targetCount, qualifiers);
-  showToast(`⚡ ดึงผู้เข้ารอบจำนวน ${qualifiers.length} คน ลงลู่วิ่งรอบชิงเรียบร้อย!`, "success");
+  initAdmTrackLanes(targetCount, qualifiers.slice(0, targetCount));
+  showToast(
+    qualifiers.length > targetCount
+      ? `⚠️ ดึง ${targetCount} ทีมลงลู่วิ่งแล้ว (มีเกิน ${qualifiers.length - targetCount} ทีม)`
+      : `⚡ ดึงผู้เข้ารอบจำนวน ${qualifiers.length} คน ลงลู่วิ่งรอบชิงเรียบร้อย!`,
+    qualifiers.length > targetCount ? "error" : "success"
+  );
 });
 
 document.getElementById("admMatchSport").addEventListener("change", (e) => {
@@ -5598,6 +5621,51 @@ function renderRefTrackConsole(m, blockControls, lockedByOther) {
       recalculateTrackLanes(true);
     });
   });
+
+  tbody.querySelectorAll(".ref-lane-qual").forEach((chk) => {
+    chk.addEventListener("change", () => {
+      const row = chk.closest(".track-lane-row");
+      const dq = row?.querySelector(".ref-lane-dq")?.value || "OK";
+      if (row) row.classList.toggle("is-qualified", dq === "OK" && chk.checked);
+      updateTrackQualifyCounter(true);
+    });
+  });
+  updateTrackQualifyCounter(false);
+}
+
+function updateTrackQualifyCounter(toastIfExceeded = false) {
+  const tbody = document.getElementById("refTrackLanesBody");
+  const badge = document.getElementById("refTrackQualifyCountBadge");
+  if (!tbody || !badge) return { count: 0, qualifyTopN: 3 };
+  const m = state.matches.find((x) => x.id === state.selectedMatchId);
+  const isFinal = (m?.stage || "").includes("ชิงชนะเลิศ");
+  if (isFinal) {
+    badge.classList.add("hidden");
+    return { count: 0, qualifyTopN: 0 };
+  }
+  badge.classList.remove("hidden");
+  const qualifyTopN = Number(document.getElementById("refTrackQualifyN")?.value || m?.qualifyTopN || 3);
+  const count = [...tbody.querySelectorAll(".ref-lane-qual:checked")].length;
+  if (count > qualifyTopN) {
+    badge.style.background = "#fee2e2";
+    badge.style.color = "#991b1b";
+    badge.style.border = "1px solid #fca5a5";
+    badge.textContent = `⚠️ เกินเกณฑ์! (${count}/${qualifyTopN} ทีม)`;
+    if (toastIfExceeded) {
+      showToast(`⚠️ เลือกทีมเข้ารอบเกินเกณฑ์ที่กำหนด! (${count} / ${qualifyTopN} ทีม)`, "error");
+    }
+  } else if (count === qualifyTopN) {
+    badge.style.background = "#dcfce7";
+    badge.style.color = "#166534";
+    badge.style.border = "1px solid #86efac";
+    badge.textContent = `✅ ครบ ${count}/${qualifyTopN} ทีม`;
+  } else {
+    badge.style.background = "#f1f5f9";
+    badge.style.color = "#475569";
+    badge.style.border = "1px solid #cbd5e1";
+    badge.textContent = `เลือกแล้ว ${count}/${qualifyTopN} ทีม`;
+  }
+  return { count, qualifyTopN };
 }
 
 function recalculateTrackLanes(autoRankFromTimes) {
@@ -5649,6 +5717,7 @@ function recalculateTrackLanes(autoRankFromTimes) {
     row.classList.toggle("is-dq", dq !== "OK");
     row.classList.toggle("is-qualified", dq === "OK" && !!qualChk?.checked);
   });
+  updateTrackQualifyCounter(false);
 }
 
 function collectRefTrackLanesFromDOM(m) {
