@@ -2177,14 +2177,20 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
 window.resetMatchToUpcoming = async () => {
   if (!state.selectedMatchId) return;
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
-  const matchDesc = m ? `${teamLabel(m, 'A')} พบ ${teamLabel(m, 'B')}` : "คู่นี้";
-  if (!confirm(`⚠️ ยืนยันยกเลิกการตัดสิน ${matchDesc} ?\n\nระบบจะล้างคะแนนเป็น 0-0 และเปลี่ยนสถานะกลับเป็น 'รอแข่งขัน' (UPCOMING)`)) {
+  const isTrack = m?.matchType === "TRACK";
+  const matchDesc = m
+    ? isTrack
+      ? `${getSport(m.sportId).name} (${m.stage || "กรีฑา"})`
+      : `${teamLabel(m, "A")} พบ ${teamLabel(m, "B")}`
+    : "คู่นี้";
+  const msgDetail = isTrack
+    ? "ระบบจะล้างเวลา, อันดับ, สถานะฟาวล์, และติ๊กถูกเข้ารอบทั้งหมด (คงรายชื่อโรงเรียนและลู่วิ่งเดิมไว้) แล้วเปลี่ยนสถานะกลับเป็น 'รอแข่งขัน' (UPCOMING)"
+    : "ระบบจะล้างคะแนนเป็น 0-0 และเปลี่ยนสถานะกลับเป็น 'รอแข่งขัน' (UPCOMING)";
+  if (!confirm(`⚠️ ยืนยันยกเลิกการตัดสิน ${matchDesc} ?\n\n${msgDetail}`)) {
     return;
   }
   try {
-    await updateDoc(doc(db, "matches", state.selectedMatchId), {
-      scoreA: 0,
-      scoreB: 0,
+    const payload = {
       status: "UPCOMING",
       periodInfo: "",
       notes: "",
@@ -2192,11 +2198,27 @@ window.resetMatchToUpcoming = async () => {
       activeRefereeId: null,
       activeRefereeName: null,
       finishedAtMs: null,
-      sets: [],
-      curSetNum: 1,
-      curSetPtsA: 0,
-      curSetPtsB: 0,
-    });
+    };
+    if (isTrack) {
+      payload.lanes = (m.lanes || []).map((l) => ({
+        ...l,
+        timeStr: "",
+        timeMs: null,
+        rank: null,
+        dqStatus: "OK",
+        dqNote: "",
+        qualified: false,
+      }));
+    } else {
+      payload.scoreA = 0;
+      payload.scoreB = 0;
+      payload.sets = [];
+      payload.curSetNum = 1;
+      payload.curSetPtsA = 0;
+      payload.curSetPtsB = 0;
+      payload.walkover = false;
+    }
+    await updateDoc(doc(db, "matches", state.selectedMatchId), payload);
     document.getElementById("consoleScoreA").textContent = "0";
     document.getElementById("consoleScoreB").textContent = "0";
     document.getElementById("consolePeriod").value = "";
