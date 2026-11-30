@@ -3577,7 +3577,7 @@ document.getElementById("adminAddSportForm").addEventListener("submit", async (e
   const icon = document.getElementById("admSportIcon").value.trim() || "🏅";
   const numGroups = Math.max(1, Math.min(26, Number(document.getElementById("admSportGroups").value) || 2));
   const defaultLanes = Math.max(2, Math.min(10, Number(document.getElementById("admTrackDefaultLanes")?.value) || 6));
-  const qualifyTopN = Math.max(1, Math.min(4, Number(document.getElementById("admTrackQualifyTopN")?.value) || 3));
+  const qualifyTopN = Math.max(1, Math.min(8, Number(document.getElementById("admTrackQualifyTopN")?.value) || 3));
   const isRelay = !!document.getElementById("admTrackIsRelay")?.checked;
 
   const extraTrack = sportType === "TRACK" ? { sportType: "TRACK", defaultLanes, qualifyTopN, isRelay } : { sportType: "TEAM" };
@@ -4088,7 +4088,7 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
       ...commonPayload,
       matchType: "TRACK",
       laneCount: lanes.length,
-      qualifyTopN: Math.max(1, Math.min(4, Number(document.getElementById("admTrackQualifyN")?.value) || 3)),
+      qualifyTopN: Math.max(1, Math.min(8, Number(document.getElementById("admTrackQualifyN")?.value) || 3)),
       lanes,
       schoolAId: null,
       schoolBId: null,
