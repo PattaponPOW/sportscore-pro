@@ -147,16 +147,50 @@ document.querySelectorAll("#adminSubTabs .pill-btn").forEach((btn) => {
 });
 
 // ==================== REAL-TIME PUBLIC LISTENERS ====================
+function getSportLevelWeight(cat) {
+  const t = String(cat || "");
+  if (t.includes("อนุบาล")) return 0;
+  const m = t.match(/ช่วงชั้น(?:ที่)?\s*(\d+)/);
+  if (m) return Number(m[1]);
+  if (t.includes("ป.1") || t.includes("ป.2") || t.includes("ป.3") || t.includes("ประถมต้น")) return 1;
+  if (t.includes("ป.4") || t.includes("ป.5") || t.includes("ป.6") || t.includes("ประถมปลาย")) return 2;
+  if (t.includes("ม.1") || t.includes("ม.2") || t.includes("ม.3") || t.includes("มัธยมต้น")) return 3;
+  if (t.includes("ม.4") || t.includes("ม.5") || t.includes("ม.6") || t.includes("มัธยมปลาย")) return 4;
+  return 99;
+}
+
+function getSportGenderWeight(sp) {
+  const t = `${sp?.category || ""} ${sp?.name || ""}`;
+  if (t.includes("ชาย-หญิง") || t.includes("ผสม") || t.includes("รวม")) return 3;
+  if (t.includes("ชาย")) return 1;
+  if (t.includes("หญิง")) return 2;
+  return 4;
+}
+
+function sortSportsList(list) {
+  return [...list].sort((a, b) => {
+    const nameDiff = (a.name || "").localeCompare(b.name || "", "th", { numeric: true });
+    if (nameDiff !== 0) return nameDiff;
+    const lvlDiff = getSportLevelWeight(a.category) - getSportLevelWeight(b.category);
+    if (lvlDiff !== 0) return lvlDiff;
+    const genDiff = getSportGenderWeight(a) - getSportGenderWeight(b);
+    if (genDiff !== 0) return genDiff;
+    return (a.category || "").localeCompare(b.category || "", "th", { numeric: true });
+  });
+}
+
 function startRealtimePublicListeners() {
   onSnapshot(collection(db, "sports"), (snap) => {
-    state.sports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    state.sports = sortSportsList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     populateDropdowns();
     renderAllPublicViews();
     renderAdminTables();
   });
 
   onSnapshot(collection(db, "schools"), (snap) => {
-    state.schools = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    state.schools = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (a.name || a.shortName || "").localeCompare(b.name || b.shortName || "", "th", { numeric: true }));
     populateDropdowns();
     renderAllPublicViews();
     renderAdminTables();
@@ -1362,15 +1396,30 @@ function matchesSportGender(sp, genderFilter) {
 }
 
 function populateRefSportFilterOptions() {
+  const refLevelSel = document.getElementById("refLevelFilter");
+  if (refLevelSel) {
+    const prevLvl = refLevelSel.value || "ALL";
+    const levels = [...new Set((state.sports || []).map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+      const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
+      return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
+    });
+    refLevelSel.innerHTML =
+      `<option value="ALL">🎓 ทุกช่วงชั้น / รุ่น</option>` +
+      levels.map((lv) => `<option value="${esc(lv)}">${esc(lv)}</option>`).join("");
+    refLevelSel.value = [...refLevelSel.options].some((o) => o.value === prevLvl) ? prevLvl : "ALL";
+  }
+
   const refSportSel = document.getElementById("refSportFilter");
   if (!refSportSel) return;
   const typeFilter = document.getElementById("refTypeFilter")?.value || "ALL";
+  const levelFilter = document.getElementById("refLevelFilter")?.value || "ALL";
   const genderFilter = document.getElementById("refGenderFilter")?.value || "ALL";
   const prevRef = refSportSel.value || "ALL";
 
   const matchingSports = (state.sports || []).filter((s) => {
     const sType = s.sportType || "TEAM";
     if (typeFilter !== "ALL" && sType !== typeFilter) return false;
+    if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
     if (!matchesSportGender(s, genderFilter)) return false;
     return true;
   });
@@ -1404,6 +1453,7 @@ function renderRefMatchList() {
   const listEl = document.getElementById("refMatchList");
   if (!listEl) return;
   const typeFilter = document.getElementById("refTypeFilter")?.value || "ALL";
+  const levelFilter = document.getElementById("refLevelFilter")?.value || "ALL";
   const genderFilter = document.getElementById("refGenderFilter")?.value || "ALL";
   const sportFilter = document.getElementById("refSportFilter")?.value || "ALL";
   const statusFilter = document.getElementById("refStatusFilter")?.value || "ACTIVE";
@@ -1414,6 +1464,7 @@ function renderRefMatchList() {
     const sp = getSport(m.sportId);
     const mType = m.matchType || sp.sportType || "TEAM";
     if (typeFilter !== "ALL" && mType !== typeFilter) return false;
+    if (levelFilter !== "ALL" && extractSportLevel(sp.category) !== levelFilter) return false;
     if (!matchesSportGender(sp, genderFilter)) return false;
     if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
     if (statusFilter === "ACTIVE" && m.status === "FINISHED") return false;
@@ -1474,6 +1525,10 @@ document.getElementById("refTypeFilter")?.addEventListener("change", () => {
   populateRefSportFilterOptions();
   renderRefMatchList();
 });
+document.getElementById("refLevelFilter")?.addEventListener("change", () => {
+  populateRefSportFilterOptions();
+  renderRefMatchList();
+});
 document.getElementById("refGenderFilter")?.addEventListener("change", () => {
   populateRefSportFilterOptions();
   renderRefMatchList();
@@ -1484,6 +1539,7 @@ document.getElementById("refSearchInput")?.addEventListener("input", renderRefMa
 document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", renderRefMatchList);
 document.getElementById("refFilterResetBtn")?.addEventListener("click", () => {
   if (document.getElementById("refTypeFilter")) document.getElementById("refTypeFilter").value = "ALL";
+  if (document.getElementById("refLevelFilter")) document.getElementById("refLevelFilter").value = "ALL";
   if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = "ALL";
   if (document.getElementById("refStatusFilter")) document.getElementById("refStatusFilter").value = "ACTIVE";
   if (document.getElementById("refSearchInput")) document.getElementById("refSearchInput").value = "";

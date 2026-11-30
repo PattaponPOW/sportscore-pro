@@ -232,11 +232,14 @@
         <div class="two-col-grid">
           <div class="card">
             <h3>📋 เลือกคู่ที่กำลังตัดสิน <span id="refMatchCountLabel" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
-            <div class="form-grid" style="margin-bottom:8px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:8px;">
               <select id="refTypeFilter" class="select-input">
                 <option value="ALL">🏅 ทุกประเภทกีฬา</option>
                 <option value="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</option>
                 <option value="TEAM">⚽ กีฬาประเภททีม</option>
+              </select>
+              <select id="refLevelFilter" class="select-input">
+                <option value="ALL">🎓 ทุกช่วงชั้น / รุ่น</option>
               </select>
               <select id="refGenderFilter" class="select-input">
                 <option value="ALL">👥 ทุกเพศ</option>
@@ -1846,7 +1849,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261130i"></script>
+  <script type="module" src="./app.js?v=20261130j"></script>
 </body>
 
 </html>
