@@ -362,10 +362,32 @@ function populateDropdowns() {
   const scCoordSel = document.getElementById("scCoordSport");
   if (scCoordSel) {
     const prevSc = scCoordSel.value;
-    scCoordSel.innerHTML = state.sports
-      .map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`)
-      .join("");
+    const hasTrack = (state.sports || []).some((s) => (s.sportType || "TEAM") === "TRACK");
+    const uniqueMainSports = [];
+    const seenNames = new Set();
+    (state.sports || []).forEach((s) => {
+      if (s.name && !seenNames.has(s.name)) {
+        seenNames.add(s.name);
+        uniqueMainSports.push({ name: s.name, icon: s.icon || "🏅" });
+      }
+    });
+    scCoordSel.innerHTML =
+      (hasTrack ? `<option value="TRACK_ALL">🏃‍♂️ กรีฑา (ทุกรายการวิ่ง)</option>` : "") +
+      uniqueMainSports.map((s) => `<option value="${esc(s.name)}">${esc(s.icon)} ${esc(s.name)}</option>`).join("");
     if (prevSc && [...scCoordSel.options].some((o) => o.value === prevSc)) scCoordSel.value = prevSc;
+  }
+
+  const scCoordLevelSel = document.getElementById("scCoordLevel");
+  if (scCoordLevelSel) {
+    const prevLvl = scCoordLevelSel.value || "ALL";
+    const levels = [...new Set((state.sports || []).map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+      const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
+      return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
+    });
+    scCoordLevelSel.innerHTML =
+      `<option value="ALL">🌟 ทุกระดับชั้น / ทุกรุ่น</option>` +
+      levels.map((lv) => `<option value="${esc(lv)}">${esc(lv)}</option>`).join("");
+    scCoordLevelSel.value = [...scCoordLevelSel.options].some((o) => o.value === prevLvl) ? prevLvl : "ALL";
   }
 
   const contactSportSel = document.getElementById("contactSportFilter");
@@ -5432,15 +5454,15 @@ function renderContactsTab() {
   const spCoordBody = document.getElementById("sportCoordsPublicBody");
   if (spCoordBody) {
     const fSport = document.getElementById("contactSportFilter")?.value || "ALL";
-    const list = (state.sportCoordinators || []).filter((c) => fSport === "ALL" || c.sportId === fSport);
+    const list = (state.sportCoordinators || []).filter((c) => fSport === "ALL" || doesSportCoordMatchSport(c, fSport));
     spCoordBody.innerHTML = list.length
       ? list
           .map((c) => {
-            const sp = getSport(c.sportId);
+            const disp = formatSportCoordDisplay(c);
             const sc = getSchool(c.schoolId);
             return `
           <tr>
-            <td>${esc(sp.icon)} <strong>${esc(sp.name)}</strong><br><span class="muted" style="font-size:0.76rem;">${esc(sp.category)}</span></td>
+            <td>${esc(disp.icon)} <strong>${esc(disp.title)}</strong><br><span class="muted" style="font-size:0.76rem;">${esc(disp.subtitle)}</span></td>
             <td><strong>${esc(sc ? sc.shortName : "-")}</strong></td>
             <td>${esc(c.name)}</td>
             <td><strong>${esc(c.phone)}</strong>${c.lineId ? `<br><span class="muted" style="font-size:0.76rem;">LINE: ${esc(c.lineId)}</span>` : ""}</td>
@@ -6493,6 +6515,39 @@ window.postponeMatchToNextDay = async (matchId) => {
 };
 
 // ==================== SPORT-SPECIFIC COORDINATORS ====================
+function formatSportCoordDisplay(c) {
+  if (c.sportName) {
+    const isTrackAll = c.sportName === "TRACK_ALL";
+    const title = isTrackAll ? "กรีฑา (ทุกรายการวิ่ง)" : c.sportName;
+    const icon = isTrackAll ? "🏃‍♂️" : (c.sportIcon || "🏅");
+    const lvlTxt = !c.scopeLevel || c.scopeLevel === "ALL" ? "ทุกระดับชั้น" : c.scopeLevel;
+    const genTxt = !c.scopeGender || c.scopeGender === "ALL" ? "ชาย & หญิง" : c.scopeGender;
+    return { icon, title, subtitle: `${lvlTxt} • ${genTxt}` };
+  }
+  const sp = getSport(c.sportId);
+  return { icon: sp.icon || "🏅", title: sp.name || "-", subtitle: sp.category || "" };
+}
+
+function doesSportCoordMatchSport(c, sportId) {
+  if (!sportId || sportId === "ALL") return true;
+  if (c.sportId && c.sportId === sportId) return true;
+  if (!c.sportName) return false;
+  const sp = getSport(sportId);
+  if (!sp || !sp.name) return false;
+  if (c.sportName === "TRACK_ALL") {
+    if ((sp.sportType || "TEAM") !== "TRACK") return false;
+  } else if (c.sportName !== sp.name) {
+    return false;
+  }
+  if (c.scopeLevel && c.scopeLevel !== "ALL" && extractSportLevel(sp.category) !== c.scopeLevel) {
+    return false;
+  }
+  if (c.scopeGender && c.scopeGender !== "ALL" && !matchesSportGender(sp, c.scopeGender)) {
+    return false;
+  }
+  return true;
+}
+
 function renderSchoolSportCoords() {
   const tbody = document.getElementById("schoolSportCoordsBody");
   const activeScId = getActiveSchoolIdForPortal();
@@ -6501,10 +6556,10 @@ function renderSchoolSportCoords() {
   tbody.innerHTML = mine.length
     ? mine
         .map((c) => {
-          const sp = getSport(c.sportId);
+          const disp = formatSportCoordDisplay(c);
           return `
         <tr>
-          <td>${esc(sp.icon)} <strong>${esc(sp.name)}</strong><br><span class="muted" style="font-size:0.74rem;">${esc(sp.category)}</span></td>
+          <td>${esc(disp.icon)} <strong>${esc(disp.title)}</strong><br><span class="muted" style="font-size:0.74rem;">${esc(disp.subtitle)}</span></td>
           <td><strong>${esc(c.name)}</strong><br><span class="muted" style="font-size:0.78rem;">📞 ${esc(c.phone)}${c.lineId ? ` • LINE: ${esc(c.lineId)}` : ""}</span></td>
           <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteSportCoord('${esc(c.id)}')">ลบ</button></td>
         </tr>`;
@@ -6518,9 +6573,18 @@ document.getElementById("schoolSportCoordForm")?.addEventListener("submit", asyn
   if (!state.user) return;
   const targetSchoolId = getActiveSchoolIdForPortal();
   if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
+  const sportName = document.getElementById("scCoordSport").value;
+  const matchedSp = (state.sports || []).find((s) => s.name === sportName);
+  const sportIcon = sportName === "TRACK_ALL" ? "🏃‍♂️" : (matchedSp?.icon || "🏅");
+  const scopeLevel = document.getElementById("scCoordLevel")?.value || "ALL";
+  const scopeGender = document.getElementById("scCoordGender")?.value || "ALL";
   const payload = {
     schoolId: targetSchoolId,
-    sportId: document.getElementById("scCoordSport").value,
+    sportName,
+    sportIcon,
+    scopeLevel,
+    scopeGender,
+    sportId: null,
     name: document.getElementById("scCoordName").value.trim(),
     phone: document.getElementById("scCoordPhone").value.trim(),
     lineId: document.getElementById("scCoordLine").value.trim(),

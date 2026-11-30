@@ -556,8 +556,25 @@
           <div class="two-col-grid">
             <form id="schoolSportCoordForm">
               <div class="form-group">
-                <label>ชนิดกีฬา</label>
+                <label>ชนิดกีฬาหลัก</label>
                 <select id="scCoordSport" class="select-input" required></select>
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>ระดับชั้นที่ดูแล</label>
+                  <select id="scCoordLevel" class="select-input">
+                    <option value="ALL">🌟 ทุกระดับชั้น / ทุกรุ่น</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>เพศที่ดูแล</label>
+                  <select id="scCoordGender" class="select-input">
+                    <option value="ALL">👥 ทั้งชายและหญิง</option>
+                    <option value="ชาย">👦 เฉพาะชาย</option>
+                    <option value="หญิง">👧 เฉพาะหญิง</option>
+                    <option value="ผสม">🤝 ผสม/รวม</option>
+                  </select>
+                </div>
               </div>
               <div class="form-group">
                 <label>ชื่อครูผู้ดูแล / ผู้ฝึกสอน</label>
@@ -1849,7 +1866,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261130j"></script>
+  <script type="module" src="./app.js?v=20261130k"></script>
 </body>
 
 </html>
