@@ -4368,7 +4368,8 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
     syncAdmTrackLanesFromDOM();
     const lanes = (state.admTrackLanes || []).map((l) => ({ ...l }));
     const filledCount = lanes.filter((l) => l.schoolId || l.athleteName).length;
-    if (filledCount < 2) {
+    const isFinalStage = (commonPayload.stage || "").includes("ชิงชนะเลิศ");
+    if (filledCount < 2 && !isFinalStage) {
       return showToast("กรุณากำหนดโรงเรียนหรือนักกีฬาอย่างน้อย 2 ลู่วิ่ง", "error");
     }
     const trackPayload = {
@@ -6718,7 +6719,7 @@ document.getElementById("admResetMatchesBtn")?.addEventListener("click", async (
   }
   if (
     !confirm(
-      `⚠️ ยืนยันคืนค่าการแข่งขันทั้งหมด (${matches.length} คู่) กลับเป็น "รอแข่งขัน (UPCOMING)"?\n\n- คะแนน, เซ็ต, เวลา/อันดับวิ่ง, การเช็กชื่อ และผลจับสลากสาย จะถูกล้างทั้งหมด\n- รายชื่อโรงเรียน, กีฬา, กรรมการ, นักกีฬา และตารางลู่วิ่งจะยังคงอยู่ครบ\n- ระบบจะดาวน์โหลดไฟล์สำรองข้อมูล (.json) เก็บไว้ให้ก่อนเริ่มรีเซ็ตอัตโนมัติ\n\nต้องการดำเนินการต่อหรือไม่?`
+      `⚠️ ยืนยันคืนค่าการแข่งขันทั้งหมด (${matches.length} คู่) กลับเป็น "รอแข่งขัน (UPCOMING)"?\n\n- คะแนน, เซ็ต, เวลา/อันดับวิ่ง, หมายเหตุ, การเช็กชื่อ และผลจับสลากสาย จะถูกล้างทั้งหมด\n- รอบไขว้สายที่มีข้อความแทน (เช่น ที่ 1 สาย A): จะถอดชื่อโรงเรียนออกกลับเป็น "รอผลสาย" โดยคงวัน/เวลา/สนามไว้ครบ\n- รอบชิงฯ กรีฑา: ถ้าสร้างไว้ล่วงหน้าจะล้างลู่เป็นลู่ว่าง / ถ้าเป็นรอบชิงฯ ที่กดสร้างอัตโนมัติจะถูกลบออกให้สะอาด\n- ระบบจะดาวน์โหลดไฟล์สำรองข้อมูล (.json) เก็บไว้ให้ก่อนเริ่มรีเซ็ตอัตโนมัติ\n\nต้องการดำเนินการต่อหรือไม่?`
     )
   ) {
     return;
@@ -6729,12 +6730,20 @@ document.getElementById("admResetMatchesBtn")?.addEventListener("click", async (
     const { fileName } = await exportAllDataAsJsonBackup("sportscore-pre-reset-backup");
 
     if (statusEl) statusEl.textContent = `⏳ กำลังรีเซ็ตการแข่งขัน ${matches.length} คู่...`;
+    let deletedAutoFinals = 0;
+    let resetCount = 0;
     const CHUNK_SIZE = 400;
     for (let i = 0; i < matches.length; i += CHUNK_SIZE) {
       const chunk = matches.slice(i, i + CHUNK_SIZE);
       const batch = writeBatch(db);
       chunk.forEach((m) => {
         const ref = doc(db, "matches", m.id);
+        if (m.matchType === "TRACK" && m.autoCreatedFinal) {
+          batch.delete(ref);
+          deletedAutoFinals += 1;
+          return;
+        }
+        resetCount += 1;
         const baseReset = {
           status: "UPCOMING",
           activeRefereeId: null,
@@ -6745,10 +6754,14 @@ document.getElementById("admResetMatchesBtn")?.addEventListener("click", async (
           checkedInA: false,
           checkedInB: false,
           winnerSchoolId: null,
+          notes: "",
         };
         if (m.matchType === "TRACK") {
+          const isFinalTrack = (m.stage || "").includes("ชิงชนะเลิศ");
           const resetLanes = (m.lanes || []).map((l) => ({
             ...l,
+            schoolId: isFinalTrack ? "" : (l.schoolId || ""),
+            athleteName: isFinalTrack ? "" : (l.athleteName || ""),
             timeStr: "",
             timeMs: null,
             rank: null,
@@ -6782,9 +6795,12 @@ document.getElementById("admResetMatchesBtn")?.addEventListener("click", async (
 
     await setDoc(doc(db, "settings", "groupTieDraws"), { draws: {} });
     if (confirmInput) confirmInput.value = "";
-    if (statusEl) statusEl.textContent = `✅ คืนค่าการแข่งขันทั้งหมด ${matches.length} คู่เรียบร้อย (สำรองไว้ที่ ${fileName})`;
-    logAuditEvent("RESET_MATCHES", "matches", "all", `คืนค่าการแข่งขันทั้งหมด ${matches.length} คู่กลับเป็น UPCOMING`);
-    showToast(`🔄 คืนค่าการแข่งขันทั้งหมด ${matches.length} คู่เรียบร้อย!`, "success");
+    const summaryTxt = deletedAutoFinals > 0
+      ? `คืนค่า ${resetCount} คู่ และลบรอบชิงกรีฑาที่สร้างอัตโนมัติ ${deletedAutoFinals} คู่เรียบร้อย`
+      : `คืนค่าการแข่งขันทั้งหมด ${resetCount} คู่เรียบร้อย`;
+    if (statusEl) statusEl.textContent = `✅ ${summaryTxt} (สำรองไว้ที่ ${fileName})`;
+    logAuditEvent("RESET_MATCHES", "matches", "all", summaryTxt);
+    showToast(`🔄 ${summaryTxt}!`, "success");
   } catch (err) {
     if (statusEl) statusEl.textContent = `❌ รีเซ็ตไม่สำเร็จ: ${err.message}`;
     showToast("รีเซ็ตไม่สำเร็จ: " + err.message, "error");
@@ -7144,6 +7160,7 @@ document.getElementById("admAutoCreateTrackFinalBtn")?.addEventListener("click",
           notes: "",
           status: "UPCOMING",
           winnerSchoolId: null,
+          autoCreatedFinal: true,
         },
       });
       previewLines.push(`• [สร้างใหม่] ${spLabel} (${finalLanes.length} ลู่สุ่มแล้ว: ${laneNames.slice(0, 3).join(", ")}${finalLanes.length > 3 ? "..." : ""})`);
