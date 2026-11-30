@@ -153,6 +153,7 @@
             <input type="text" id="schedDailySearch" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / สนาม / สาย..." style="flex:1;min-width:180px;" />
             <button type="button" class="btn btn-primary btn-sm" id="printDailyScheduleBtn" style="white-space:nowrap;">🖨️ พิมพ์ตารางแข่ง / PDF</button>
           </div>
+          <div id="schedVenueLiveBanner" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"></div>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -231,7 +232,7 @@
         <div class="two-col-grid">
           <div class="card">
             <h3>📋 เลือกคู่ที่กำลังตัดสิน</h3>
-            <div class="form-grid" style="margin-bottom:10px;">
+            <div class="form-grid" style="margin-bottom:8px;">
               <select id="refSportFilter" class="select-input">
                 <option value="ALL">ทุกชนิดกีฬา</option>
               </select>
@@ -240,6 +241,13 @@
                 <option value="ALL">ทั้งหมด (รวมจบแล้ว)</option>
                 <option value="FINISHED">เฉพาะที่จบแล้ว</option>
               </select>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+              <input type="text" id="refSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / รุ่น / สนาม..." style="flex:1;min-width:150px;" />
+              <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.84rem;font-weight:600;cursor:pointer;white-space:nowrap;background:#f8fafc;border:1px solid var(--border);padding:7px 10px;border-radius:8px;">
+                <input type="checkbox" id="refOnlyMineCheckbox" />
+                <span>👤 เฉพาะคู่ของฉัน</span>
+              </label>
             </div>
             <div id="refMatchList" class="ref-match-list"></div>
           </div>
@@ -433,6 +441,14 @@
 
         <div id="schoolRegLockBanner" class="conflict-banner hidden" style="margin-bottom:14px;">
           🔒 <strong>ปิดรับสมัครและล็อกรายชื่อนักกีฬาแล้ว</strong> — ไม่สามารถเพิ่ม แก้ไข หรือลบรายชื่อได้ (หากพบชื่อสะกดผิดกรุณาติดต่อแอดมิน)
+        </div>
+
+        <div class="card" id="schoolMyScheduleCard" style="margin-bottom:14px;">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+            <h3>📅 คิวแข่งขันของโรงเรียน <span id="schoolMyScheduleCount" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
+            <span class="muted" style="font-size:0.78rem;">อัปเดตสดอัตโนมัติ (ช่วยให้ครูพานักกีฬาไปรายงานตัวทันเวลา)</span>
+          </div>
+          <div id="schoolMyScheduleList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;"></div>
         </div>
 
         <div class="two-col-grid">
@@ -1816,7 +1832,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261130e"></script>
+  <script type="module" src="./app.js?v=20261130f"></script>
 </body>
 
 </html>

@@ -177,6 +177,7 @@ function startRealtimePublicListeners() {
     renderRefMatchList();
     if (state.selectedMatchId) syncActiveRefConsole();
     renderAdminTables();
+    renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
   });
 
   onSnapshot(doc(db, "settings", "certificate"), (snap) => {
@@ -909,6 +910,20 @@ function renderScheduleTab() {
       .map((d) => `<button class="pill-btn ${d === state.selectedDate ? "active" : ""}" onclick="selectDate('${esc(d)}')">${esc(d)}</button>`)
       .join("");
 
+  const venueLiveEl = document.getElementById("schedVenueLiveBanner");
+  if (venueLiveEl) {
+    const liveList = state.matches.filter((m) => m.status === "LIVE");
+    venueLiveEl.innerHTML = liveList.length
+      ? liveList
+          .map((m) => {
+            const sp = getSport(m.sportId);
+            const title = m.matchType === "TRACK" ? `${sp.name} (${m.stage})` : `${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
+            return `<span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:5px 10px;font-size:0.78rem;">🔴 LIVE ${m.venue ? `ที่ ${esc(m.venue)} • ` : ""}${esc(m.matchTime || "-")} : ${esc(title)}</span>`;
+          })
+          .join("")
+      : "";
+  }
+
   const dayMatches = getFilteredScheduleMatches();
   document.getElementById("dailyScheduleBody").innerHTML = dayMatches.length
     ? dayMatches
@@ -1342,11 +1357,22 @@ function renderRefMatchList() {
   if (!listEl) return;
   const sportFilter = document.getElementById("refSportFilter")?.value || "ALL";
   const statusFilter = document.getElementById("refStatusFilter")?.value || "ACTIVE";
+  const onlyMine = Boolean(document.getElementById("refOnlyMineCheckbox")?.checked);
+  const searchQuery = (document.getElementById("refSearchInput")?.value || "").trim().toLowerCase();
   const curRef = getCurrentRefIdentity();
   const filtered = state.matches.filter((m) => {
     if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
     if (statusFilter === "ACTIVE" && m.status === "FINISHED") return false;
     if (statusFilter === "FINISHED" && m.status !== "FINISHED") return false;
+    if (onlyMine && curRef.id && m.refereeId !== curRef.id && m.activeRefereeId !== curRef.id) return false;
+    if (searchQuery) {
+      const sp = getSport(m.sportId);
+      const laneTxt = m.matchType === "TRACK"
+        ? (m.lanes || []).map((l) => `${getSchool(l.schoolId)?.shortName || ""} ${getSchool(l.schoolId)?.name || ""} ${l.athleteName || ""}`).join(" ")
+        : "";
+      const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${sp.name || ""} ${sp.category || ""} ${m.stage || ""} ${m.venue || ""} ${m.matchTime || ""} ${laneTxt}`.toLowerCase();
+      if (!hay.includes(searchQuery)) return false;
+    }
     return true;
   });
   listEl.innerHTML = filtered.length
@@ -1391,6 +1417,8 @@ function renderRefMatchList() {
 
 document.getElementById("refSportFilter")?.addEventListener("change", renderRefMatchList);
 document.getElementById("refStatusFilter")?.addEventListener("change", renderRefMatchList);
+document.getElementById("refSearchInput")?.addEventListener("input", renderRefMatchList);
+document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", renderRefMatchList);
 
 window.selectRefMatch = async (matchId) => {
   const m = state.matches.find((x) => x.id === matchId);
@@ -2469,8 +2497,68 @@ document.getElementById("admToggleRegLockBtn")?.addEventListener("click", async 
 });
 
 // ==================== 4. SCHOOL ATHLETES (ISOLATED) ====================
+function renderSchoolMatchesSchedule(schoolId) {
+  const listEl = document.getElementById("schoolMyScheduleList");
+  const countEl = document.getElementById("schoolMyScheduleCount");
+  if (!listEl) return;
+  if (!schoolId) {
+    listEl.innerHTML = `<div class="empty-state">กรุณาเลือกโรงเรียนก่อน</div>`;
+    if (countEl) countEl.textContent = "";
+    return;
+  }
+  const schoolMatches = state.matches.filter((m) => {
+    if (m.schoolAId === schoolId || m.schoolBId === schoolId) return true;
+    if (m.matchType === "TRACK") {
+      return (m.lanes || []).some((l) => l.schoolId === schoolId);
+    }
+    return false;
+  });
+
+  const orderWeight = { LIVE: 0, UPCOMING: 1, FINISHED: 2 };
+  schoolMatches.sort((a, b) => {
+    const wDiff = (orderWeight[a.status] ?? 9) - (orderWeight[b.status] ?? 9);
+    if (wDiff !== 0) return wDiff;
+    return `${a.matchDate || ""} ${a.matchTime || ""}`.localeCompare(`${b.matchDate || ""} ${b.matchTime || ""}`, undefined, { numeric: true });
+  });
+
+  if (countEl) countEl.textContent = `(${schoolMatches.length} รายการ)`;
+  if (!schoolMatches.length) {
+    listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">ยังไม่มีตารางแข่งขันของโรงเรียนในขณะนี้</div>`;
+    return;
+  }
+
+  listEl.innerHTML = schoolMatches
+    .map((m) => {
+      const sp = getSport(m.sportId);
+      const borderCol = m.status === "LIVE" ? "#ef4444" : m.status === "FINISHED" ? "#16a34a" : "#cbd5e1";
+      const bgCol = m.status === "LIVE" ? "#fef2f2" : "#ffffff";
+      let detailHtml = "";
+      if (m.matchType === "TRACK") {
+        const myLanes = (m.lanes || []).filter((l) => l.schoolId === schoolId);
+        detailHtml = myLanes
+          .map((l) => `🏃‍♂️ ลู่ ${l.lane}: <strong>${esc(l.athleteName || "-")}</strong>${m.status === "FINISHED" && l.rank ? ` (อันดับ ${l.rank})` : ""}`)
+          .join("<br>");
+      } else {
+        const scorePart = m.status === "UPCOMING" ? "vs" : `${m.scoreA ?? 0} - ${m.scoreB ?? 0}`;
+        detailHtml = `<strong>${esc(teamLabel(m, "A"))}</strong> ${scorePart} <strong>${esc(teamLabel(m, "B"))}</strong>`;
+      }
+      return `
+      <div style="border:1px solid ${borderCol};background:${bgCol};border-radius:10px;padding:10px 12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
+          ${matchOrderBadge(m)}
+          ${statusBadge(m.status)}
+        </div>
+        <div style="font-size:0.82rem;font-weight:700;color:var(--primary);margin-bottom:3px;">${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage)}</div>
+        <div style="font-size:0.86rem;margin-bottom:4px;">${detailHtml}</div>
+        <div class="muted" style="font-size:0.76rem;">📅 ${esc(m.matchDate)}${m.venue ? ` • 📍 ${esc(m.venue)}` : ""}</div>
+      </div>`;
+    })
+    .join("");
+}
+
 function renderOwnAthletes() {
   const activeScId = getActiveSchoolIdForPortal();
+  renderSchoolMatchesSchedule(activeScId);
   const activeAthletes = getActiveSchoolAthletesForPortal();
   const isAdmin = state.userProfile?.role === "admin";
   const sportFilterEl = document.getElementById("ownAthSportFilter");
