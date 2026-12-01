@@ -326,37 +326,146 @@ function statusBadge(status) {
   return `<span class="badge badge-upcoming">🕒 รอแข่งขัน</span>`;
 }
 
-function populateDropdowns() {
+function populateSortedLevelOptions(selectEl, allLabel = "🎓 ทุกช่วงชั้น / รุ่น") {
+  if (!selectEl) return;
+  const prev = selectEl.value || "ALL";
+  const levels = [...new Set((state.sports || []).map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+    const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
+    return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
+  });
+  selectEl.innerHTML =
+    `<option value="ALL">${allLabel}</option>` +
+    levels.map((lv) => `<option value="${esc(lv)}">${esc(lv)}</option>`).join("");
+  selectEl.value = [...selectEl.options].some((o) => o.value === prev) ? prev : "ALL";
+}
+
+function populateLiveSportOptions() {
   const liveSel = document.getElementById("liveSportFilter");
+  if (!liveSel) return;
+  const liveType = document.querySelector("#liveTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const prevLive = liveSel.value || "ALL";
+  const list = (state.sports || []).filter((s) => liveType === "ALL" || (s.sportType || "TEAM") === liveType);
   liveSel.innerHTML =
-    `<option value="ALL">ทุกชนิดกีฬา</option>` +
-    state.sports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
-  if ([...liveSel.options].some((o) => o.value === prevLive)) liveSel.value = prevLive;
+    `<option value="ALL">ทุกชนิดกีฬา (${list.length})</option>` +
+    list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+  liveSel.value = [...liveSel.options].some((o) => o.value === prevLive) ? prevLive : "ALL";
+}
 
-  const schedSel = document.getElementById("scheduleSportFilter");
-  const prevSched = schedSel.value;
-  schedSel.innerHTML = state.sports
-    .map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`)
-    .join("");
-  if (prevSched && [...schedSel.options].some((o) => o.value === prevSched)) schedSel.value = prevSched;
-
+function populateDailySchedSportOptions() {
   const dailySchedSel = document.getElementById("schedDailySportFilter");
-  if (dailySchedSel) {
-    const prevDaily = dailySchedSel.value || "ALL";
-    dailySchedSel.innerHTML =
-      `<option value="ALL">🏅 ทุกชนิดกีฬา</option>` +
-      state.sports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
-    if ([...dailySchedSel.options].some((o) => o.value === prevDaily)) dailySchedSel.value = prevDaily;
+  if (!dailySchedSel) return;
+  const dailyType = document.querySelector("#schedDailyTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const prevDaily = dailySchedSel.value || "ALL";
+  const list = (state.sports || []).filter((s) => dailyType === "ALL" || (s.sportType || "TEAM") === dailyType);
+  dailySchedSel.innerHTML =
+    `<option value="ALL">🏅 ทุกชนิดกีฬา (${list.length})</option>` +
+    list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+  dailySchedSel.value = [...dailySchedSel.options].some((o) => o.value === prevDaily) ? prevDaily : "ALL";
+}
+
+function populateSchedStandingsSportOptions() {
+  populateSortedLevelOptions(document.getElementById("schedLevelFilter"));
+  const schedSel = document.getElementById("scheduleSportFilter");
+  const subPillsEl = document.getElementById("schedMainSportPills");
+  if (!schedSel) return;
+
+  const typeFilter = document.querySelector("#schedTypePills .pill-btn.active")?.dataset?.type || "TEAM";
+  const levelFilter = document.getElementById("schedLevelFilter")?.value || "ALL";
+  const genderFilter = document.getElementById("schedGenderFilter")?.value || "ALL";
+  const prevMainSport = document.querySelector("#schedMainSportPills .pill-btn.active")?.dataset?.sportName || "ALL";
+
+  const byTypeLevelGender = (state.sports || []).filter((s) => {
+    const sType = s.sportType || "TEAM";
+    if (typeFilter !== "ALL" && sType !== typeFilter) return false;
+    if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
+    if (!matchesSportGender(s, genderFilter)) return false;
+    return true;
+  });
+
+  const uniqueMain = [];
+  const seenNames = new Set();
+  byTypeLevelGender.forEach((s) => {
+    if (s.name && !seenNames.has(s.name)) {
+      seenNames.add(s.name);
+      uniqueMain.push({ name: s.name, icon: s.icon || "🏅" });
+    }
+  });
+  const activeMain = prevMainSport !== "ALL" && seenNames.has(prevMainSport) ? prevMainSport : "ALL";
+
+  if (subPillsEl) {
+    const allLbl = typeFilter === "TRACK" ? "🏃‍♂️ ทุกรายการวิ่ง" : typeFilter === "TEAM" ? "⚽ ทุกกีฬาทีม" : "🏅 ทุกชนิดกีฬา";
+    subPillsEl.innerHTML =
+      `<button type="button" class="pill-btn ${activeMain === "ALL" ? "active" : ""}" data-sport-name="ALL">${allLbl}</button>` +
+      uniqueMain
+        .map(
+          (u) =>
+            `<button type="button" class="pill-btn ${activeMain === u.name ? "active" : ""}" data-sport-name="${esc(u.name)}">${esc(u.icon)} ${esc(u.name)}</button>`
+        )
+        .join("");
   }
 
+  const finalSports = activeMain === "ALL" ? byTypeLevelGender : byTypeLevelGender.filter((s) => s.name === activeMain);
+  const prevSched = schedSel.value;
+  schedSel.innerHTML = finalSports.length
+    ? finalSports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("")
+    : `<option value="">-- ไม่พบกีฬาที่ตรงกับเงื่อนไข --</option>`;
+  if (prevSched && [...schedSel.options].some((o) => o.value === prevSched)) {
+    schedSel.value = prevSched;
+  }
+}
+
+function populateAthSportOptions() {
+  populateSortedLevelOptions(document.getElementById("athLevelFilter"));
   const athSel = document.getElementById("athSport");
-  if (athSel) {
-    athSel.innerHTML = state.sports
-      .map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`)
-      .join("");
+  if (!athSel) return;
+  const typeFilter = document.querySelector("#athTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const levelFilter = document.getElementById("athLevelFilter")?.value || "ALL";
+  const genderFilter = document.getElementById("athGenderFilter")?.value || "ALL";
+  const prevAth = athSel.value;
+  const list = (state.sports || []).filter((s) => {
+    const sType = s.sportType || "TEAM";
+    if (typeFilter !== "ALL" && sType !== typeFilter) return false;
+    if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
+    if (!matchesSportGender(s, genderFilter)) return false;
+    return true;
+  });
+  athSel.innerHTML = list.length
+    ? list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("")
+    : `<option value="">-- ไม่พบชนิดกีฬาที่ตรงเงื่อนไข --</option>`;
+  if (prevAth && [...athSel.options].some((o) => o.value === prevAth)) {
+    athSel.value = prevAth;
   }
+}
 
+function populateAdmMatchSportOptions() {
+  populateSortedLevelOptions(document.getElementById("admMatchLevelFilter"));
+  const admSport = document.getElementById("admMatchSport");
+  if (!admSport) return;
+  const typeFilter = document.querySelector("#admMatchTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const levelFilter = document.getElementById("admMatchLevelFilter")?.value || "ALL";
+  const genderFilter = document.getElementById("admMatchGenderFilter")?.value || "ALL";
+  const prevAdm = admSport.value;
+  const list = (state.sports || []).filter((s) => {
+    const sType = s.sportType || "TEAM";
+    if (typeFilter !== "ALL" && sType !== typeFilter) return false;
+    if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
+    if (!matchesSportGender(s, genderFilter)) return false;
+    return true;
+  });
+  admSport.innerHTML = list.length
+    ? list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("")
+    : `<option value="">-- ไม่พบชนิดกีฬาที่ตรงเงื่อนไข --</option>`;
+  if (prevAdm && [...admSport.options].some((o) => o.value === prevAdm)) {
+    admSport.value = prevAdm;
+  }
+  if (admSport.value) refreshStageOptionsForSport(admSport.value);
+}
+
+function populateDropdowns() {
+  populateLiveSportOptions();
+  populateSchedStandingsSportOptions();
+  populateDailySchedSportOptions();
+  populateAthSportOptions();
   populateRefSportFilterOptions();
 
   const scCoordSel = document.getElementById("scCoordSport");
@@ -377,18 +486,7 @@ function populateDropdowns() {
     if (prevSc && [...scCoordSel.options].some((o) => o.value === prevSc)) scCoordSel.value = prevSc;
   }
 
-  const scCoordLevelSel = document.getElementById("scCoordLevel");
-  if (scCoordLevelSel) {
-    const prevLvl = scCoordLevelSel.value || "ALL";
-    const levels = [...new Set((state.sports || []).map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
-      const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
-      return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
-    });
-    scCoordLevelSel.innerHTML =
-      `<option value="ALL">🌟 ทุกระดับชั้น / ทุกรุ่น</option>` +
-      levels.map((lv) => `<option value="${esc(lv)}">${esc(lv)}</option>`).join("");
-    scCoordLevelSel.value = [...scCoordLevelSel.options].some((o) => o.value === prevLvl) ? prevLvl : "ALL";
-  }
+  populateSortedLevelOptions(document.getElementById("scCoordLevel"), "🌟 ทุกระดับชั้น / ทุกรุ่น");
 
   const contactSportSel = document.getElementById("contactSportFilter");
   if (contactSportSel) {
@@ -399,15 +497,7 @@ function populateDropdowns() {
     if ([...contactSportSel.options].some((o) => o.value === prevCt)) contactSportSel.value = prevCt;
   }
 
-  const admSport = document.getElementById("admMatchSport");
-  if (admSport) {
-    const prevAdm = admSport.value;
-    admSport.innerHTML = state.sports
-      .map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`)
-      .join("");
-    if (prevAdm && [...admSport.options].some((o) => o.value === prevAdm)) admSport.value = prevAdm;
-    if (admSport.value) refreshStageOptionsForSport(admSport.value);
-  }
+  populateAdmMatchSportOptions();
 
   renderMatchTeamSelects();
 
@@ -975,7 +1065,8 @@ function renderBracketNodeHtml(m) {
 }
 
 function renderScheduleTab() {
-  const sportId = document.getElementById("scheduleSportFilter").value || (state.sports[0]?.id ?? "");
+  const schedSel = document.getElementById("scheduleSportFilter");
+  const sportId = schedSel && schedSel.options.length > 0 ? schedSel.value : (state.sports[0]?.id ?? "");
   const dates = [...new Set(state.matches.map((m) => m.matchDate))].sort();
   if (!state.selectedDate || (state.selectedDate !== "ALL" && !dates.includes(state.selectedDate))) {
     state.selectedDate = dates[0] || "ALL";
@@ -1597,6 +1688,7 @@ document.getElementById("liveTypePills")?.addEventListener("click", (e) => {
   if (!btn) return;
   document.querySelectorAll("#liveTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
+  populateLiveSportOptions();
   renderLiveTab();
 });
 
@@ -1605,7 +1697,57 @@ document.getElementById("schedDailyTypePills")?.addEventListener("click", (e) =>
   if (!btn) return;
   document.querySelectorAll("#schedDailyTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
+  populateDailySchedSportOptions();
   renderScheduleTab();
+});
+
+document.getElementById("schedTypePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  document.querySelectorAll("#schedTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  populateSchedStandingsSportOptions();
+  renderScheduleTab();
+});
+
+document.getElementById("schedMainSportPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  document.querySelectorAll("#schedMainSportPills .pill-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  populateSchedStandingsSportOptions();
+  renderScheduleTab();
+});
+
+["schedLevelFilter", "schedGenderFilter"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", () => {
+    populateSchedStandingsSportOptions();
+    renderScheduleTab();
+  });
+});
+
+document.getElementById("athTypePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  document.querySelectorAll("#athTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  populateAthSportOptions();
+});
+
+["athLevelFilter", "athGenderFilter"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", populateAthSportOptions);
+});
+
+document.getElementById("admMatchTypePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  document.querySelectorAll("#admMatchTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
+  btn.classList.add("active");
+  populateAdmMatchSportOptions();
+});
+
+["admMatchLevelFilter", "admMatchGenderFilter"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", populateAdmMatchSportOptions);
 });
 
 document.getElementById("refTypePills")?.addEventListener("click", (e) => {
@@ -2915,17 +3057,26 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
   }
   const targetSchoolId = getActiveSchoolIdForPortal();
   if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
+  const keepLevel = document.getElementById("athLevelFilter")?.value || "ALL";
+  const keepGender = document.getElementById("athGenderFilter")?.value || "ALL";
+  const keepSport = document.getElementById("athSport")?.value || "";
+  const keepGrade = document.getElementById("athGrade")?.value || "";
   try {
     await addDoc(collection(db, "athletes"), {
       schoolId: targetSchoolId,
-      sportId: document.getElementById("athSport").value,
+      sportId: keepSport,
       fullName: document.getElementById("athName").value.trim(),
-      grade: document.getElementById("athGrade").value.trim(),
+      grade: keepGrade.trim(),
       jerseyNo: document.getElementById("athJersey").value.trim(),
       position: document.getElementById("athPosition").value.trim(),
       createdAt: serverTimestamp(),
     });
     e.target.reset();
+    if (document.getElementById("athLevelFilter")) document.getElementById("athLevelFilter").value = keepLevel;
+    if (document.getElementById("athGenderFilter")) document.getElementById("athGenderFilter").value = keepGender;
+    populateAthSportOptions();
+    if (keepSport && document.getElementById("athSport")) document.getElementById("athSport").value = keepSport;
+    if (keepGrade && document.getElementById("athGrade")) document.getElementById("athGrade").value = keepGrade;
     showToast("เพิ่มรายชื่อนักกีฬาเรียบร้อย", "success");
   } catch (err) {
     showToast("เกิดข้อผิดพลาด: " + err.message, "error");
@@ -4452,6 +4603,10 @@ window.editMatch = (id) => {
   const m = state.matches.find((x) => x.id === id);
   if (!m) return;
   state.editingMatchId = id;
+  document.querySelectorAll("#admMatchTypePills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.type === "ALL"));
+  if (document.getElementById("admMatchLevelFilter")) document.getElementById("admMatchLevelFilter").value = "ALL";
+  if (document.getElementById("admMatchGenderFilter")) document.getElementById("admMatchGenderFilter").value = "ALL";
+  populateAdmMatchSportOptions();
   document.getElementById("admMatchSport").value = m.sportId;
   refreshStageOptionsForSport(m.sportId);
   document.getElementById("admMatchDate").value = m.matchDate;
@@ -4502,6 +4657,8 @@ function resetAdminMatchForm() {
     card.style.border = "";
     card.style.background = "";
   }
+  const keepLevel = document.getElementById("admMatchLevelFilter")?.value || "ALL";
+  const keepGender = document.getElementById("admMatchGenderFilter")?.value || "ALL";
   const keepSport = document.getElementById("admMatchSport")?.value || "";
   const keepDate = document.getElementById("admMatchDate")?.value || "";
   const keepVenue = document.getElementById("admMatchVenue")?.value || "";
@@ -4509,6 +4666,10 @@ function resetAdminMatchForm() {
   const keepRef = document.getElementById("admMatchRef")?.value || "";
 
   document.getElementById("adminAddMatchForm").reset();
+
+  if (document.getElementById("admMatchLevelFilter")) document.getElementById("admMatchLevelFilter").value = keepLevel;
+  if (document.getElementById("admMatchGenderFilter")) document.getElementById("admMatchGenderFilter").value = keepGender;
+  populateAdmMatchSportOptions();
 
   if (keepSport && document.getElementById("admMatchSport")) {
     document.getElementById("admMatchSport").value = keepSport;

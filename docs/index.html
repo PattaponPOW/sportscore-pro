@@ -136,9 +136,23 @@
       </div>
 
       <div id="schedSportSelectorBar" class="card hidden" style="padding:12px 16px;margin-bottom:14px;">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <strong style="white-space:nowrap;">🏅 เลือกชนิดกีฬา:</strong>
-          <select id="scheduleSportFilter" class="select-input" style="flex:1;min-width:220px;max-width:420px;"></select>
+        <div id="schedTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:8px;">
+          <button type="button" class="pill-btn active" data-type="TEAM">⚽ กีฬาประเภททีม</button>
+          <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</button>
+          <button type="button" class="pill-btn" data-type="ALL">🏅 ทั้งหมด</button>
+        </div>
+        <div id="schedMainSportPills" class="pill-tabs quick-filter-pills quick-sub-pills" style="margin-bottom:10px;"></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <select id="schedLevelFilter" class="select-input" style="width:auto;min-width:140px;">
+            <option value="ALL">🎓 ทุกช่วงชั้น / รุ่น</option>
+          </select>
+          <select id="schedGenderFilter" class="select-input" style="width:auto;min-width:115px;">
+            <option value="ALL">👥 ทุกเพศ</option>
+            <option value="ชาย">👦 ชาย</option>
+            <option value="หญิง">👧 หญิง</option>
+            <option value="ผสม">🤝 ผสม/รวม</option>
+          </select>
+          <select id="scheduleSportFilter" class="select-input" style="flex:1;min-width:220px;"></select>
         </div>
       </div>
 
@@ -480,6 +494,23 @@
             <h3>➕ เพิ่มรายชื่อนักกีฬา</h3>
             <form id="addAthleteForm">
               <div class="form-group">
+                <label>กรองประเภท / รุ่น (ช่วยให้หาชนิดกีฬาง่ายขึ้น)</label>
+                <div id="athTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:6px;">
+                  <button type="button" class="pill-btn active" data-type="ALL">🏅 ทั้งหมด</button>
+                  <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา</button>
+                  <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาทีม</button>
+                </div>
+                <div class="form-grid" style="margin-bottom:6px;">
+                  <select id="athLevelFilter" class="select-input">
+                    <option value="ALL">🎓 ทุกช่วงชั้น / รุ่น</option>
+                  </select>
+                  <select id="athGenderFilter" class="select-input">
+                    <option value="ALL">👥 ทุกเพศ</option>
+                    <option value="ชาย">👦 ชาย</option>
+                    <option value="หญิง">👧 หญิง</option>
+                    <option value="ผสม">🤝 ผสม/รวม</option>
+                  </select>
+                </div>
                 <label>ชนิดกีฬา / ช่วงชั้น</label>
                 <select id="athSport" class="select-input" required></select>
               </div>
@@ -674,6 +705,23 @@
               <h3 id="admMatchFormTitle">➕ สร้างคู่การแข่งขันใหม่</h3>
               <form id="adminAddMatchForm">
                 <div class="form-group">
+                  <label>กรองประเภท / รุ่น</label>
+                  <div id="admMatchTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:6px;">
+                    <button type="button" class="pill-btn active" data-type="ALL">🏅 ทั้งหมด</button>
+                    <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา</button>
+                    <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาทีม</button>
+                  </div>
+                  <div class="form-grid" style="margin-bottom:6px;">
+                    <select id="admMatchLevelFilter" class="select-input">
+                      <option value="ALL">🎓 ทุกช่วงชั้น / รุ่น</option>
+                    </select>
+                    <select id="admMatchGenderFilter" class="select-input">
+                      <option value="ALL">👥 ทุกเพศ</option>
+                      <option value="ชาย">👦 ชาย</option>
+                      <option value="หญิง">👧 หญิง</option>
+                      <option value="ผสม">🤝 ผสม/รวม</option>
+                    </select>
+                  </div>
                   <label>ชนิดกีฬา</label>
                   <select id="admMatchSport" class="select-input" required></select>
                 </div>
@@ -1873,7 +1921,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261201c"></script>
+  <script type="module" src="./app.js?v=20261201d"></script>
 </body>
 
 </html>
