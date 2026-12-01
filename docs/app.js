@@ -7311,113 +7311,182 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
     }
   }
 
-  // Phase B: Auto-create Round of 8 / Semifinals for TEAM sports that have finished group stages but no knockout matches yet
+  // Phase B: Auto-create next Knockout round (Groups -> R16/R8/SF, R16 -> R8, R8 -> SF, SF -> Final + 3rd Place)
   const todayStr = new Date().toISOString().slice(0, 10);
+  const makeKoPayload = (spId, stage, refMatch, winA, winB, placeA, placeB) => ({
+    sportId: spId,
+    matchType: "TEAM",
+    matchDate: refMatch?.matchDate || todayStr,
+    matchTime: "ตามกำหนดการ",
+    approxTime: "",
+    venue: refMatch?.venue || "",
+    stage,
+    refereeId: refMatch?.refereeId || null,
+    schoolAId: winA,
+    schoolBId: winB,
+    placeholderA: placeA,
+    placeholderB: placeB,
+    scoreA: 0,
+    scoreB: 0,
+    periodInfo: "",
+    notes: "",
+    status: "UPCOMING",
+    winnerSchoolId: null,
+    autoCreatedKnockout: true,
+  });
+
   for (const sp of state.sports || []) {
     if ((sp.sportType || "TEAM") === "TRACK") continue;
     if (filterSportName && sp.name !== filterSportName) continue;
     const spLabel = `${sp.name}${sp.category ? ` (${sp.category})` : ""}`;
     const spMatches = state.matches.filter((m) => m.sportId === sp.id && m.matchType !== "TRACK");
     const grpMatches = spMatches.filter((m) => (m.stage || "").startsWith("สาย "));
-    if (!grpMatches.length) continue;
     const koMatches = spMatches.filter((m) => !(m.stage || "").startsWith("สาย "));
-    if (koMatches.length > 0) continue;
 
-    const groupNames = [...new Set(grpMatches.map((m) => m.stage))].sort((a, b) =>
-      a.localeCompare(b, "th", { numeric: true })
-    );
-    if (groupNames.length < 2) continue;
+    // B1: Group Stage -> First Knockout Round (only when no KO matches exist yet)
+    if (koMatches.length === 0) {
+      if (!grpMatches.length) continue;
+      const groupNames = [...new Set(grpMatches.map((m) => m.stage))].sort((a, b) =>
+        a.localeCompare(b, "th", { numeric: true })
+      );
+      if (groupNames.length < 2) continue;
 
-    const unfinished = grpMatches.filter((m) => m.status !== "FINISHED").length;
-    if (unfinished > 0) {
-      warnings.add(`${spLabel}: รอบแบ่งกลุ่มยังแข่งไม่ครบ (เหลือ ${unfinished} คู่)`);
+      const unfinished = grpMatches.filter((m) => m.status !== "FINISHED").length;
+      if (unfinished > 0) {
+        warnings.add(`${spLabel}: รอบแบ่งกลุ่มยังแข่งไม่ครบ (เหลือ ${unfinished} คู่)`);
+        continue;
+      }
+
+      const standings = computeStandings(sp.id);
+      let hasTieErr = false;
+      for (const grp of groupNames) {
+        const rows = standings[grp] || [];
+        const tiedGroups = getGroupTiedTeams(rows);
+        const drawInfo = state.groupTieDraws?.[`${sp.id}__${grp}`];
+        if (tiedGroups.length > 0 && !drawInfo) {
+          warnings.add(`${spLabel} (${grp}): มีทีมคะแนนเท่ากัน กรุณาจับสลากก่อน`);
+          hasTieErr = true;
+        }
+      }
+      if (hasTieErr) continue;
+
+      const pairCount = Math.floor(groupNames.length / 2) * 2;
+      const targetStage =
+        groupNames.length === 2
+          ? "รอบรองชนะเลิศ"
+          : groupNames.length <= 4
+          ? "รอบ 8 ทีมสุดท้าย"
+          : "รอบ 16 ทีมสุดท้าย";
+      const lastGrpMatch = grpMatches[grpMatches.length - 1];
+
+      for (let i = 0; i < pairCount; i += 2) {
+        const g1 = groupNames[i];
+        const g2 = groupNames[i + 1];
+        const rows1 = standings[g1] || [];
+        const rows2 = standings[g2] || [];
+        const r1_1 = rows1[0];
+        const r1_2 = rows1[1];
+        const r2_1 = rows2[0];
+        const r2_2 = rows2[1];
+
+        if (r1_1?.schoolId && r2_2?.schoolId && r1_1.schoolId !== r2_2.schoolId) {
+          createsList.push(makeKoPayload(sp.id, targetStage, lastGrpMatch, r1_1.schoolId, r2_2.schoolId, `ที่ 1 ${g1}`, `ที่ 2 ${g2}`));
+          previewLines.push(`• [สร้าง${targetStage}] ${spLabel}: ${r1_1.schoolName} (ที่ 1 ${g1}) vs ${r2_2.schoolName} (ที่ 2 ${g2})`);
+        } else {
+          warnings.add(`${spLabel} (${g1} vs ${g2}): ไม่พบทีมอันดับ 1 หรือ 2 ครบ`);
+        }
+
+        if (r2_1?.schoolId && r1_2?.schoolId && r2_1.schoolId !== r1_2.schoolId) {
+          createsList.push(makeKoPayload(sp.id, targetStage, lastGrpMatch, r2_1.schoolId, r1_2.schoolId, `ที่ 1 ${g2}`, `ที่ 2 ${g1}`));
+          previewLines.push(`• [สร้าง${targetStage}] ${spLabel}: ${r2_1.schoolName} (ที่ 1 ${g2}) vs ${r1_2.schoolName} (ที่ 2 ${g1})`);
+        } else {
+          warnings.add(`${spLabel} (${g2} vs ${g1}): ไม่พบทีมอันดับ 1 หรือ 2 ครบ`);
+        }
+      }
       continue;
     }
 
-    const standings = computeStandings(sp.id);
-    let hasTieErr = false;
-    for (const grp of groupNames) {
-      const rows = standings[grp] || [];
-      const tiedGroups = getGroupTiedTeams(rows);
-      const drawInfo = state.groupTieDraws?.[`${sp.id}__${grp}`];
-      if (tiedGroups.length > 0 && !drawInfo) {
-        warnings.add(`${spLabel} (${grp}): มีทีมคะแนนเท่ากัน กรุณาจับสลากก่อน`);
-        hasTieErr = true;
+    // B2: Existing Knockout Progression (R16 -> R8 -> Semifinals -> Final + 3rd Place)
+    const r16Matches = koMatches.filter((m) => (m.stage || "").includes("16"));
+    const r8Matches = koMatches.filter((m) => (m.stage || "").includes("8"));
+    const sfMatches = koMatches.filter((m) => (m.stage || "").includes("รอง") || (m.stage || "").includes("4 ทีม"));
+    const finalMatches = koMatches.filter((m) => (m.stage || "").includes("ชิงชนะเลิศ") && !(m.stage || "").includes("อันดับ 3") && !(m.stage || "").includes("ที่ 3"));
+    const thirdMatches = koMatches.filter((m) => (m.stage || "").includes("อันดับ 3") || (m.stage || "").includes("ที่ 3"));
+
+    // R16 -> R8
+    if (r16Matches.length >= 2 && r8Matches.length === 0) {
+      const unfinished = r16Matches.filter((m) => m.status !== "FINISHED" || !m.winnerSchoolId).length;
+      if (unfinished > 0) {
+        warnings.add(`${spLabel}: รอบ 16 ทีมยังแข่งไม่จบ (เหลือ ${unfinished} คู่)`);
+      } else {
+        const lastM = r16Matches[r16Matches.length - 1];
+        for (let i = 0; i + 1 < r16Matches.length; i += 2) {
+          const wA = r16Matches[i].winnerSchoolId;
+          const wB = r16Matches[i + 1].winnerSchoolId;
+          if (wA && wB && wA !== wB) {
+            const nA = getSchool(wA)?.shortName || wA;
+            const nB = getSchool(wB)?.shortName || wB;
+            createsList.push(makeKoPayload(sp.id, "รอบ 8 ทีมสุดท้าย", lastM, wA, wB, `ผู้ชนะรอบ 16 คู่ที่ ${i + 1}`, `ผู้ชนะรอบ 16 คู่ที่ ${i + 2}`));
+            previewLines.push(`• [สร้างรอบ 8 ทีมสุดท้าย] ${spLabel}: ${nA} vs ${nB}`);
+          }
+        }
+        continue;
       }
     }
-    if (hasTieErr) continue;
 
-    const pairCount = Math.floor(groupNames.length / 2) * 2;
-    const targetStage =
-      groupNames.length === 2
-        ? "รอบรองชนะเลิศ"
-        : groupNames.length <= 4
-        ? "รอบ 8 ทีมสุดท้าย"
-        : "รอบ 16 ทีมสุดท้าย";
-    const lastGrpMatch = grpMatches[grpMatches.length - 1];
-
-    for (let i = 0; i < pairCount; i += 2) {
-      const g1 = groupNames[i];
-      const g2 = groupNames[i + 1];
-      const rows1 = standings[g1] || [];
-      const rows2 = standings[g2] || [];
-      const r1_1 = rows1[0];
-      const r1_2 = rows1[1];
-      const r2_1 = rows2[0];
-      const r2_2 = rows2[1];
-
-      if (r1_1?.schoolId && r2_2?.schoolId && r1_1.schoolId !== r2_2.schoolId) {
-        createsList.push({
-          sportId: sp.id,
-          matchType: "TEAM",
-          matchDate: lastGrpMatch.matchDate || todayStr,
-          matchTime: "ตามกำหนดการ",
-          approxTime: "",
-          venue: lastGrpMatch.venue || "",
-          stage: targetStage,
-          refereeId: lastGrpMatch.refereeId || null,
-          schoolAId: r1_1.schoolId,
-          schoolBId: r2_2.schoolId,
-          placeholderA: `ที่ 1 ${g1}`,
-          placeholderB: `ที่ 2 ${g2}`,
-          scoreA: 0,
-          scoreB: 0,
-          periodInfo: "",
-          notes: "",
-          status: "UPCOMING",
-          winnerSchoolId: null,
-          autoCreatedKnockout: true,
-        });
-        previewLines.push(`• [สร้าง${targetStage}] ${spLabel}: ${r1_1.schoolName} (ที่ 1 ${g1}) vs ${r2_2.schoolName} (ที่ 2 ${g2})`);
+    // R8 -> Semifinals (4 teams)
+    if (r8Matches.length >= 2 && sfMatches.length === 0) {
+      const unfinished = r8Matches.filter((m) => m.status !== "FINISHED" || !m.winnerSchoolId).length;
+      if (unfinished > 0) {
+        warnings.add(`${spLabel}: รอบ 8 ทีมยังแข่งไม่จบ (เหลือ ${unfinished} คู่)`);
       } else {
-        warnings.add(`${spLabel} (${g1} vs ${g2}): ไม่พบทีมอันดับ 1 หรือ 2 ครบ`);
+        const lastM = r8Matches[r8Matches.length - 1];
+        // Pair (0 vs 2) and (1 vs 3) when 4 matches so same-group teams don't meet before the Final
+        const pairs = r8Matches.length === 4 ? [[0, 2], [1, 3]] : [];
+        if (!pairs.length) {
+          for (let i = 0; i + 1 < r8Matches.length; i += 2) pairs.push([i, i + 1]);
+        }
+        for (const [idxA, idxB] of pairs) {
+          const wA = r8Matches[idxA]?.winnerSchoolId;
+          const wB = r8Matches[idxB]?.winnerSchoolId;
+          if (wA && wB && wA !== wB) {
+            const nA = getSchool(wA)?.shortName || wA;
+            const nB = getSchool(wB)?.shortName || wB;
+            createsList.push(makeKoPayload(sp.id, "รอบรองชนะเลิศ", lastM, wA, wB, `ผู้ชนะรอบ 8 คู่ที่ ${idxA + 1}`, `ผู้ชนะรอบ 8 คู่ที่ ${idxB + 1}`));
+            previewLines.push(`• [สร้างรอบรองชนะเลิศ] ${spLabel}: ${nA} vs ${nB}`);
+          }
+        }
+        continue;
       }
+    }
 
-      if (r2_1?.schoolId && r1_2?.schoolId && r2_1.schoolId !== r1_2.schoolId) {
-        createsList.push({
-          sportId: sp.id,
-          matchType: "TEAM",
-          matchDate: lastGrpMatch.matchDate || todayStr,
-          matchTime: "ตามกำหนดการ",
-          approxTime: "",
-          venue: lastGrpMatch.venue || "",
-          stage: targetStage,
-          refereeId: lastGrpMatch.refereeId || null,
-          schoolAId: r2_1.schoolId,
-          schoolBId: r1_2.schoolId,
-          placeholderA: `ที่ 1 ${g2}`,
-          placeholderB: `ที่ 2 ${g1}`,
-          scoreA: 0,
-          scoreB: 0,
-          periodInfo: "",
-          notes: "",
-          status: "UPCOMING",
-          winnerSchoolId: null,
-          autoCreatedKnockout: true,
-        });
-        previewLines.push(`• [สร้าง${targetStage}] ${spLabel}: ${r2_1.schoolName} (ที่ 1 ${g2}) vs ${r1_2.schoolName} (ที่ 2 ${g1})`);
+    // Semifinals -> Final + 3rd Place
+    if (sfMatches.length >= 2 && finalMatches.length === 0) {
+      const unfinished = sfMatches.filter((m) => m.status !== "FINISHED" || !m.winnerSchoolId).length;
+      if (unfinished > 0) {
+        warnings.add(`${spLabel}: รอบรองชนะเลิศยังแข่งไม่จบ (เหลือ ${unfinished} คู่)`);
       } else {
-        warnings.add(`${spLabel} (${g2} vs ${g1}): ไม่พบทีมอันดับ 1 หรือ 2 ครบ`);
+        const lastM = sfMatches[sfMatches.length - 1];
+        const sf1 = sfMatches[0];
+        const sf2 = sfMatches[1];
+        const w1 = sf1.winnerSchoolId;
+        const w2 = sf2.winnerSchoolId;
+        if (w1 && w2 && w1 !== w2) {
+          const nw1 = getSchool(w1)?.shortName || w1;
+          const nw2 = getSchool(w2)?.shortName || w2;
+          createsList.push(makeKoPayload(sp.id, "รอบชิงชนะเลิศ", lastM, w1, w2, "ผู้ชนะรอบรอง 1", "ผู้ชนะรอบรอง 2"));
+          previewLines.push(`• [สร้างรอบชิงชนะเลิศ] ${spLabel}: ${nw1} vs ${nw2}`);
+        }
+        if (thirdMatches.length === 0) {
+          const l1 = sf1.winnerSchoolId === sf1.schoolAId ? sf1.schoolBId : sf1.schoolAId;
+          const l2 = sf2.winnerSchoolId === sf2.schoolAId ? sf2.schoolBId : sf2.schoolAId;
+          if (l1 && l2 && l1 !== l2) {
+            const nl1 = getSchool(l1)?.shortName || l1;
+            const nl2 = getSchool(l2)?.shortName || l2;
+            createsList.push(makeKoPayload(sp.id, "รอบชิงอันดับ 3", lastM, l1, l2, "ผู้แพ้รอบรอง 1", "ผู้แพ้รอบรอง 2"));
+            previewLines.push(`• [สร้างรอบชิงอันดับ 3] ${spLabel}: ${nl1} vs ${nl2}`);
+          }
+        }
       }
     }
   }
