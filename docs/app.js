@@ -411,11 +411,20 @@ function populateSchedStandingsSportOptions() {
 
   const finalSports = activeMain === "ALL" ? byTypeLevelGender : byTypeLevelGender.filter((s) => s.name === activeMain);
   const prevSched = schedSel.value;
-  schedSel.innerHTML = finalSports.length
-    ? finalSports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("")
-    : `<option value="">-- ไม่พบกีฬาที่ตรงกับเงื่อนไข --</option>`;
+  if (!finalSports.length) {
+    schedSel.innerHTML = `<option value="">-- ไม่พบกีฬาที่ตรงกับเงื่อนไข --</option>`;
+  } else if (finalSports.length === 1) {
+    const s = finalSports[0];
+    schedSel.innerHTML = `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`;
+  } else {
+    schedSel.innerHTML =
+      `<option value="ALL">📊 แสดงทั้งหมดตามตัวกรอง (${finalSports.length} รายการ)</option>` +
+      finalSports.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+  }
   if (prevSched && [...schedSel.options].some((o) => o.value === prevSched)) {
     schedSel.value = prevSched;
+  } else if (finalSports.length > 1) {
+    schedSel.value = "ALL";
   }
 }
 
@@ -1256,29 +1265,44 @@ function renderScheduleTab() {
         .join("")
     : `<tr><td colspan="6" class="empty-state">ไม่พบตารางแข่งที่ตรงกับเงื่อนไข</td></tr>`;
 
-  const standings = computeStandings(sportId);
-  const groups = Object.keys(standings);
   const isAdminUser = state.userProfile?.role === "admin";
-  document.getElementById("standingsContainer").innerHTML = groups.length
-    ? groups
+  const targetSportIds =
+    sportId === "ALL" && schedSel
+      ? [...schedSel.options].map((o) => o.value).filter((v) => v && v !== "ALL")
+      : sportId
+      ? [sportId]
+      : [];
+  const showSportHeader = targetSportIds.length > 1 || sportId === "ALL";
+
+  const renderStandingsForSport = (spId) => {
+    const standings = computeStandings(spId);
+    const groups = Object.keys(standings);
+    if (!groups.length) return "";
+    const sp = getSport(spId);
+    const headerHtml = showSportHeader
+      ? `<div style="margin:14px 0 8px;padding:8px 12px;background:#eff6ff;border-left:4px solid var(--primary);border-radius:6px;font-weight:700;color:#1e3a8a;">${esc(sp.icon)} ${esc(sp.name)}${sp.category ? ` <span class="muted" style="font-weight:500;">(${esc(sp.category)})</span>` : ""}</div>`
+      : "";
+    return (
+      headerHtml +
+      groups
         .map((grp) => {
           const rows = standings[grp];
           const tiedGroups = getGroupTiedTeams(rows);
           const tiedIdSet = new Set(tiedGroups.flat().map((t) => t.schoolId));
-          const drawInfo = state.groupTieDraws?.[`${sportId}__${grp}`];
+          const drawInfo = state.groupTieDraws?.[`${spId}__${grp}`];
           const tieAlertHtml = tiedGroups.length
             ? drawInfo
               ? `<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:8px 12px;margin:-6px 0 14px;font-size:0.83rem;color:#166534;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
                   <span>✅ <strong>ตัดสินผลคะแนนเท่ากันแล้ว (${drawInfo.method === "DIGITAL_DRAW" ? "สุ่มในระบบ" : "จับสลากหน้างาน"}):</strong> ${esc((drawInfo.names || []).map((n, i) => `ที่ ${i + 1} ${n}`).join(" • "))}</span>
-                  ${isAdminUser ? `<button type="button" class="btn btn-outline btn-sm" onclick="clearGroupTieDraw('${sportId}', '${esc(grp)}')">↺ จับสลากใหม่</button>` : ""}
+                  ${isAdminUser ? `<button type="button" class="btn btn-outline btn-sm" onclick="clearGroupTieDraw('${spId}', '${esc(grp)}')">↺ จับสลากใหม่</button>` : ""}
                 </div>`
               : `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;margin:-6px 0 14px;font-size:0.84rem;color:#92400e;">
                   <div>⚠️ <strong>แจ้งเตือน: มีทีมคะแนนและสถิติเท่ากันทุกประการใน ${esc(grp)}</strong> (${tiedGroups.map((tg) => tg.map((t) => esc(t.schoolName)).join(" เท่ากับ ")).join(" / ")}) → <em>ต้องตัดสินด้วยการจับสลาก</em></div>
                   ${
                     isAdminUser
                       ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                          <button type="button" class="btn btn-warning btn-sm" onclick="drawGroupTie('${sportId}', '${esc(grp)}', 'DIGITAL')">🎲 สุ่มจับสลากในระบบ</button>
-                          <button type="button" class="btn btn-outline btn-sm" onclick="drawGroupTie('${sportId}', '${esc(grp)}', 'MANUAL')">📝 บันทึกผลจับสลากหน้างาน</button>
+                          <button type="button" class="btn btn-warning btn-sm" onclick="drawGroupTie('${spId}', '${esc(grp)}', 'DIGITAL')">🎲 สุ่มจับสลากในระบบ</button>
+                          <button type="button" class="btn btn-outline btn-sm" onclick="drawGroupTie('${spId}', '${esc(grp)}', 'MANUAL')">📝 บันทึกผลจับสลากหน้างาน</button>
                         </div>`
                       : ""
                   }
@@ -1305,14 +1329,12 @@ function renderScheduleTab() {
       </div>${tieAlertHtml}`;
         })
         .join("")
-    : `<div class="empty-state">ยังไม่มีข้อมูลตารางแบ่งกลุ่มสำหรับกีฬานี้</div>`;
+    );
+  };
 
-  const koMatches = state.matches.filter((m) => m.sportId === sportId && !(m.stage || "").startsWith("สาย "));
-  const byStage = {};
-  koMatches.forEach((m) => {
-    if (!byStage[m.stage]) byStage[m.stage] = [];
-    byStage[m.stage].push(m);
-  });
+  const standingsHtml = targetSportIds.map(renderStandingsForSport).filter(Boolean).join("");
+  document.getElementById("standingsContainer").innerHTML =
+    standingsHtml || `<div class="empty-state">ยังไม่มีข้อมูลตารางแบ่งกลุ่มสำหรับกีฬาที่เลือก</div>`;
 
   const stageOrderWeight = (st) => {
     if (st.includes("16")) return 1;
@@ -1323,14 +1345,23 @@ function renderScheduleTab() {
     return 0;
   };
 
-  const mainStages = Object.keys(byStage)
-    .filter((st) => !(st.includes("อันดับ 3") || st.includes("ที่ 3")))
-    .sort((a, b) => stageOrderWeight(a) - stageOrderWeight(b));
-  const thirdStages = Object.keys(byStage).filter((st) => st.includes("อันดับ 3") || st.includes("ที่ 3"));
+  const renderBracketForSport = (spId) => {
+    const koMatches = state.matches.filter((m) => m.sportId === spId && !(m.stage || "").startsWith("สาย "));
+    if (!koMatches.length) return "";
+    const sp = getSport(spId);
+    const byStage = {};
+    koMatches.forEach((m) => {
+      if (!byStage[m.stage]) byStage[m.stage] = [];
+      byStage[m.stage].push(m);
+    });
+    const mainStages = Object.keys(byStage)
+      .filter((st) => !(st.includes("อันดับ 3") || st.includes("ที่ 3")))
+      .sort((a, b) => stageOrderWeight(a) - stageOrderWeight(b));
+    const thirdStages = Object.keys(byStage).filter((st) => st.includes("อันดับ 3") || st.includes("ที่ 3"));
 
-  if (!koMatches.length) {
-    document.getElementById("bracketContainer").innerHTML = `<div class="empty-state">ยังไม่มีผังรอบไขว้สำหรับกีฬานี้</div>`;
-  } else {
+    const headerHtml = showSportHeader
+      ? `<div style="margin:14px 0 8px;padding:8px 12px;background:#eff6ff;border-left:4px solid var(--primary);border-radius:6px;font-weight:700;color:#1e3a8a;">${esc(sp.icon)} ${esc(sp.name)}${sp.category ? ` <span class="muted" style="font-weight:500;">(${esc(sp.category)})</span>` : ""}</div>`
+      : "";
     const treeHtml = mainStages.length
       ? `<div class="bracket-tree">
           ${mainStages
@@ -1359,8 +1390,12 @@ function renderScheduleTab() {
             .join("")}
         </div>`
       : "";
-    document.getElementById("bracketContainer").innerHTML = treeHtml + thirdHtml;
-  }
+    return `${headerHtml}${treeHtml}${thirdHtml}`;
+  };
+
+  const bracketHtml = targetSportIds.map(renderBracketForSport).filter(Boolean).join("");
+  document.getElementById("bracketContainer").innerHTML =
+    bracketHtml || `<div class="empty-state">ยังไม่มีผังรอบไขว้สำหรับกีฬาที่เลือก</div>`;
 }
 
 function printDailySchedule() {
@@ -1842,6 +1877,8 @@ document.getElementById("schedTypePills")?.addEventListener("click", (e) => {
   if (!btn) return;
   document.querySelectorAll("#schedTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
+  const schedSel = document.getElementById("scheduleSportFilter");
+  if (schedSel) schedSel.value = "ALL";
   populateSchedStandingsSportOptions();
   renderScheduleTab();
 });
@@ -1851,12 +1888,16 @@ document.getElementById("schedMainSportPills")?.addEventListener("click", (e) =>
   if (!btn) return;
   document.querySelectorAll("#schedMainSportPills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
+  const schedSel = document.getElementById("scheduleSportFilter");
+  if (schedSel) schedSel.value = "ALL";
   populateSchedStandingsSportOptions();
   renderScheduleTab();
 });
 
 ["schedLevelFilter", "schedGenderFilter"].forEach((id) => {
   document.getElementById(id)?.addEventListener("change", () => {
+    const schedSel = document.getElementById("scheduleSportFilter");
+    if (schedSel) schedSel.value = "ALL";
     populateSchedStandingsSportOptions();
     renderScheduleTab();
   });
