@@ -343,8 +343,13 @@ function populateLiveSportOptions() {
   const liveSel = document.getElementById("liveSportFilter");
   if (!liveSel) return;
   const liveType = document.querySelector("#liveTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const liveGender = document.getElementById("liveGenderFilter")?.value || "ALL";
   const prevLive = liveSel.value || "ALL";
-  const list = (state.sports || []).filter((s) => liveType === "ALL" || (s.sportType || "TEAM") === liveType);
+  const list = (state.sports || []).filter((s) => {
+    if (liveType !== "ALL" && (s.sportType || "TEAM") !== liveType) return false;
+    if (!matchesSportGender(s, liveGender)) return false;
+    return true;
+  });
   liveSel.innerHTML =
     `<option value="ALL">ทุกชนิดกีฬา (${list.length})</option>` +
     list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
@@ -568,11 +573,14 @@ window.setLiveStatusQuickFilter = (nextStatus, resetDate = false) => {
   if (nextStatus === "ALL") {
     sel.value = "ALL";
     const spSel = document.getElementById("liveSportFilter");
+    const genSel = document.getElementById("liveGenderFilter");
     const qEl = document.getElementById("liveSearchInput");
+    if (genSel) genSel.value = "ALL";
     if (spSel) spSel.value = "ALL";
     if (qEl) qEl.value = "";
     state.liveSelectedSchoolId = "ALL";
     if (resetDate) state.liveSelectedDate = "ALL";
+    populateLiveSportOptions();
   } else {
     sel.value = sel.value === nextStatus ? "ALL" : nextStatus;
   }
@@ -672,9 +680,24 @@ document.getElementById("liveSchoolPickerModal")?.addEventListener("click", (e) 
 document.getElementById("liveSchoolPickerSearch")?.addEventListener("input", renderLiveSchoolPickerList);
 document.getElementById("liveSchoolPickerShowAllBtn")?.addEventListener("click", () => window.selectLiveSchoolFilter("ALL"));
 
+function renderSportCategoryBadge(sp) {
+  const cat = sp?.category || "";
+  if (!cat) return "";
+  const full = `${cat} ${sp?.name || ""}`;
+  const isMixed = full.includes("ชาย-หญิง") || full.includes("ผสม") || full.includes("รวม");
+  if (full.includes("ชาย") && !isMixed) {
+    return `<span class="badge" style="background:#dbeafe;color:#1e40af;font-size:0.74rem;">👦 ${esc(cat)}</span>`;
+  }
+  if (full.includes("หญิง") && !isMixed) {
+    return `<span class="badge" style="background:#fce7f3;color:#9d174d;font-size:0.74rem;">👧 ${esc(cat)}</span>`;
+  }
+  return `<span class="badge" style="background:#f1f5f9;color:#334155;font-size:0.74rem;">🎓 ${esc(cat)}</span>`;
+}
+
 function renderLiveTab() {
   renderLiveDatePills();
   const sportFilter = document.getElementById("liveSportFilter").value;
+  const genderFilter = document.getElementById("liveGenderFilter")?.value || "ALL";
   const statusFilter = document.getElementById("liveStatusFilter").value;
   const searchQuery = (document.getElementById("liveSearchInput")?.value || "").trim().toLowerCase();
   const selectedDate = state.liveSelectedDate || "ALL";
@@ -705,6 +728,7 @@ function renderLiveTab() {
       const sp = getSport(m.sportId);
       const mType = m.matchType || sp.sportType || "TEAM";
       if (liveType !== "ALL" && mType !== liveType) return false;
+      if (!matchesSportGender(sp, genderFilter)) return false;
       if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
       if (statusFilter !== "ALL" && m.status !== statusFilter) return false;
       if (searchQuery) {
@@ -768,7 +792,7 @@ function renderLiveTab() {
             ${statusBadge(m.status)}
           </div>
           <div class="match-top" style="margin-bottom:8px;">
-            <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
+            <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} ${renderSportCategoryBadge(sp)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
           </div>
           <div class="track-public-lanes">
             ${sortedLanes
@@ -847,7 +871,7 @@ function renderLiveTab() {
           ${statusBadge(m.status)}
         </div>
         <div class="match-top" style="margin-bottom:8px;">
-          <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
+          <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} ${renderSportCategoryBadge(sp)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
         </div>
         <div class="match-teams">
           <div class="match-team ${winA ? "winner" : ""}">
@@ -1789,6 +1813,11 @@ function renderRefMatchList() {
         .join("")
     : `<div class="empty-state">ไม่พบคู่แข่งขันในหมวดที่เลือก</div>`;
 }
+
+document.getElementById("liveGenderFilter")?.addEventListener("change", () => {
+  populateLiveSportOptions();
+  renderLiveTab();
+});
 
 document.getElementById("liveTypePills")?.addEventListener("click", (e) => {
   const btn = e.target.closest(".pill-btn");

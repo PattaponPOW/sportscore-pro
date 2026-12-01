@@ -82,6 +82,12 @@
 
       <div class="controls-row" style="margin-bottom:14px;">
         <input type="search" id="liveSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / นักกีฬา / สนาม..." style="min-width:210px;" />
+        <select id="liveGenderFilter" class="select-input">
+          <option value="ALL">👥 ทุกเพศ</option>
+          <option value="ชาย">👦 ชาย</option>
+          <option value="หญิง">👧 หญิง</option>
+          <option value="ผสม">🤝 ผสม/รวม</option>
+        </select>
         <select id="liveSportFilter" class="select-input">
           <option value="ALL">ทุกชนิดกีฬา</option>
         </select>
@@ -1937,7 +1943,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261201e"></script>
+  <script type="module" src="./app.js?v=20261201f"></script>
 </body>
 
 </html>
