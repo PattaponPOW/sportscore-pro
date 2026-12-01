@@ -1317,18 +1317,19 @@ body {
   }
 
   #staffChatFab {
-    bottom: 16px !important;
-    right: 16px !important;
+    bottom: 68px !important;
+    right: 14px !important;
   }
 
   #staffChatToggleBtn {
-    width: 50px;
-    height: 50px;
+    width: 46px;
+    height: 46px;
     padding: 0 !important;
     border-radius: 50% !important;
     justify-content: center;
-    font-size: 1.35rem !important;
+    font-size: 1.25rem !important;
     position: relative;
+    opacity: 0.94;
   }
 
   .staff-chat-label {
@@ -1343,14 +1344,16 @@ body {
   }
 
   #staffChatModal {
-    bottom: 76px !important;
-    right: 16px !important;
+    bottom: 124px !important;
+    right: 12px !important;
   }
 }
 
 @media print {
   .notif-wrapper,
-  .match-finish-toast {
+  .match-finish-toast,
+  .nav-tabs,
+  #staffChatFab {
     display: none !important;
   }
 }
@@ -1846,17 +1849,105 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  padding: 8px;
+  border-radius: 10px;
 }
 
 .quick-sub-pills .pill-btn {
   font-size: 0.8rem;
   padding: 5px 11px;
-  background: #f1f5f9;
-  border-color: #e2e8f0;
+  background: #ffffff;
+  border-color: #cbd5e1;
 }
 
 .quick-sub-pills .pill-btn.active {
   background: var(--primary);
   color: #ffffff;
   border-color: var(--primary);
+}
+
+/* ==================== MOBILE BOTTOM NAV & UX POLISH ==================== */
+@media screen and (max-width: 640px) {
+  .topbar {
+    position: relative;
+  }
+
+  .topbar-inner {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    gap: 8px;
+  }
+
+  .brand-logo {
+    width: 38px;
+    height: 38px;
+    font-size: 22px;
+    border-radius: 10px;
+  }
+
+  .brand h1 {
+    font-size: 1rem;
+  }
+
+  .brand .subtitle {
+    font-size: 0.72rem;
+  }
+
+  .main-content {
+    padding-top: 14px;
+    padding-bottom: 112px;
+  }
+
+  .nav-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 900;
+    background: #ffffff;
+    border-top: 1px solid #cbd5e1;
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.12);
+    padding: 7px 10px calc(7px + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  .nav-btn {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    border-radius: 10px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .nav-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+
+  .nav-btn.active {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 8px 6px;
+    font-size: 0.82rem;
+  }
+
+  .table-wrap {
+    border-right: 3px solid rgba(37, 99, 235, 0.14);
+  }
 }

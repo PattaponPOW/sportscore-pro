@@ -1974,6 +1974,9 @@ window.selectRefMatch = async (matchId) => {
   document.getElementById("consoleNotes").value = m.notes || "";
   syncActiveRefConsole(m);
   renderRefMatchList();
+  if (window.innerWidth <= 900) {
+    document.getElementById("refScoringConsole")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 };
 
 function syncActiveRefConsole(matchObj) {
@@ -2784,6 +2787,9 @@ window.closeRefConsole = () => {
   document.getElementById("refActiveConsole").classList.add("hidden");
   document.getElementById("refNoMatchSelected").classList.remove("hidden");
   renderRefMatchList();
+  if (window.innerWidth <= 900) {
+    document.getElementById("refMatchList")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
 };
 
 document.getElementById("refQuickPeriodChips")?.addEventListener("click", async (e) => {
