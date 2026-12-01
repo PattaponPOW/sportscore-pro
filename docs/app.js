@@ -7491,8 +7491,21 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
     }
   }
 
+  let finalCreatesList = createsList;
+  let finalPreviewLines = previewLines;
+  const hasThirdPlaceCreates = createsList.some((c) => c.stage === "รอบชิงอันดับ 3");
+  if (hasThirdPlaceCreates) {
+    const wantThird = confirm(
+      `🥉 พบรายการที่กำลังเข้าสู่รอบชิงชนะเลิศ\n\nต้องการสร้างคู่ "รอบชิงอันดับ 3" (ชิงเหรียญทองแดง) ด้วยหรือไม่?\n\n• กด [ตกลง / OK] = สร้างทั้งรอบชิงชนะเลิศ และรอบชิงอันดับ 3\n• กด [ยกเลิก / Cancel] = สร้างเฉพาะ "รอบชิงชนะเลิศ" อย่างเดียว`
+    );
+    if (!wantThird) {
+      finalCreatesList = createsList.filter((c) => c.stage !== "รอบชิงอันดับ 3");
+      finalPreviewLines = previewLines.filter((line) => !line.includes("[สร้างรอบชิงอันดับ 3]"));
+    }
+  }
+
   const matchIds = Object.keys(updatesByMatch);
-  if (!matchIds.length && !createsList.length) {
+  if (!matchIds.length && !finalCreatesList.length) {
     const warnMsg = warnings.size ? "\n\nสาเหตุ:\n- " + [...warnings].slice(0, 6).join("\n- ") : "";
     return alert(
       warnings.size
@@ -7504,7 +7517,7 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
   const warnText = warnings.size ? `\n\n⚠️ ข้ามบางรายการที่ยังไม่พร้อม:\n- ${[...warnings].slice(0, 4).join("\n- ")}` : "";
   if (
     !confirm(
-      `⚡ พบรายการพร้อมอัปเดต ${matchIds.length} คู่ และสร้างรอบไขว้ใหม่อัตโนมัติ ${createsList.length} คู่:\n\n${previewLines.slice(0, 12).join("\n")}${previewLines.length > 12 ? `\n...และอีก ${previewLines.length - 12} รายการ` : ""}${warnText}\n\nยืนยันดึงทีมเข้ารอบไขว้สายทันทีหรือไม่?`
+      `⚡ พบรายการพร้อมอัปเดต ${matchIds.length} คู่ และสร้างรอบไขว้ใหม่อัตโนมัติ ${finalCreatesList.length} คู่:\n\n${finalPreviewLines.slice(0, 12).join("\n")}${finalPreviewLines.length > 12 ? `\n...และอีก ${finalPreviewLines.length - 12} รายการ` : ""}${warnText}\n\nยืนยันดึงทีมเข้ารอบไขว้สายทันทีหรือไม่?`
     )
   ) {
     return;
@@ -7515,7 +7528,7 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
     for (const id of matchIds) {
       batch.update(doc(db, "matches", id), updatesByMatch[id]);
     }
-    for (const payload of createsList) {
+    for (const payload of finalCreatesList) {
       batch.set(doc(collection(db, "matches")), payload);
     }
     await batch.commit();
@@ -7523,9 +7536,9 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
       "AUTO_FILL_KNOCKOUT",
       "matches",
       matchIds.join(",") || "auto-created",
-      `อัปเดต ${matchIds.length} คู่ และสร้างรอบไขว้ใหม่อัตโนมัติ ${createsList.length} คู่`
+      `อัปเดต ${matchIds.length} คู่ และสร้างรอบไขว้ใหม่อัตโนมัติ ${finalCreatesList.length} คู่`
     );
-    showToast(`⚡ จัดทีมรอบไขว้สายสำเร็จ (อัปเดต ${matchIds.length} / สร้างใหม่ ${createsList.length} คู่)!`, "success");
+    showToast(`⚡ จัดทีมรอบไขว้สายสำเร็จ (อัปเดต ${matchIds.length} / สร้างใหม่ ${finalCreatesList.length} คู่)!`, "success");
   } catch (err) {
     showToast("ดึงทีมเข้ารอบไม่สำเร็จ: " + err.message, "error");
   }
