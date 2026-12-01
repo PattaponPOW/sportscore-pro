@@ -7023,7 +7023,7 @@ document.getElementById("admResetMatchesBtn")?.addEventListener("click", async (
       const batch = writeBatch(db);
       chunk.forEach((m) => {
         const ref = doc(db, "matches", m.id);
-        if (m.matchType === "TRACK" && m.autoCreatedFinal) {
+        if ((m.matchType === "TRACK" && m.autoCreatedFinal) || m.autoCreatedKnockout) {
           batch.delete(ref);
           deletedAutoFinals += 1;
           return;
@@ -7081,7 +7081,7 @@ document.getElementById("admResetMatchesBtn")?.addEventListener("click", async (
     await setDoc(doc(db, "settings", "groupTieDraws"), { draws: {} });
     if (confirmInput) confirmInput.value = "";
     const summaryTxt = deletedAutoFinals > 0
-      ? `คืนค่า ${resetCount} คู่ และลบรอบชิงกรีฑาที่สร้างอัตโนมัติ ${deletedAutoFinals} คู่เรียบร้อย`
+      ? `คืนค่า ${resetCount} คู่ และลบรอบชิง/รอบไขว้ที่สร้างอัตโนมัติ ${deletedAutoFinals} คู่เรียบร้อย`
       : `คืนค่าการแข่งขันทั้งหมด ${resetCount} คู่เรียบร้อย`;
     if (statusEl) statusEl.textContent = `✅ ${summaryTxt} (สำรองไว้ที่ ${fileName})`;
     logAuditEvent("RESET_MATCHES", "matches", "all", summaryTxt);
@@ -7245,6 +7245,23 @@ function resolveKnockoutPlaceholder(sportId, placeholderText) {
     return { schoolId: chosenId, schoolName: sc ? sc.shortName : chosenId };
   }
 
+  // 3) Quarterfinal / Round of 8 & Round of 16 pattern: "ผู้ชนะรอบ 8 คู่ที่ 1", "ชนะรอบ 8 1"
+  const koRoundMatch = txt.match(/(?:ผู้ชนะ|ชนะ)\s*รอบ\s*(8|16)(?:\s*ทีม(?:\s*สุดท้าย)?)?(?:\s*คู่ที่)?\s*(\d+)/i);
+  if (koRoundMatch) {
+    const roundNum = koRoundMatch[1];
+    const idx = parseInt(koRoundMatch[2], 10) - 1;
+    const roundMatches = state.matches.filter(
+      (m) => m.sportId === sportId && !(m.stage || "").startsWith("สาย ") && (m.stage || "").includes(roundNum)
+    );
+    const targetM = roundMatches[idx];
+    if (!targetM) return { error: `${sp.name}: ไม่พบรอบ ${roundNum} ทีม คู่ที่ ${idx + 1}` };
+    if (targetM.status !== "FINISHED" || !targetM.winnerSchoolId) {
+      return { error: `${sp.name} (รอบ ${roundNum} คู่ที่ ${idx + 1}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
+    }
+    const sc = getSchool(targetM.winnerSchoolId);
+    return { schoolId: targetM.winnerSchoolId, schoolName: sc ? sc.shortName : targetM.winnerSchoolId };
+  }
+
   return null;
 }
 
@@ -7258,14 +7275,12 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
     return (!m.schoolAId && m.placeholderA) || (!m.schoolBId && m.placeholderB);
   });
 
-  if (!candidates.length) {
-    return showToast("ไม่พบคู่รอบไขว้ที่รอใส่ชื่อทีม (หรือใส่ครบทุกคู่แล้ว)", "info");
-  }
-
   const updatesByMatch = {};
+  const createsList = [];
   const previewLines = [];
   const warnings = new Set();
 
+  // Phase A: Fill existing pre-created knockout matches with placeholders
   for (const m of candidates) {
     const sp = getSport(m.sportId);
     const patch = {};
@@ -7274,7 +7289,7 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
       if (resA?.error) warnings.add(resA.error);
       else if (resA?.schoolId) {
         patch.schoolAId = resA.schoolId;
-        previewLines.push(`• ${sp.name} (${m.stage}) ฝั่ง A [${m.placeholderA}] → ${resA.schoolName}`);
+        previewLines.push(`• [เติมชื่อ] ${sp.name} (${m.stage}) ฝั่ง A [${m.placeholderA}] → ${resA.schoolName}`);
       }
     }
     if (!m.schoolBId && m.placeholderB) {
@@ -7282,7 +7297,7 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
       if (resB?.error) warnings.add(resB.error);
       else if (resB?.schoolId) {
         patch.schoolBId = resB.schoolId;
-        previewLines.push(`• ${sp.name} (${m.stage}) ฝั่ง B [${m.placeholderB}] → ${resB.schoolName}`);
+        previewLines.push(`• [เติมชื่อ] ${sp.name} (${m.stage}) ฝั่ง B [${m.placeholderB}] → ${resB.schoolName}`);
       }
     }
     const finalA = patch.schoolAId || m.schoolAId;
@@ -7296,16 +7311,131 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
     }
   }
 
-  const matchIds = Object.keys(updatesByMatch);
-  if (!matchIds.length) {
-    const warnMsg = warnings.size ? "\n\nสาเหตุ:\n- " + [...warnings].slice(0, 6).join("\n- ") : "";
-    return alert(`⏳ ยังไม่สามารถดึงทีมเข้ารอบไขว้ได้ในขณะนี้${warnMsg}`);
+  // Phase B: Auto-create Round of 8 / Semifinals for TEAM sports that have finished group stages but no knockout matches yet
+  const todayStr = new Date().toISOString().slice(0, 10);
+  for (const sp of state.sports || []) {
+    if ((sp.sportType || "TEAM") === "TRACK") continue;
+    if (filterSportName && sp.name !== filterSportName) continue;
+    const spLabel = `${sp.name}${sp.category ? ` (${sp.category})` : ""}`;
+    const spMatches = state.matches.filter((m) => m.sportId === sp.id && m.matchType !== "TRACK");
+    const grpMatches = spMatches.filter((m) => (m.stage || "").startsWith("สาย "));
+    if (!grpMatches.length) continue;
+    const koMatches = spMatches.filter((m) => !(m.stage || "").startsWith("สาย "));
+    if (koMatches.length > 0) continue;
+
+    const groupNames = [...new Set(grpMatches.map((m) => m.stage))].sort((a, b) =>
+      a.localeCompare(b, "th", { numeric: true })
+    );
+    if (groupNames.length < 2) continue;
+
+    const unfinished = grpMatches.filter((m) => m.status !== "FINISHED").length;
+    if (unfinished > 0) {
+      warnings.add(`${spLabel}: รอบแบ่งกลุ่มยังแข่งไม่ครบ (เหลือ ${unfinished} คู่)`);
+      continue;
+    }
+
+    const standings = computeStandings(sp.id);
+    let hasTieErr = false;
+    for (const grp of groupNames) {
+      const rows = standings[grp] || [];
+      const tiedGroups = getGroupTiedTeams(rows);
+      const drawInfo = state.groupTieDraws?.[`${sp.id}__${grp}`];
+      if (tiedGroups.length > 0 && !drawInfo) {
+        warnings.add(`${spLabel} (${grp}): มีทีมคะแนนเท่ากัน กรุณาจับสลากก่อน`);
+        hasTieErr = true;
+      }
+    }
+    if (hasTieErr) continue;
+
+    const pairCount = Math.floor(groupNames.length / 2) * 2;
+    const targetStage =
+      groupNames.length === 2
+        ? "รอบรองชนะเลิศ"
+        : groupNames.length <= 4
+        ? "รอบ 8 ทีมสุดท้าย"
+        : "รอบ 16 ทีมสุดท้าย";
+    const lastGrpMatch = grpMatches[grpMatches.length - 1];
+
+    for (let i = 0; i < pairCount; i += 2) {
+      const g1 = groupNames[i];
+      const g2 = groupNames[i + 1];
+      const rows1 = standings[g1] || [];
+      const rows2 = standings[g2] || [];
+      const r1_1 = rows1[0];
+      const r1_2 = rows1[1];
+      const r2_1 = rows2[0];
+      const r2_2 = rows2[1];
+
+      if (r1_1?.schoolId && r2_2?.schoolId && r1_1.schoolId !== r2_2.schoolId) {
+        createsList.push({
+          sportId: sp.id,
+          matchType: "TEAM",
+          matchDate: lastGrpMatch.matchDate || todayStr,
+          matchTime: "ตามกำหนดการ",
+          approxTime: "",
+          venue: lastGrpMatch.venue || "",
+          stage: targetStage,
+          refereeId: lastGrpMatch.refereeId || null,
+          schoolAId: r1_1.schoolId,
+          schoolBId: r2_2.schoolId,
+          placeholderA: `ที่ 1 ${g1}`,
+          placeholderB: `ที่ 2 ${g2}`,
+          scoreA: 0,
+          scoreB: 0,
+          periodInfo: "",
+          notes: "",
+          status: "UPCOMING",
+          winnerSchoolId: null,
+          autoCreatedKnockout: true,
+        });
+        previewLines.push(`• [สร้าง${targetStage}] ${spLabel}: ${r1_1.schoolName} (ที่ 1 ${g1}) vs ${r2_2.schoolName} (ที่ 2 ${g2})`);
+      } else {
+        warnings.add(`${spLabel} (${g1} vs ${g2}): ไม่พบทีมอันดับ 1 หรือ 2 ครบ`);
+      }
+
+      if (r2_1?.schoolId && r1_2?.schoolId && r2_1.schoolId !== r1_2.schoolId) {
+        createsList.push({
+          sportId: sp.id,
+          matchType: "TEAM",
+          matchDate: lastGrpMatch.matchDate || todayStr,
+          matchTime: "ตามกำหนดการ",
+          approxTime: "",
+          venue: lastGrpMatch.venue || "",
+          stage: targetStage,
+          refereeId: lastGrpMatch.refereeId || null,
+          schoolAId: r2_1.schoolId,
+          schoolBId: r1_2.schoolId,
+          placeholderA: `ที่ 1 ${g2}`,
+          placeholderB: `ที่ 2 ${g1}`,
+          scoreA: 0,
+          scoreB: 0,
+          periodInfo: "",
+          notes: "",
+          status: "UPCOMING",
+          winnerSchoolId: null,
+          autoCreatedKnockout: true,
+        });
+        previewLines.push(`• [สร้าง${targetStage}] ${spLabel}: ${r2_1.schoolName} (ที่ 1 ${g2}) vs ${r1_2.schoolName} (ที่ 2 ${g1})`);
+      } else {
+        warnings.add(`${spLabel} (${g2} vs ${g1}): ไม่พบทีมอันดับ 1 หรือ 2 ครบ`);
+      }
+    }
   }
 
-  const warnText = warnings.size ? `\n\n⚠️ ข้ามบางสายที่ยังไม่พร้อม:\n- ${[...warnings].slice(0, 4).join("\n- ")}` : "";
+  const matchIds = Object.keys(updatesByMatch);
+  if (!matchIds.length && !createsList.length) {
+    const warnMsg = warnings.size ? "\n\nสาเหตุ:\n- " + [...warnings].slice(0, 6).join("\n- ") : "";
+    return alert(
+      warnings.size
+        ? `⏳ ยังไม่สามารถดึงทีมเข้ารอบไขว้ได้ในขณะนี้${warnMsg}`
+        : "ไม่พบคู่รอบไขว้ที่รอใส่ชื่อทีม หรือยังไม่มีกีฬาที่แข่งจบรอบแบ่งกลุ่มครบทุกสาย"
+    );
+  }
+
+  const warnText = warnings.size ? `\n\n⚠️ ข้ามบางรายการที่ยังไม่พร้อม:\n- ${[...warnings].slice(0, 4).join("\n- ")}` : "";
   if (
     !confirm(
-      `⚡ พบทีมเข้ารอบพร้อมอัปเดต ${previewLines.length} ช่อง (${matchIds.length} คู่):\n\n${previewLines.slice(0, 12).join("\n")}${previewLines.length > 12 ? `\n...และอีก ${previewLines.length - 12} รายการ` : ""}${warnText}\n\nยืนยันดึงชื่อโรงเรียนเข้ารอบไขว้สายทันทีหรือไม่?`
+      `⚡ พบรายการพร้อมอัปเดต ${matchIds.length} คู่ และสร้างรอบไขว้ใหม่อัตโนมัติ ${createsList.length} คู่:\n\n${previewLines.slice(0, 12).join("\n")}${previewLines.length > 12 ? `\n...และอีก ${previewLines.length - 12} รายการ` : ""}${warnText}\n\nยืนยันดึงทีมเข้ารอบไขว้สายทันทีหรือไม่?`
     )
   ) {
     return;
@@ -7316,9 +7446,17 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
     for (const id of matchIds) {
       batch.update(doc(db, "matches", id), updatesByMatch[id]);
     }
+    for (const payload of createsList) {
+      batch.set(doc(collection(db, "matches")), payload);
+    }
     await batch.commit();
-    logAuditEvent("AUTO_FILL_KNOCKOUT", "matches", matchIds.join(","), `ดึงทีมเข้ารอบไขว้สายอัตโนมัติ ${matchIds.length} คู่ (${previewLines.length} ช่อง)`);
-    showToast(`⚡ ดึงชื่อโรงเรียนเข้ารอบไขว้สายสำเร็จ ${matchIds.length} คู่!`, "success");
+    logAuditEvent(
+      "AUTO_FILL_KNOCKOUT",
+      "matches",
+      matchIds.join(",") || "auto-created",
+      `อัปเดต ${matchIds.length} คู่ และสร้างรอบไขว้ใหม่อัตโนมัติ ${createsList.length} คู่`
+    );
+    showToast(`⚡ จัดทีมรอบไขว้สายสำเร็จ (อัปเดต ${matchIds.length} / สร้างใหม่ ${createsList.length} คู่)!`, "success");
   } catch (err) {
     showToast("ดึงทีมเข้ารอบไม่สำเร็จ: " + err.message, "error");
   }
