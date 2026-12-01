@@ -65,30 +65,31 @@
 
     <!-- ==================== 1. LIVE SCORE & RESULTS ==================== -->
     <section id="tab-live" class="tab-panel active">
-      <div class="section-header">
+      <div class="section-header" style="margin-bottom:10px;">
         <div>
           <h2>🔴 คู่การแข่งขัน คะแนนสด และผลแพ้-ชนะ</h2>
           <p class="muted">อัปเดตคะแนนแบบ Real-time ทันทีเมื่อกรรมการกดบันทึกคะแนน</p>
         </div>
-        <div class="controls-row">
-          <input type="search" id="liveSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / นักกีฬา / สนาม..." style="min-width:210px;" />
-          <select id="liveSportFilter" class="select-input">
-            <option value="ALL">ทุกชนิดกีฬา</option>
-          </select>
-          <select id="liveStatusFilter" class="select-input">
-            <option value="ALL">ทุกสถานะ</option>
-            <option value="LIVE">🔴 กำลังแข่ง (LIVE)</option>
-            <option value="UPCOMING">🕒 รอแข่งขัน</option>
-            <option value="FINISHED">✅ จบแล้ว</option>
-          </select>
-          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('medalTallyCard')?.scrollIntoView({behavior:'smooth'})">🏅 สรุปเหรียญรวม</button>
-        </div>
       </div>
 
-      <div id="liveTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:12px;">
+      <div id="liveTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:10px;">
         <button type="button" class="pill-btn active" data-type="ALL">🏅 ทุกประเภท</button>
         <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</button>
         <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาประเภททีม</button>
+      </div>
+
+      <div class="controls-row" style="margin-bottom:14px;">
+        <input type="search" id="liveSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / นักกีฬา / สนาม..." style="min-width:210px;" />
+        <select id="liveSportFilter" class="select-input">
+          <option value="ALL">ทุกชนิดกีฬา</option>
+        </select>
+        <select id="liveStatusFilter" class="select-input">
+          <option value="ALL">ทุกสถานะ</option>
+          <option value="LIVE">🔴 กำลังแข่ง (LIVE)</option>
+          <option value="UPCOMING">🕒 รอแข่งขัน</option>
+          <option value="FINISHED">✅ จบแล้ว</option>
+        </select>
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('medalTallyCard')?.scrollIntoView({behavior:'smooth'})">🏅 สรุปเหรียญรวม</button>
       </div>
 
       <div id="liveStatsBar" class="stats-bar"></div>
