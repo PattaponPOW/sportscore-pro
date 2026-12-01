@@ -902,6 +902,7 @@
                 <h3>📋 รายการแข่งขันทั้งหมด <span id="admMatchCountLabel" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-warning btn-sm" id="admAutoFillKnockoutBtn">⚡ ดึงทีมเข้ารอบไขว้สาย</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="admCloneScheduleBtn">📋 โคลนตารางกีฬาทีม</button>
                   <button type="button" class="btn btn-primary btn-sm" id="admAutoCreateTrackFinalBtn" style="background:linear-gradient(135deg,#0284c7,#0369a1);">🏃‍♂️ สร้างรอบชิงฯ กรีฑาอัตโนมัติ</button>
                   <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 CSV</button>
                   <button type="button" class="btn btn-success btn-sm" id="admExportExcelBtn">📊 รายงาน Excel</button>
@@ -1836,6 +1837,42 @@
     </div>
   </div>
 
+  <div id="admCloneScheduleModal" class="hidden"
+    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
+    <div class="card" style="max-width:500px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <h3 style="margin:0;">📋 โคลนตารางแข่งขัน (เฉพาะกีฬาทีม)</h3>
+        <button type="button" class="btn btn-outline btn-sm" id="admCloneCloseBtn">✕ ปิด</button>
+      </div>
+      <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">
+        คัดลอกโครงตารางแข่งจากรุ่นหนึ่ง (เช่น ชาย) ไปยังอีกรุ่นหนึ่ง (เช่น หญิง) โดยล้างผลคะแนนกลับเป็นรอแข่งขัน (0 - 0) ให้อัตโนมัติ
+      </p>
+      <div class="form-group">
+        <label>1. เลือกกีฬาต้นทาง (ที่มีตารางแข่งแล้ว)</label>
+        <select id="cloneSourceSport" class="select-input"></select>
+      </div>
+      <div class="form-group">
+        <label>2. เลือกกีฬาปลายทาง (ที่ต้องการสร้างตาราง)</label>
+        <select id="cloneTargetSport" class="select-input"></select>
+      </div>
+      <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px;">
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="cloneIncludeSchools" checked />
+          <span>คัดลอกรายชื่อโรงเรียนที่จับสายไว้ไปด้วย</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="cloneIncludeKnockout" checked />
+          <span>คัดลอกรวมรอบไขว้สาย / รอบรองฯ / รอบชิงฯ (ถอดชื่อทีมกลับเป็นรอผลสาย)</span>
+        </label>
+      </div>
+      <div id="clonePreviewInfo" style="font-size:0.83rem;padding:8px 10px;border-radius:8px;background:#eff6ff;color:#1e3a8a;margin-bottom:12px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-primary full-width" id="admCloneConfirmBtn">📋 ยืนยันโคลนตารางแข่งขัน</button>
+        <button type="button" class="btn btn-outline" id="admCloneCancelBtn">ยกเลิก</button>
+      </div>
+    </div>
+  </div>
+
   <div id="liveSchoolPickerModal" class="hidden"
     style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
     <div class="card" style="max-width:520px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);max-height:85vh;display:flex;flex-direction:column;">
@@ -1943,7 +1980,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261201h"></script>
+  <script type="module" src="./app.js?v=20261201i"></script>
 </body>
 
 </html>

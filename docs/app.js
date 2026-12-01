@@ -8051,3 +8051,187 @@ document.getElementById("admAutoCreateTrackFinalBtn")?.addEventListener("click",
     showToast("สร้างรอบชิงฯ กรีฑาไม่สำเร็จ: " + err.message, "error");
   }
 });
+
+// ==================== CLONE TEAM SCHEDULE ====================
+function getTeamMatchCountBySport(sportId) {
+  return (state.matches || []).filter((m) => m.sportId === sportId && m.matchType !== "TRACK").length;
+}
+
+function updateCloneScheduleModalUI() {
+  const srcSel = document.getElementById("cloneSourceSport");
+  const tgtSel = document.getElementById("cloneTargetSport");
+  const infoEl = document.getElementById("clonePreviewInfo");
+  if (!srcSel || !tgtSel || !infoEl) return;
+
+  const teamSports = (state.sports || []).filter((s) => (s.sportType || "TEAM") !== "TRACK");
+  const sourceCandidates = teamSports.filter((s) => getTeamMatchCountBySport(s.id) > 0);
+  const prevSrc = srcSel.value;
+  srcSel.innerHTML = sourceCandidates.length
+    ? sourceCandidates
+        .map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)}) — ${getTeamMatchCountBySport(s.id)} คู่</option>`)
+        .join("")
+    : `<option value="">-- ยังไม่มีกีฬาประเภททีมที่มีตารางแข่ง --</option>`;
+  if (prevSrc && [...srcSel.options].some((o) => o.value === prevSrc)) {
+    srcSel.value = prevSrc;
+  }
+
+  const chosenSrcId = srcSel.value;
+  const targetCandidates = teamSports.filter((s) => s.id !== chosenSrcId);
+  const prevTgt = tgtSel.value;
+  tgtSel.innerHTML = targetCandidates.length
+    ? targetCandidates
+        .map((s) => {
+          const cnt = getTeamMatchCountBySport(s.id);
+          const tag = cnt > 0 ? `มีแล้ว ${cnt} คู่` : "ยังไม่มีตาราง (0 คู่)";
+          return `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)}) — ${tag}</option>`;
+        })
+        .join("")
+    : `<option value="">-- ไม่มีกีฬาปลายทางอื่น --</option>`;
+  if (prevTgt && prevTgt !== chosenSrcId && [...tgtSel.options].some((o) => o.value === prevTgt)) {
+    tgtSel.value = prevTgt;
+  }
+
+  updateClonePreviewBanner();
+}
+
+function updateClonePreviewBanner() {
+  const srcId = document.getElementById("cloneSourceSport")?.value;
+  const tgtId = document.getElementById("cloneTargetSport")?.value;
+  const includeKo = Boolean(document.getElementById("cloneIncludeKnockout")?.checked);
+  const infoEl = document.getElementById("clonePreviewInfo");
+  if (!infoEl) return;
+
+  if (!srcId || !tgtId) {
+    infoEl.style.background = "#f1f5f9";
+    infoEl.style.color = "#475569";
+    infoEl.textContent = "กรุณาเลือกกีฬาต้นทางและกีฬาปลายทางให้ครบถ้วน";
+    return;
+  }
+
+  const srcMatches = (state.matches || []).filter((m) => {
+    if (m.sportId !== srcId || m.matchType === "TRACK") return false;
+    if (!includeKo && !(m.stage || "").startsWith("สาย ")) return false;
+    return true;
+  });
+  const tgtCount = getTeamMatchCountBySport(tgtId);
+  if (tgtCount > 0) {
+    infoEl.style.background = "#fffbeb";
+    infoEl.style.color = "#92400e";
+    infoEl.innerHTML = `⚠️ กีฬาปลายทางมีตารางอยู่แล้ว <strong>${tgtCount} คู่</strong> • จะโคลนเพิ่มอีก <strong>${srcMatches.length} คู่</strong>`;
+  } else {
+    infoEl.style.background = "#eff6ff";
+    infoEl.style.color = "#1e3a8a";
+    infoEl.innerHTML = `📋 พร้อมโคลนตารางแข่งขันจำนวน <strong>${srcMatches.length} คู่</strong> ไปยังกีฬาปลายทาง`;
+  }
+}
+
+document.getElementById("admCloneScheduleBtn")?.addEventListener("click", () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้น", "error");
+  updateCloneScheduleModalUI();
+  document.getElementById("admCloneScheduleModal")?.classList.remove("hidden");
+});
+
+["admCloneCloseBtn", "admCloneCancelBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    document.getElementById("admCloneScheduleModal")?.classList.add("hidden");
+  });
+});
+
+document.getElementById("admCloneScheduleModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "admCloneScheduleModal") e.target.classList.add("hidden");
+});
+
+document.getElementById("cloneSourceSport")?.addEventListener("change", updateCloneScheduleModalUI);
+["cloneTargetSport", "cloneIncludeSchools", "cloneIncludeKnockout"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", updateClonePreviewBanner);
+});
+
+document.getElementById("admCloneConfirmBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้น", "error");
+  const srcId = document.getElementById("cloneSourceSport")?.value;
+  const tgtId = document.getElementById("cloneTargetSport")?.value;
+  if (!srcId || !tgtId || srcId === tgtId) {
+    return showToast("กรุณาเลือกกีฬาต้นทางและกีฬาปลายทางให้ถูกต้อง", "error");
+  }
+
+  const includeSchools = Boolean(document.getElementById("cloneIncludeSchools")?.checked);
+  const includeKo = Boolean(document.getElementById("cloneIncludeKnockout")?.checked);
+
+  const srcMatches = (state.matches || []).filter((m) => {
+    if (m.sportId !== srcId || m.matchType === "TRACK") return false;
+    if (!includeKo && !(m.stage || "").startsWith("สาย ")) return false;
+    return true;
+  });
+
+  if (!srcMatches.length) {
+    return showToast("ไม่พบคู่แข่งขันที่ตรงกับเงื่อนไขในกีฬาต้นทาง", "error");
+  }
+
+  const srcSp = getSport(srcId);
+  const tgtSp = getSport(tgtId);
+  const existingTgtCount = getTeamMatchCountBySport(tgtId);
+  const warnDup = existingTgtCount > 0 ? `\n\n⚠️ คำเตือน: กีฬาปลายทางมีคู่แข่งขันอยู่แล้ว ${existingTgtCount} คู่ (การโคลนจะเป็นการเพิ่มคู่ใหม่เข้าไป)` : "";
+
+  if (
+    !confirm(
+      `📋 ยืนยันโคลนตารางแข่งขัน ${srcMatches.length} คู่?\n\nจาก: ${srcSp.name} (${srcSp.category})\nไปยัง: ${tgtSp.name} (${tgtSp.category})${warnDup}\n\nคู่ที่สร้างใหม่ทั้งหมดจะถูกล้างผลคะแนนเป็น "รอแข่งขัน (0 - 0)"`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    const payloads = srcMatches.map((m) => {
+      const hasPlaceA = Boolean(m.placeholderA);
+      const hasPlaceB = Boolean(m.placeholderB);
+      return {
+        sportId: tgtId,
+        matchType: "TEAM",
+        matchDate: m.matchDate || "2026-12-01",
+        matchTime: m.matchTime || "ตามกำหนดการ",
+        approxTime: m.approxTime || "",
+        venue: m.venue || "",
+        stage: m.stage || "สาย A",
+        refereeId: m.refereeId || null,
+        schoolAId: hasPlaceA ? null : includeSchools ? m.schoolAId || null : null,
+        schoolBId: hasPlaceB ? null : includeSchools ? m.schoolBId || null : null,
+        placeholderA: m.placeholderA || "",
+        placeholderB: m.placeholderB || "",
+        scoreA: 0,
+        scoreB: 0,
+        sets: [],
+        curSetNum: 1,
+        curSetPtsA: 0,
+        curSetPtsB: 0,
+        walkover: false,
+        checkedInA: false,
+        checkedInB: false,
+        periodInfo: "",
+        notes: "",
+        status: "UPCOMING",
+        winnerSchoolId: null,
+      };
+    });
+
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < payloads.length; i += CHUNK_SIZE) {
+      const chunk = payloads.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      chunk.forEach((p) => {
+        batch.set(doc(collection(db, "matches")), p);
+      });
+      await batch.commit();
+    }
+
+    document.getElementById("admCloneScheduleModal")?.classList.add("hidden");
+    logAuditEvent(
+      "CLONE_TEAM_SCHEDULE",
+      "matches",
+      tgtId,
+      `โคลนตารางจาก ${srcSp.name} (${srcSp.category}) ไปยัง ${tgtSp.name} (${tgtSp.category}) จำนวน ${payloads.length} คู่`
+    );
+    showToast(`📋 โคลนตารางไปยัง ${tgtSp.name} (${tgtSp.category}) สำเร็จ ${payloads.length} คู่!`, "success");
+  } catch (err) {
+    showToast("โคลนตารางไม่สำเร็จ: " + err.message, "error");
+  }
+});
