@@ -562,7 +562,7 @@ function getInitialRefFilterState() {
 
 const refSavedFilters = getInitialRefFilterState();
 
-window.setLiveStatusQuickFilter = (nextStatus) => {
+window.setLiveStatusQuickFilter = (nextStatus, resetDate = false) => {
   const sel = document.getElementById("liveStatusFilter");
   if (!sel) return;
   if (nextStatus === "ALL") {
@@ -571,31 +571,136 @@ window.setLiveStatusQuickFilter = (nextStatus) => {
     const qEl = document.getElementById("liveSearchInput");
     if (spSel) spSel.value = "ALL";
     if (qEl) qEl.value = "";
+    state.liveSelectedSchoolId = "ALL";
+    if (resetDate) state.liveSelectedDate = "ALL";
   } else {
     sel.value = sel.value === nextStatus ? "ALL" : nextStatus;
   }
   renderLiveTab();
 };
 
+function matchInvolvesSchool(m, schoolId) {
+  if (!schoolId || schoolId === "ALL") return true;
+  if (m.matchType === "TRACK") {
+    return (m.lanes || []).some((l) => l.schoolId === schoolId);
+  }
+  return m.schoolAId === schoolId || m.schoolBId === schoolId;
+}
+
+function getLocalTodayISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function renderLiveDatePills() {
+  const container = document.getElementById("liveDatePills");
+  if (!container) return;
+  const dates = [...new Set((state.matches || []).map((m) => m.matchDate).filter(Boolean))].sort();
+  const todayStr = getLocalTodayISO();
+  if (state.liveSelectedDate === undefined || state.liveSelectedDate === null) {
+    state.liveSelectedDate = dates.includes(todayStr) ? todayStr : "ALL";
+  } else if (state.liveSelectedDate !== "ALL" && !dates.includes(state.liveSelectedDate)) {
+    state.liveSelectedDate = "ALL";
+  }
+  if (!dates.length) {
+    container.innerHTML = "";
+    return;
+  }
+  container.innerHTML =
+    `<button type="button" class="pill-btn ${state.liveSelectedDate === "ALL" ? "active" : ""}" data-date="ALL">📅 ทุกวัน</button>` +
+    dates
+      .map((d) => {
+        const label = d === todayStr ? `${formatShortThaiDate(d)} (วันนี้)` : formatShortThaiDate(d);
+        return `<button type="button" class="pill-btn ${state.liveSelectedDate === d ? "active" : ""}" data-date="${esc(d)}">📅 ${esc(label)}</button>`;
+      })
+      .join("");
+}
+
+window.openLiveSchoolPicker = () => {
+  const modal = document.getElementById("liveSchoolPickerModal");
+  if (!modal) return;
+  const searchEl = document.getElementById("liveSchoolPickerSearch");
+  if (searchEl) searchEl.value = "";
+  renderLiveSchoolPickerList();
+  modal.classList.remove("hidden");
+  searchEl?.focus();
+};
+
+function renderLiveSchoolPickerList() {
+  const listEl = document.getElementById("liveSchoolPickerList");
+  if (!listEl) return;
+  const q = (document.getElementById("liveSchoolPickerSearch")?.value || "").trim().toLowerCase();
+  const schools = (state.schools || []).filter((s) => {
+    if (!q) return true;
+    return `${s.name || ""} ${s.shortName || ""}`.toLowerCase().includes(q);
+  });
+  const activeId = state.liveSelectedSchoolId || "ALL";
+  listEl.innerHTML = schools.length
+    ? schools
+        .map(
+          (s) => `
+      <button type="button" class="btn ${activeId === s.id ? "btn-primary" : "btn-outline"} btn-sm" style="justify-content:flex-start;text-align:left;padding:9px 10px;" onclick="selectLiveSchoolFilter('${esc(s.id)}')">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🏫 <strong>${esc(s.shortName || s.name)}</strong>${s.shortName && s.name !== s.shortName ? ` <span style="opacity:0.75;font-weight:400;">(${esc(s.name)})</span>` : ""}</span>
+      </button>`
+        )
+        .join("")
+    : `<div class="empty-state" style="grid-column:1/-1;">ไม่พบโรงเรียนที่ค้นหา</div>`;
+}
+
+window.selectLiveSchoolFilter = (schoolId) => {
+  state.liveSelectedSchoolId = schoolId || "ALL";
+  document.getElementById("liveSchoolPickerModal")?.classList.add("hidden");
+  renderLiveTab();
+};
+
+document.getElementById("liveDatePills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  state.liveSelectedDate = btn.dataset.date || "ALL";
+  renderLiveTab();
+});
+
+document.getElementById("liveSchoolPickerCloseBtn")?.addEventListener("click", () => {
+  document.getElementById("liveSchoolPickerModal")?.classList.add("hidden");
+});
+document.getElementById("liveSchoolPickerModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "liveSchoolPickerModal") e.target.classList.add("hidden");
+});
+document.getElementById("liveSchoolPickerSearch")?.addEventListener("input", renderLiveSchoolPickerList);
+document.getElementById("liveSchoolPickerShowAllBtn")?.addEventListener("click", () => window.selectLiveSchoolFilter("ALL"));
+
 function renderLiveTab() {
+  renderLiveDatePills();
   const sportFilter = document.getElementById("liveSportFilter").value;
   const statusFilter = document.getElementById("liveStatusFilter").value;
   const searchQuery = (document.getElementById("liveSearchInput")?.value || "").trim().toLowerCase();
+  const selectedDate = state.liveSelectedDate || "ALL";
+  const selectedSchoolId = state.liveSelectedSchoolId || "ALL";
+  const selectedSchool = selectedSchoolId !== "ALL" ? getSchool(selectedSchoolId) : null;
 
-  const liveCount = state.matches.filter((m) => m.status === "LIVE").length;
-  const upcomingCount = state.matches.filter((m) => m.status === "UPCOMING").length;
-  const finishedCount = state.matches.filter((m) => m.status === "FINISHED").length;
+  const dateAndSchoolMatches = state.matches.filter((m) => {
+    if (selectedDate !== "ALL" && m.matchDate !== selectedDate) return false;
+    if (!matchInvolvesSchool(m, selectedSchoolId)) return false;
+    return true;
+  });
+
+  const liveCount = dateAndSchoolMatches.filter((m) => m.status === "LIVE").length;
+  const upcomingCount = dateAndSchoolMatches.filter((m) => m.status === "UPCOMING").length;
+  const finishedCount = dateAndSchoolMatches.filter((m) => m.status === "FINISHED").length;
 
   document.getElementById("liveStatsBar").innerHTML = `
     <div class="stat-card is-clickable ${statusFilter === "LIVE" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('LIVE')" title="แตะเพื่อกรองเฉพาะคู่ที่กำลังแข่งสด"><div><div class="stat-lbl">กำลังแข่งขัน (LIVE)</div><div class="stat-val" style="color:#dc2626">${liveCount}</div></div><span>🔴</span></div>
     <div class="stat-card is-clickable ${statusFilter === "UPCOMING" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('UPCOMING')" title="แตะเพื่อกรองเฉพาะคู่ที่รอแข่งขัน"><div><div class="stat-lbl">รอแข่งขัน</div><div class="stat-val" style="color:#d97706">${upcomingCount}</div></div><span>🕒</span></div>
     <div class="stat-card is-clickable ${statusFilter === "FINISHED" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('FINISHED')" title="แตะเพื่อกรองเฉพาะคู่ที่แข่งจบแล้ว"><div><div class="stat-lbl">จบการแข่งขันแล้ว</div><div class="stat-val" style="color:#16a34a">${finishedCount}</div></div><span>✅</span></div>
-    <div class="stat-card is-clickable ${statusFilter === "ALL" && sportFilter === "ALL" && !searchQuery ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('ALL')" title="แตะเพื่อแสดงทั้งหมดและล้างตัวกรอง"><div><div class="stat-lbl">โรงเรียนเข้าร่วม</div><div class="stat-val">${state.schools.length}</div></div><span>🏫</span></div>
+    <div class="stat-card is-clickable ${selectedSchool ? "is-active" : ""}" onclick="openLiveSchoolPicker()" title="แตะเพื่อเลือกดูเฉพาะโรงเรียนที่ต้องการ"><div><div class="stat-lbl">${selectedSchool ? "เฉพาะโรงเรียน (แตะเปลี่ยน)" : "โรงเรียนเข้าร่วม (แตะเลือก)"}</div><div class="stat-val" style="${selectedSchool ? "font-size:1.05rem;color:var(--primary);" : ""}">${selectedSchool ? esc(selectedSchool.shortName || selectedSchool.name) : state.schools.length}</div></div><span>🏫</span></div>
   `;
 
   const statusOrder = { LIVE: 0, UPCOMING: 1, FINISHED: 2 };
   const liveType = document.querySelector("#liveTypePills .pill-btn.active")?.dataset?.type || "ALL";
-  const filtered = state.matches
+  const filtered = dateAndSchoolMatches
     .filter((m) => {
       const sp = getSport(m.sportId);
       const mType = m.matchType || sp.sportType || "TEAM";
@@ -635,7 +740,7 @@ function renderLiveTab() {
     grid.innerHTML = hasMatchesInSystem
       ? `<div class="card empty-state">
           <div>ไม่พบคู่แข่งขันที่ตรงกับเงื่อนไขที่เลือก</div>
-          <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="setLiveStatusQuickFilter('ALL')">🔄 แสดงคู่แข่งขันทั้งหมด</button>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="setLiveStatusQuickFilter('ALL', true)">🔄 แสดงคู่แข่งขันทั้งหมด</button>
         </div>`
       : `<div class="card empty-state">ยังไม่มีรายการแข่งขันในระบบ</div>`;
     return;
@@ -671,7 +776,9 @@ function renderLiveTab() {
                 const sc = l.schoolId ? getSchool(l.schoolId) : null;
                 const scName = sc ? sc.shortName || sc.name : "ไม่ระบุโรงเรียน";
                 const dq = l.dqStatus || "OK";
+                const isSelectedSchoolLane = selectedSchoolId !== "ALL" && l.schoolId === selectedSchoolId;
                 const cls = dq !== "OK" ? "is-dq" : isFinal && l.rank >= 1 && l.rank <= 3 ? "is-winner" : l.qualified ? "is-qualified" : "";
+                const laneHighlightStyle = isSelectedSchoolLane ? ' style="border:2px solid #2563eb;background:#eff6ff;"' : "";
                 let badge = `<span class="muted">ลู่ ${l.lane}</span>`;
                 if (dq === "DQ") badge = `<span class="badge" style="background:#fee2e2;color:#991b1b;">⚠️ ฟาวล์ (DQ)</span>`;
                 else if (dq === "DNF") badge = `<span class="badge" style="background:#fef3c7;color:#92400e;">DNF</span>`;
@@ -681,9 +788,9 @@ function renderLiveTab() {
                 else if (l.rank === 3) badge = `<span class="badge" style="background:#ffedd5;color:#9a3412;">🥉 ที่ 3</span>`;
                 else if (l.rank) badge = `<span class="badge">ที่ ${l.rank}</span>`;
                 return `
-                <div class="track-public-lane ${cls}">
+                <div class="track-public-lane ${cls}"${laneHighlightStyle}>
                   <div>
-                    <strong>ลู่ ${l.lane}: ${esc(scName)}</strong>${l.athleteName ? ` <span class="muted">(${esc(l.athleteName)})</span>` : ""}
+                    <strong>${isSelectedSchoolLane ? "⭐ " : ""}ลู่ ${l.lane}: ${esc(scName)}</strong>${l.athleteName ? ` <span class="muted">(${esc(l.athleteName)})</span>` : ""}
                     ${dq !== "OK" && l.dqNote ? `<div style="font-size:0.75rem;color:#b91c1c;">เหตุผล: ${esc(l.dqNote)}</div>` : ""}
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
