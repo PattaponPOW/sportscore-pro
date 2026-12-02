@@ -619,6 +619,42 @@
           </div>
         </div>
         <div class="card" style="margin-top: 16px;">
+          <h3>🏫 ผู้ประสานงานหลักของโรงเรียน (เพิ่มได้หลายคน)</h3>
+          <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">เพิ่มหรือแก้ไขชื่อและเบอร์โทรครูผู้ประสานงานของโรงเรียน (เช่น ผู้ประสานงานหลัก / สำรอง) ข้อมูลจะแสดงในหน้าติดต่อสอบถามทันที</p>
+          <div class="two-col-grid">
+            <form id="schoolMainCoordForm">
+              <div class="form-group">
+                <label>ชื่อ-นามสกุล ผู้ประสานงาน</label>
+                <input type="text" id="scMainCoordName" class="text-input" placeholder="เช่น ครูสมชาย ใจดี" required />
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>บทบาท / หน้าที่</label>
+                  <input type="text" id="scMainCoordRole" class="text-input" placeholder="เช่น ผู้ประสานงานหลัก / สำรอง" value="ผู้ประสานงานหลัก" />
+                </div>
+                <div class="form-group">
+                  <label>เบอร์โทรศัพท์</label>
+                  <input type="tel" id="scMainCoordPhone" class="text-input" placeholder="เช่น 081-234-5678" required />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary full-width">➕ เพิ่มผู้ประสานงานโรงเรียน</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ผู้ประสานงาน</th>
+                    <th>เบอร์โทร</th>
+                    <th>ลบ</th>
+                  </tr>
+                </thead>
+                <tbody id="schoolMainCoordsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 16px;">
           <h3>📞 ครูผู้ดูแล / ผู้ประสานงานประจำชนิดกีฬา (ของโรงเรียน)</h3>
           <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">ระบุชื่อครูผู้ฝึกสอนหรือผู้ดูแลแต่ละชนิดกีฬา เพื่อให้กรรมการสนามติดต่อประสานงานได้โดยตรง</p>
           <div class="two-col-grid">
@@ -986,9 +1022,13 @@
                       placeholder="เช่น สาธิตฯ (ถ้าไม่ใส่จะใช้ชื่อเต็ม)" />
                   </div>
                   <div class="form-group">
-                    <label>ผู้ประสานงาน</label>
+                    <label>ผู้ประสานงานหลัก</label>
                     <input type="text" id="admSchoolCoord" class="text-input" placeholder="ชื่อครูผู้คุมทีม" />
                   </div>
+                </div>
+                <div class="form-group">
+                  <label>📞 เบอร์โทรผู้ประสานงาน (ไม่บังคับ)</label>
+                  <input type="tel" id="admSchoolPhone" class="text-input" placeholder="เช่น 081-234-5678" />
                 </div>
                 <div class="form-group">
                   <label>รหัสผ่านสำหรับโรงเรียนเข้าใช้งาน (เว้นว่าง = สุ่ม 6 หลักอัตโนมัติ)</label>
@@ -2027,7 +2067,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261202c"></script>
+  <script type="module" src="./app.js?v=20261202d"></script>
 </body>
 
 </html>

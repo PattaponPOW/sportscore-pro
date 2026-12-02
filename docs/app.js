@@ -224,6 +224,7 @@ function startRealtimePublicListeners() {
     populateDropdowns();
     renderAllPublicViews();
     renderAdminTables();
+    renderSchoolMainCoords();
   });
 
   onSnapshot(collection(db, "referees"), (snap) => {
@@ -1527,6 +1528,7 @@ function listenAuthState() {
         renderOwnAthletes();
       });
       renderSchoolSportCoords();
+      renderSchoolMainCoords();
     } else if (state.userProfile?.role === "referee") {
       state.unsubAllAthletes = onSnapshot(collection(db, "athletes"), (s) => {
         state.allAthletes = s.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1598,6 +1600,7 @@ function updateAuthUI() {
       : "กรุณาเพิ่มโรงเรียนในหน้าแอดมินก่อน";
     renderOwnAthletes();
     renderSchoolSportCoords();
+    renderSchoolMainCoords();
   }
 
   // Admin UI
@@ -3765,6 +3768,7 @@ window.editSchool = (id) => {
   document.getElementById("admSchoolName").value = sc.name || "";
   document.getElementById("admSchoolShort").value = sc.shortName || "";
   document.getElementById("admSchoolCoord").value = sc.coordinator || "";
+  if (document.getElementById("admSchoolPhone")) document.getElementById("admSchoolPhone").value = sc.phone || "";
   document.getElementById("admSchoolPass").value = u?.accessCode || "";
   document.getElementById("admSchoolFormTitle").textContent = `✏️ แก้ไขข้อมูลโรงเรียน (${sc.shortName || sc.name})`;
   document.getElementById("admSchoolSubmitBtn").textContent = "💾 บันทึกการแก้ไข";
@@ -3986,6 +3990,7 @@ document.getElementById("adminAddSchoolForm").addEventListener("submit", async (
   const name = document.getElementById("admSchoolName").value.trim();
   const shortName = document.getElementById("admSchoolShort").value.trim() || name;
   const coordinator = document.getElementById("admSchoolCoord").value.trim();
+  const phone = (document.getElementById("admSchoolPhone")?.value || "").trim();
   const rawPass = document.getElementById("admSchoolPass").value.trim();
 
   if (state.editingSchoolId) {
@@ -4012,7 +4017,13 @@ document.getElementById("adminAddSchoolForm").addEventListener("submit", async (
           passChanged = true;
         }
       }
-      await updateDoc(doc(db, "schools", id), { name, shortName, coordinator });
+      const existingCoords = getSchoolCoordinatorsList(sc);
+      const updatedCoords = existingCoords.length
+        ? [{ ...existingCoords[0], name: coordinator || existingCoords[0].name, phone: phone || existingCoords[0].phone }, ...existingCoords.slice(1)]
+        : coordinator || phone
+        ? [{ name: coordinator || "ผู้ประสานงานหลัก", role: "ผู้ประสานงานหลัก", phone }]
+        : [];
+      await updateDoc(doc(db, "schools", id), { name, shortName, coordinator, phone, coordinators: updatedCoords });
       await updateDoc(doc(db, "users", id), userUpdates).catch(() => {});
       resetAdminSchoolForm();
       if (passWarning) {
@@ -4035,7 +4046,8 @@ document.getElementById("adminAddSchoolForm").addEventListener("submit", async (
     await signOut(secondaryAuth);
 
     await setDoc(doc(db, "users", uid), { role: "school", name, schoolId: uid, email, accessCode: pass });
-    await setDoc(doc(db, "schools", uid), { name, shortName, coordinator, loginEmail: email });
+    const initCoords = coordinator || phone ? [{ name: coordinator || "ผู้ประสานงานหลัก", role: "ผู้ประสานงานหลัก", phone }] : [];
+    await setDoc(doc(db, "schools", uid), { name, shortName, coordinator, phone, coordinators: initCoords, loginEmail: email });
     e.target.reset();
     const resBox = document.getElementById("admSchoolCreateResult");
     if (resBox) {
@@ -5950,14 +5962,32 @@ function renderContactsTab() {
   if (schoolEl) {
     schoolEl.innerHTML = state.schools.length
       ? state.schools
-          .map(
-            (s) => `
+          .map((s) => {
+            const coords = getSchoolCoordinatorsList(s);
+            const namesHtml = coords.length
+              ? coords
+                  .map(
+                    (c) =>
+                      `<div style="margin-bottom:4px;"><strong>${esc(c.name || "-")}</strong>${c.role ? ` <span class="muted" style="font-size:0.74rem;">(${esc(c.role)})</span>` : ""}</div>`
+                  )
+                  .join("")
+              : `<span class="muted">-</span>`;
+            const phonesHtml = coords.length
+              ? coords
+                  .map((c) =>
+                    c.phone
+                      ? `<div style="margin-bottom:4px;"><a class="btn btn-outline btn-sm" href="tel:${esc(c.phone)}">📞 ${esc(c.phone)}</a></div>`
+                      : `<div style="margin-bottom:4px;"><span class="muted">-</span></div>`
+                  )
+                  .join("")
+              : `<span class="muted">-</span>`;
+            return `
       <tr>
         <td><strong>${esc(s.shortName)}</strong><br><span class="muted" style="font-size:0.78rem;">${esc(s.name)}</span></td>
-        <td>${esc(s.coordinator || "-")}</td>
-        <td>${s.phone ? `<a class="btn btn-outline btn-sm" href="tel:${esc(s.phone)}">📞 ${esc(s.phone)}</a>` : `<span class="muted">-</span>`}</td>
-      </tr>`
-          )
+        <td>${namesHtml}</td>
+        <td>${phonesHtml}</td>
+      </tr>`;
+          })
           .join("")
       : `<tr><td colspan="3" class="empty-state">ยังไม่มีข้อมูลโรงเรียน</td></tr>`;
   }
@@ -7022,6 +7052,101 @@ window.postponeMatchToNextDay = async (matchId) => {
     showToast(`🗓️ เลื่อนไปวันที่ ${nextDate} เป็นคิวแรกเรียบร้อย!`, "success");
   } catch (err) {
     showToast("เลื่อนวันไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+// ==================== SCHOOL MAIN COORDINATORS (MULTI-CONTACT) ====================
+function getSchoolCoordinatorsList(sc) {
+  if (!sc) return [];
+  if (Array.isArray(sc.coordinators) && sc.coordinators.length > 0) {
+    return sc.coordinators
+      .filter((c) => c && (c.name || c.phone))
+      .map((c) => ({
+        name: String(c.name || "").trim(),
+        role: String(c.role || "ผู้ประสานงาน").trim(),
+        phone: String(c.phone || "").trim(),
+      }));
+  }
+  if (sc.coordinator || sc.phone) {
+    return [
+      {
+        name: String(sc.coordinator || "ผู้ประสานงานหลัก").trim(),
+        role: "ผู้ประสานงานหลัก",
+        phone: String(sc.phone || "").trim(),
+      },
+    ];
+  }
+  return [];
+}
+
+function renderSchoolMainCoords() {
+  const tbody = document.getElementById("schoolMainCoordsBody");
+  const activeScId = getActiveSchoolIdForPortal();
+  if (!tbody || !state.user || !activeScId) return;
+  const sc = getSchool(activeScId);
+  const list = getSchoolCoordinatorsList(sc);
+  tbody.innerHTML = list.length
+    ? list
+        .map(
+          (c, idx) => `
+      <tr>
+        <td><strong>${esc(c.name || "-")}</strong><br><span class="muted" style="font-size:0.75rem;">${esc(c.role || "ผู้ประสานงาน")}</span></td>
+        <td>${c.phone ? `<a class="btn btn-outline btn-sm" href="tel:${esc(c.phone)}">📞 ${esc(c.phone)}</a>` : `<span class="muted">-</span>`}</td>
+        <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteSchoolMainCoord(${idx})">ลบ</button></td>
+      </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="3" class="empty-state">ยังไม่ได้เพิ่มผู้ประสานงานหลักของโรงเรียน</td></tr>`;
+}
+
+document.getElementById("schoolMainCoordForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.user) return;
+  const targetSchoolId = getActiveSchoolIdForPortal();
+  if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
+  const sc = getSchool(targetSchoolId);
+  const name = document.getElementById("scMainCoordName").value.trim();
+  const role = (document.getElementById("scMainCoordRole")?.value || "ผู้ประสานงานหลัก").trim();
+  const phone = document.getElementById("scMainCoordPhone").value.trim();
+  if (!name || !phone) return showToast("กรุณากรอกชื่อและเบอร์โทรศัพท์", "error");
+
+  const currentList = getSchoolCoordinatorsList(sc);
+  if (currentList.length >= 20) {
+    return showToast("เพิ่มผู้ประสานงานได้สูงสุด 20 คนต่อโรงเรียน", "error");
+  }
+  const nextList = [...currentList, { name, role, phone }];
+  try {
+    await updateDoc(doc(db, "schools", targetSchoolId), {
+      coordinators: nextList,
+      coordinator: nextList[0]?.name || "",
+      phone: nextList[0]?.phone || "",
+    });
+    e.target.reset();
+    if (document.getElementById("scMainCoordRole")) document.getElementById("scMainCoordRole").value = "ผู้ประสานงานหลัก";
+    showToast("เพิ่มผู้ประสานงานโรงเรียนเรียบร้อย", "success");
+  } catch (err) {
+    showToast("บันทึกไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+window.deleteSchoolMainCoord = async (idx) => {
+  if (!state.user) return;
+  const targetSchoolId = getActiveSchoolIdForPortal();
+  if (!targetSchoolId) return;
+  const sc = getSchool(targetSchoolId);
+  const currentList = getSchoolCoordinatorsList(sc);
+  if (idx < 0 || idx >= currentList.length) return;
+  if (!confirm(`ยืนยันลบผู้ประสานงาน "${currentList[idx].name}"?`)) return;
+  const nextList = currentList.filter((_, i) => i !== idx);
+  try {
+    await updateDoc(doc(db, "schools", targetSchoolId), {
+      coordinators: nextList,
+      coordinator: nextList[0]?.name || "",
+      phone: nextList[0]?.phone || "",
+    });
+    showToast("ลบผู้ประสานงานเรียบร้อย", "info");
+  } catch (err) {
+    showToast("ลบไม่สำเร็จ: " + err.message, "error");
   }
 };
 

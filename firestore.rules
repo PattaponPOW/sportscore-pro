@@ -45,9 +45,18 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    function isValidSchoolContactUpdate() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys().hasOnly(['coordinator', 'phone', 'coordinators']) &&
+             (!('coordinator' in data) || (data.coordinator is string && data.coordinator.size() <= 120)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('coordinators' in data) || (data.coordinators is list && data.coordinators.size() <= 20));
+    }
+
     match /schools/{schoolId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isSignedIn() && request.auth.uid == schoolId && isValidSchoolContactUpdate());
     }
 
     match /referees/{refereeId} {
