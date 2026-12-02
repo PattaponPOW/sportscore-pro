@@ -3865,10 +3865,38 @@ window.deleteDocByCol = async (colName, id) => {
     if (matchCnt > 0) warnings.push(`คู่แข่งขัน ${matchCnt} คู่`);
     if (athCnt > 0) warnings.push(`รายชื่อนักกีฬา ${athCnt} คน`);
   } else if (colName === "sports") {
-    const matchCnt = state.matches.filter((m) => m.sportId === id).length;
-    const athCnt = (state.allAthletes || []).filter((a) => a.sportId === id).length;
-    if (matchCnt > 0) warnings.push(`คู่แข่งขัน ${matchCnt} คู่`);
-    if (athCnt > 0) warnings.push(`รายชื่อนักกีฬา ${athCnt} คน`);
+    const linkedMatches = state.matches.filter((m) => m.sportId === id);
+    const linkedAthletes = (state.allAthletes || []).filter((a) => a.sportId === id);
+    if (linkedMatches.length > 0 || linkedAthletes.length > 0) {
+      const parts = [];
+      if (linkedMatches.length > 0) parts.push(`คู่แข่งขัน ${linkedMatches.length} คู่`);
+      if (linkedAthletes.length > 0) parts.push(`รายชื่อนักกีฬา ${linkedAthletes.length} คน`);
+      if (
+        !confirm(
+          `⚠️ คำเตือนสำคัญ: ชนิดกีฬานี้มีข้อมูลผูกอยู่ (${parts.join(" และ ")})\n\nหากยืนยันลบ ระบบจะลบชนิดกีฬานี้ออก "พร้อมลบคู่แข่งขันและรายชื่อนักกีฬาที่ผูกอยู่ทั้งหมดด้วย" เพื่อไม่ให้ค้างเป็น "-"\n\nยืนยันลบทั้งหมดนี้ใช่หรือไม่?`
+        )
+      ) {
+        return;
+      }
+      try {
+        const refsToDelete = [
+          doc(db, "sports", id),
+          ...linkedMatches.map((m) => doc(db, "matches", m.id)),
+          ...linkedAthletes.map((a) => doc(db, "athletes", a.id)),
+        ];
+        const CHUNK_SIZE = 400;
+        for (let i = 0; i < refsToDelete.length; i += CHUNK_SIZE) {
+          const batch = writeBatch(db);
+          refsToDelete.slice(i, i + CHUNK_SIZE).forEach((r) => batch.delete(r));
+          await batch.commit();
+        }
+        logAuditEvent("DELETE_DATA", colName, id, `ลบชนิดกีฬาและข้อมูลผูก (${parts.join(", ")})`);
+        showToast(`ลบชนิดกีฬาและข้อมูลที่เกี่ยวข้อง (${parts.join(", ")}) เรียบร้อย`, "success");
+      } catch (err) {
+        showToast("ไม่สามารถลบได้: " + err.message, "error");
+      }
+      return;
+    }
   } else if (colName === "referees") {
     const matchCnt = state.matches.filter((m) => m.refereeId === id || m.activeRefereeId === id).length;
     if (matchCnt > 0) warnings.push(`คู่แข่งขันที่รับผิดชอบ/กำลังตัดสิน ${matchCnt} คู่`);
@@ -8233,5 +8261,41 @@ document.getElementById("admCloneConfirmBtn")?.addEventListener("click", async (
     showToast(`📋 โคลนตารางไปยัง ${tgtSp.name} (${tgtSp.category}) สำเร็จ ${payloads.length} คู่!`, "success");
   } catch (err) {
     showToast("โคลนตารางไม่สำเร็จ: " + err.message, "error");
+  }
+});
+
+document.getElementById("admCleanupOrphanBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้น", "error");
+  const validSportIds = new Set((state.sports || []).map((s) => s.id));
+  const orphanMatches = (state.matches || []).filter((m) => !validSportIds.has(m.sportId));
+  const orphanAthletes = (state.allAthletes || []).filter((a) => !validSportIds.has(a.sportId));
+
+  if (!orphanMatches.length && !orphanAthletes.length) {
+    return showToast("✅ ไม่พบคู่แข่งขันหรือนักกีฬาที่ไม่มีชนิดกีฬาผูกอยู่", "info");
+  }
+
+  const parts = [];
+  if (orphanMatches.length) parts.push(`คู่แข่งขันที่กีฬาถูกลบ (-) จำนวน ${orphanMatches.length} คู่`);
+  if (orphanAthletes.length) parts.push(`รายชื่อนักกีฬาที่กีฬาถูกลบ จำนวน ${orphanAthletes.length} คน`);
+
+  if (!confirm(`🧹 พบข้อมูลตกค้างที่ไม่มีชนิดกีฬาผูกอยู่:\n\n• ${parts.join("\n• ")}\n\nยืนยันลบข้อมูลตกค้างเหล่านี้ทั้งหมดให้สะอาดหรือไม่?`)) {
+    return;
+  }
+
+  try {
+    const refs = [
+      ...orphanMatches.map((m) => doc(db, "matches", m.id)),
+      ...orphanAthletes.map((a) => doc(db, "athletes", a.id)),
+    ];
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      refs.slice(i, i + CHUNK_SIZE).forEach((r) => batch.delete(r));
+      await batch.commit();
+    }
+    logAuditEvent("CLEANUP_ORPHAN_SPORTS", "matches", "orphan", `ล้างข้อมูลตกค้าง: ${parts.join(", ")}`);
+    showToast(`🧹 ล้างข้อมูลตกค้างเรียบร้อย (${parts.join(", ")})`, "success");
+  } catch (err) {
+    showToast("ล้างข้อมูลตกค้างไม่สำเร็จ: " + err.message, "error");
   }
 });
