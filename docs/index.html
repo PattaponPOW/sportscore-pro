@@ -43,7 +43,10 @@
         <button class="nav-btn" data-tab="cert">🏅 เกียรติบัตร</button>
         <button class="nav-btn" data-tab="admin">⚙️ แอดมิน</button>
       </nav>
-      <div class="notif-wrapper" id="notifWrapper">
+      <div class="notif-wrapper" id="notifWrapper" style="display:flex;align-items:center;gap:6px;">
+        <button type="button" id="shareQrBtn" class="notif-bell-btn" title="แชร์ลิงก์ &amp; QR Code หน้านี้" aria-label="แชร์ลิงก์และ QR Code">
+          <span class="notif-bell-icon">🔗</span>
+        </button>
         <button type="button" id="notifBellBtn" class="notif-bell-btn" title="การแจ้งเตือนผลแข่งขัน" aria-label="การแจ้งเตือนผลแข่งขัน">
           <span class="notif-bell-icon">🔔</span>
           <span id="notifBadge" class="notif-badge hidden">0</span>
@@ -275,7 +278,10 @@
             <span class="badge badge-live">ปฏิบัติหน้าที่</span>
             <strong id="refNameDisplay"></strong>
           </div>
-          <button class="btn btn-outline btn-sm" id="refLogoutBtn">ออกจากระบบ</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" id="refWakeLockBtn" title="ป้องกันหน้าจอมือถือดับระหว่างตัดสิน">☀️ เปิดกันจอดับ</button>
+            <button class="btn btn-outline btn-sm" id="refLogoutBtn">ออกจากระบบ</button>
+          </div>
         </div>
 
         <div class="two-col-grid">
@@ -1856,6 +1862,28 @@
     </div>
   </div>
 
+  <div id="shareQrModal" class="hidden"
+    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
+    <div class="card" style="max-width:420px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <h3 style="margin:0;">🔗 แชร์ลิงก์ &amp; QR Code</h3>
+        <button type="button" class="btn btn-outline btn-sm" id="shareQrCloseBtn">✕ ปิด</button>
+      </div>
+      <p id="shareQrPageLabel" class="muted" style="font-size:0.84rem;margin-bottom:10px;">สแกน QR Code เพื่อเปิดดูผลการแข่งขันสด</p>
+      <div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px;display:inline-block;margin-bottom:12px;">
+        <img id="shareQrImg" src="" alt="QR Code" style="width:210px;height:210px;display:block;margin:0 auto;" />
+      </div>
+      <div style="margin-bottom:10px;">
+        <input type="text" id="shareQrUrlInput" class="text-input" readonly style="text-align:center;font-size:0.82rem;background:#f8fafc;" />
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+        <button type="button" class="btn btn-primary btn-sm" id="shareQrCopyBtn">📋 คัดลอกลิงก์</button>
+        <button type="button" class="btn btn-success btn-sm" id="shareQrNativeBtn">📤 แชร์ไป LINE / อื่นๆ</button>
+        <button type="button" class="btn btn-outline btn-sm" id="shareQrPrintBtn">🖨️ พิมพ์ป้าย QR ติดสนาม</button>
+      </div>
+    </div>
+  </div>
+
   <div id="admCloneScheduleModal" class="hidden"
     style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
     <div class="card" style="max-width:500px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
@@ -1999,7 +2027,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261202b"></script>
+  <script type="module" src="./app.js?v=20261202c"></script>
 </body>
 
 </html>

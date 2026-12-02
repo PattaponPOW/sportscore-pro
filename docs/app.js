@@ -8346,3 +8346,168 @@ document.getElementById("admCleanupOrphanBtn")?.addEventListener("click", async 
     showToast("ล้างข้อมูลตกค้างไม่สำเร็จ: " + err.message, "error");
   }
 });
+
+// ==================== SHARE LINK & QR CODE POSTER ====================
+const TAB_SHARE_LABELS = {
+  live: "หน้าคะแนนสด & ผลการแข่งขัน",
+  schedule: "หน้าตารางแข่งขัน & สายไขว้",
+  referee: "หน้ากรรมการตัดสิน",
+  school: "หน้าโรงเรียนส่งรายชื่อ",
+  contacts: "หน้าผู้ประสานงาน",
+  cert: "หน้าเกียรติบัตรการแข่งขัน",
+  admin: "หน้าผู้ดูแลระบบ",
+};
+
+function getCurrentShareUrl() {
+  const url = new URL(window.location.href);
+  const tab = state.activeTab || "live";
+  if (tab === "live") url.searchParams.delete("tab");
+  else url.searchParams.set("tab", tab);
+  return url.toString();
+}
+
+document.getElementById("shareQrBtn")?.addEventListener("click", () => {
+  const shareUrl = getCurrentShareUrl();
+  const tabLabel = TAB_SHARE_LABELS[state.activeTab || "live"] || "ระบบรายงานผลคะแนนกีฬาออนไลน์";
+  const labelEl = document.getElementById("shareQrPageLabel");
+  const urlInp = document.getElementById("shareQrUrlInput");
+  const imgEl = document.getElementById("shareQrImg");
+  const nativeBtn = document.getElementById("shareQrNativeBtn");
+  if (labelEl) labelEl.textContent = `สแกน QR Code เพื่อเปิด "${tabLabel}"`;
+  if (urlInp) urlInp.value = shareUrl;
+  if (imgEl) imgEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(shareUrl)}`;
+  if (nativeBtn) nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
+  document.getElementById("shareQrModal")?.classList.remove("hidden");
+});
+
+document.getElementById("shareQrCloseBtn")?.addEventListener("click", () => {
+  document.getElementById("shareQrModal")?.classList.add("hidden");
+});
+document.getElementById("shareQrModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "shareQrModal") e.target.classList.add("hidden");
+});
+
+document.getElementById("shareQrCopyBtn")?.addEventListener("click", async () => {
+  const url = document.getElementById("shareQrUrlInput")?.value || getCurrentShareUrl();
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast("📋 คัดลอกลิงก์เรียบร้อย! นำไปวางส่งใน LINE ได้เลย", "success");
+  } catch (_) {
+    const inp = document.getElementById("shareQrUrlInput");
+    if (inp) {
+      inp.select();
+      document.execCommand("copy");
+      showToast("📋 คัดลอกลิงก์เรียบร้อย!", "success");
+    }
+  }
+});
+
+document.getElementById("shareQrNativeBtn")?.addEventListener("click", async () => {
+  const url = document.getElementById("shareQrUrlInput")?.value || getCurrentShareUrl();
+  const tabLabel = TAB_SHARE_LABELS[state.activeTab || "live"] || "ระบบรายงานผลคะแนนกีฬาออนไลน์";
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({
+        title: "กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล",
+        text: `ติดตาม${tabLabel}แบบสดๆ ได้ที่นี่:`,
+        url,
+      });
+    } catch (_) {}
+  }
+});
+
+document.getElementById("shareQrPrintBtn")?.addEventListener("click", () => {
+  const url = document.getElementById("shareQrUrlInput")?.value || getCurrentShareUrl();
+  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=10&data=${encodeURIComponent(url)}`;
+  const tabLabel = TAB_SHARE_LABELS[state.activeTab || "live"] || "รายงานผลคะแนนสด";
+  const win = window.open("", "_blank", "width=700,height=900");
+  if (!win) return showToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Popup", "error");
+  win.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>ป้าย QR Code ติดสนาม</title>
+    <style>
+      body{font-family:"Sarabun","Prompt",sans-serif;text-align:center;padding:40px 24px;color:#0f172a;}
+      .box{max-width:560px;margin:0 auto;border:6px double #1e3a8a;border-radius:20px;padding:36px 28px;}
+      .logo{width:96px;height:96px;border-radius:50%;object-fit:cover;margin-bottom:12px;}
+      h1{font-size:1.75rem;margin:0 0 6px;color:#1e3a8a;}
+      h2{font-size:1.2rem;margin:0 0 20px;color:#475569;font-weight:600;}
+      .qr{width:320px;height:320px;border:2px solid #cbd5e1;border-radius:16px;padding:12px;margin:0 auto 18px;display:block;}
+      .hint{font-size:1.15rem;font-weight:700;color:#dc2626;margin-bottom:8px;}
+      .url{font-size:0.85rem;color:#64748b;word-break:break-all;}
+      @media print{body{padding:10mm;}}
+    </style></head><body>
+    <div class="box">
+      <img class="logo" src="./logo.jpg" onerror="this.style.display='none'" />
+      <h1>กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล</h1>
+      <h2>${esc(tabLabel)}</h2>
+      <img class="qr" src="${qrSrc}" onload="setTimeout(()=>window.print(),300)" />
+      <div class="hint">📱 สแกน QR Code เพื่อติดตามผลสด &amp; ตารางแข่งขัน</div>
+      <div class="url">${esc(url)}</div>
+    </div></body></html>`);
+  win.document.close();
+});
+
+// ==================== REFEREE KEEP SCREEN AWAKE (WAKE LOCK) ====================
+let refWakeLockSentinel = null;
+let refWakeLockDesired = false;
+
+function updateRefWakeLockBtnUI() {
+  const btn = document.getElementById("refWakeLockBtn");
+  if (!btn) return;
+  if (refWakeLockDesired && refWakeLockSentinel) {
+    btn.textContent = "🔆 กันจอดับ: เปิดอยู่";
+    btn.classList.remove("btn-outline");
+    btn.classList.add("btn-success");
+  } else {
+    btn.textContent = "☀️ เปิดกันจอดับ";
+    btn.classList.remove("btn-success");
+    btn.classList.add("btn-outline");
+  }
+}
+
+async function acquireRefWakeLock(silent = false) {
+  if (!("wakeLock" in navigator) || !navigator.wakeLock?.request) {
+    if (!silent) showToast("อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับโหมดกันจอดับอัตโนมัติ", "info");
+    refWakeLockDesired = false;
+    updateRefWakeLockBtnUI();
+    return;
+  }
+  try {
+    refWakeLockSentinel = await navigator.wakeLock.request("screen");
+    refWakeLockSentinel.addEventListener("release", () => {
+      refWakeLockSentinel = null;
+      updateRefWakeLockBtnUI();
+    });
+    updateRefWakeLockBtnUI();
+    if (!silent) showToast("🔆 เปิดโหมดกันหน้าจอดับแล้ว (จอจะไม่ดับระหว่างตัดสิน)", "success");
+  } catch (err) {
+    if (!silent) showToast("ไม่สามารถเปิดโหมดกันจอดับได้: " + err.message, "error");
+    refWakeLockDesired = false;
+    updateRefWakeLockBtnUI();
+  }
+}
+
+async function releaseRefWakeLock(silent = false) {
+  refWakeLockDesired = false;
+  if (refWakeLockSentinel) {
+    try {
+      await refWakeLockSentinel.release();
+    } catch (_) {}
+    refWakeLockSentinel = null;
+  }
+  updateRefWakeLockBtnUI();
+  if (!silent) showToast("ปิดโหมดกันหน้าจอดับแล้ว", "info");
+}
+
+document.getElementById("refWakeLockBtn")?.addEventListener("click", async () => {
+  if (refWakeLockDesired) {
+    await releaseRefWakeLock(false);
+  } else {
+    refWakeLockDesired = true;
+    await acquireRefWakeLock(false);
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && refWakeLockDesired && !refWakeLockSentinel) {
+    acquireRefWakeLock(true);
+  }
+});
