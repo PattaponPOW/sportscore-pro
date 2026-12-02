@@ -132,8 +132,38 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.add("active");
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
     document.getElementById(`tab-${tab}`).classList.add("active");
+    try {
+      const url = new URL(window.location.href);
+      if (tab === "live") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", tab);
+      window.history.replaceState(null, "", url.toString());
+    } catch (_) {}
   });
 });
+
+(function applyInitialUrlTab() {
+  try {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab) {
+      const targetBtn = document.querySelector(`.nav-btn[data-tab="${CSS.escape(tab)}"]`);
+      if (targetBtn) targetBtn.click();
+    }
+  } catch (_) {}
+})();
+
+const backToTopBtnEl = document.getElementById("backToTopBtn");
+if (backToTopBtnEl) {
+  window.addEventListener(
+    "scroll",
+    () => {
+      backToTopBtnEl.classList.toggle("hidden", window.scrollY < 360);
+    },
+    { passive: true }
+  );
+  backToTopBtnEl.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
 
 document.querySelectorAll("#adminSubTabs .pill-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -360,8 +390,13 @@ function populateDailySchedSportOptions() {
   const dailySchedSel = document.getElementById("schedDailySportFilter");
   if (!dailySchedSel) return;
   const dailyType = document.querySelector("#schedDailyTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const dailyGender = document.getElementById("schedDailyGenderFilter")?.value || "ALL";
   const prevDaily = dailySchedSel.value || "ALL";
-  const list = (state.sports || []).filter((s) => dailyType === "ALL" || (s.sportType || "TEAM") === dailyType);
+  const list = (state.sports || []).filter((s) => {
+    if (dailyType !== "ALL" && (s.sportType || "TEAM") !== dailyType) return false;
+    if (!matchesSportGender(s, dailyGender)) return false;
+    return true;
+  });
   dailySchedSel.innerHTML =
     `<option value="ALL">🏅 ทุกชนิดกีฬา (${list.length})</option>` +
     list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
@@ -1152,11 +1187,13 @@ window.clearGroupTieDraw = async (sportId, stage) => {
 function getFilteredScheduleMatches() {
   const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
   const dailyType = document.querySelector("#schedDailyTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const dailyGender = document.getElementById("schedDailyGenderFilter")?.value || "ALL";
   const search = (document.getElementById("schedDailySearch")?.value || "").trim().toLowerCase();
   return state.matches.filter((m) => {
     const sp = getSport(m.sportId);
     const mType = m.matchType || sp.sportType || "TEAM";
     if (dailyType !== "ALL" && mType !== dailyType) return false;
+    if (!matchesSportGender(sp, dailyGender)) return false;
     if (state.selectedDate !== "ALL" && m.matchDate !== state.selectedDate) return false;
     if (dailySportId !== "ALL" && m.sportId !== dailySportId) return false;
     if (search) {
@@ -1849,6 +1886,16 @@ function renderRefMatchList() {
     : `<div class="empty-state">ไม่พบคู่แข่งขันในหมวดที่เลือก</div>`;
 }
 
+document.getElementById("liveResetFiltersBtn")?.addEventListener("click", () => {
+  document.querySelectorAll("#liveTypePills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.type === "ALL"));
+  window.setLiveStatusQuickFilter("ALL", true);
+});
+
+document.getElementById("schedDailyGenderFilter")?.addEventListener("change", () => {
+  populateDailySchedSportOptions();
+  renderScheduleTab();
+});
+
 document.getElementById("liveGenderFilter")?.addEventListener("change", () => {
   populateLiveSportOptions();
   renderLiveTab();
@@ -2025,7 +2072,7 @@ function syncActiveRefConsole(matchObj) {
   if (!m) return;
   const sp = getSport(m.sportId);
   const curRef = getCurrentRefIdentity();
-  document.getElementById("consoleSport").textContent = `${sp.icon} ${sp.name}`;
+  document.getElementById("consoleSport").textContent = `${sp.icon} ${sp.name}${sp.category ? ` (${sp.category})` : ""}`;
   document.getElementById("consoleStage").textContent = m.stage;
   const venueEl = document.getElementById("consoleVenue");
   if (venueEl) {

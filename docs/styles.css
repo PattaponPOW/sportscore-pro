@@ -1353,7 +1353,8 @@ body {
   .notif-wrapper,
   .match-finish-toast,
   .nav-tabs,
-  #staffChatFab {
+  #staffChatFab,
+  .back-to-top-btn {
     display: none !important;
   }
 }
@@ -1949,5 +1950,72 @@ body {
 
   .table-wrap {
     border-right: 3px solid rgba(37, 99, 235, 0.14);
+  }
+}
+
+/* Prevent iOS Safari auto-zoom on form focus */
+@media screen and (max-width: 768px) {
+  .select-input,
+  .text-input {
+    font-size: 16px;
+  }
+}
+
+/* Tablet / iPad Portrait nav optimization */
+@media screen and (min-width: 641px) and (max-width: 960px) {
+  .topbar-inner {
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .nav-tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .nav-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 7px 11px;
+    font-size: 0.84rem;
+  }
+}
+
+/* Back to Top Floating Button */
+.back-to-top-btn {
+  position: fixed;
+  left: 16px;
+  bottom: 24px;
+  z-index: 880;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 1.1rem;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.back-to-top-btn:hover {
+  transform: translateY(-2px);
+}
+
+@media screen and (max-width: 640px) {
+  .back-to-top-btn {
+    left: 14px;
+    bottom: 68px;
   }
 }

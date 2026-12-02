@@ -4,13 +4,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="กีฬาภักดีชุมพล" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
   <link rel="icon" type="image/jpeg" href="./logo.jpg?v=20261202a" />
   <link rel="apple-touch-icon" href="./logo.jpg?v=20261202a" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261201a" />
+  <link rel="stylesheet" href="./styles.css?v=20261202a" />
 </head>
 
 <body>
@@ -101,6 +105,7 @@
           <option value="UPCOMING">🕒 รอแข่งขัน</option>
           <option value="FINISHED">✅ จบแล้ว</option>
         </select>
+        <button type="button" class="btn btn-outline btn-sm" id="liveResetFiltersBtn" title="ล้างตัวกรองทั้งหมด">↺ ล้างตัวกรอง</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('medalTallyCard')?.scrollIntoView({behavior:'smooth'})">🏅 สรุปเหรียญรวม</button>
       </div>
 
@@ -185,6 +190,12 @@
             <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาประเภททีม</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+            <select id="schedDailyGenderFilter" class="select-input" style="width:auto;min-width:115px;">
+              <option value="ALL">👥 ทุกเพศ</option>
+              <option value="ชาย">👦 ชาย</option>
+              <option value="หญิง">👧 หญิง</option>
+              <option value="ผสม">🤝 ผสม/รวม</option>
+            </select>
             <select id="schedDailySportFilter" class="select-input" style="width:auto;min-width:190px;">
               <option value="ALL">🏅 ทุกชนิดกีฬา</option>
             </select>
@@ -1792,6 +1803,9 @@
     <div id="officialReportPrintArea" class="official-report-print"></div>
   </main>
 
+  <!-- Back to Top Button -->
+  <button type="button" id="backToTopBtn" class="back-to-top-btn hidden" title="กลับขึ้นด้านบน" aria-label="กลับขึ้นด้านบน">⬆️</button>
+
   <!-- Floating Staff Chat Widget -->
   <div id="staffChatFab" style="position:fixed;bottom:24px;right:24px;z-index:9990;">
     <button type="button" id="staffChatToggleBtn" class="btn btn-primary" style="border-radius:50px;box-shadow:0 8px 24px rgba(0,0,0,0.22);padding:10px 18px;display:flex;align-items:center;gap:8px;font-size:0.95rem;">
@@ -1985,7 +1999,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261202a"></script>
+  <script type="module" src="./app.js?v=20261202b"></script>
 </body>
 
 </html>
