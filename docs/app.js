@@ -746,12 +746,8 @@ function renderSportCategoryBadge(sp) {
 }
 
 function renderLiveSportDrilldownPills(dateAndSchoolMatches) {
-  const mainPillsEl = document.getElementById("liveMainSportPills");
-  const subBoxEl = document.getElementById("liveSportSubFilterBox");
-  const subTitleEl = document.getElementById("liveSportSubTitle");
-  const subGenderEl = document.getElementById("liveSubGenderPills");
-  const subLevelEl = document.getElementById("liveSubLevelPills");
-  if (!mainPillsEl) return;
+  const explorerEl = document.getElementById("liveSportCardExplorer");
+  if (!explorerEl) return;
 
   const liveType = document.querySelector("#liveTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const typeSports = (state.sports || []).filter((s) => liveType === "ALL" || (s.sportType || "TEAM") === liveType);
@@ -771,45 +767,80 @@ function renderLiveSportDrilldownPills(dateAndSchoolMatches) {
   }
   const activeMain = state.liveSelectedMainSport || "ALL";
 
-  const allLabel = liveType === "TRACK" ? "🏃‍♂️ ทุกรายการวิ่ง" : liveType === "TEAM" ? "⚽ ทุกกีฬาทีม" : "🏅 ทุกชนิดกีฬา";
-  mainPillsEl.innerHTML =
-    `<button type="button" class="pill-btn ${activeMain === "ALL" ? "active" : ""}" data-sport-name="ALL">${allLabel}</button>` +
-    uniqueMain
-      .map((u) => {
-        const spMatches = dateAndSchoolMatches.filter((m) => getSport(m.sportId).name === u.name);
-        const cnt = spMatches.length;
-        const hasLive = spMatches.some((m) => m.status === "LIVE");
-        return `<button type="button" class="pill-btn ${activeMain === u.name ? "active" : ""}" data-sport-name="${esc(u.name)}">${esc(u.icon)} ${esc(u.name)}${hasLive ? " 🔴" : ""}${cnt > 0 ? ` <span style="opacity:0.78;font-size:0.74rem;">(${cnt})</span>` : ""}</button>`;
-      })
-      .join("");
-
-  if (!subBoxEl) return;
-  if (activeMain === "ALL") {
-    subBoxEl.classList.add("hidden");
+  if (!uniqueMain.length) {
+    explorerEl.innerHTML = `<div class="muted" style="text-align:center;font-size:0.85rem;padding:8px;">ยังไม่มีชนิดกีฬาในหมวดนี้</div>`;
     return;
   }
 
-  subBoxEl.classList.remove("hidden");
-  const mainInfo = uniqueMain.find((u) => u.name === activeMain);
-  if (subTitleEl) subTitleEl.textContent = `${mainInfo?.icon || "🏅"} ${activeMain} — เลือกเพศและระดับชั้น`;
-
-  const subSports = typeSports.filter((s) => s.name === activeMain);
-  const curGender = document.getElementById("liveGenderFilter")?.value || "ALL";
-  const availableGenders = ["ชาย", "หญิง", "ผสม"].filter((g) => subSports.some((s) => matchesSportGender(s, g)));
-  const genderLabelMap = { ชาย: "👦 ชาย", หญิง: "👧 หญิง", ผสม: "🤝 ผสม/รวม" };
-
-  if (subGenderEl) {
-    subGenderEl.innerHTML =
-      `<button type="button" class="pill-btn ${curGender === "ALL" ? "active" : ""}" data-gender="ALL" style="padding:5px 11px;font-size:0.8rem;">👥 ทุกเพศ</button>` +
-      availableGenders
-        .map(
-          (g) =>
-            `<button type="button" class="pill-btn ${curGender === g ? "active" : ""}" data-gender="${g}" style="padding:5px 11px;font-size:0.8rem;">${genderLabelMap[g]}</button>`
-        )
-        .join("");
+  // STEP 1: Choose Main Sport (Big Cards)
+  if (activeMain === "ALL") {
+    const typeTitle = liveType === "TRACK" ? "🏃‍♂️ เลือกรายการกรีฑา" : liveType === "TEAM" ? "⚽ เลือกชนิดกีฬาประเภททีม" : "🏅 เลือกชนิดกีฬาที่ต้องการดู";
+    explorerEl.innerHTML = `
+      <div class="sport-explorer-header">
+        <div class="sport-explorer-title">${typeTitle} <span class="muted" style="font-weight:500;">(${uniqueMain.length} กีฬา)</span></div>
+      </div>
+      <div class="sport-big-cards-grid">
+        ${uniqueMain
+          .map((u) => {
+            const spMatches = dateAndSchoolMatches.filter((m) => getSport(m.sportId).name === u.name);
+            const cnt = spMatches.length;
+            const liveCnt = spMatches.filter((m) => m.status === "LIVE").length;
+            return `
+            <button type="button" class="sport-big-card" data-drill-sport="${esc(u.name)}">
+              <div>
+                <div class="sport-big-card-title">${esc(u.name)}</div>
+                <div class="sport-big-card-sub">${liveCnt > 0 ? `<span style="color:#dc2626;">🔴 แข่งสด ${liveCnt}</span> • ` : ""}${cnt} คู่</div>
+              </div>
+              <span class="sport-big-card-icon">${esc(u.icon)}</span>
+            </button>`;
+          })
+          .join("")}
+      </div>`;
+    return;
   }
 
-  const levels = [...new Set(subSports.map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+  const mainInfo = uniqueMain.find((u) => u.name === activeMain);
+  const subSports = typeSports.filter((s) => s.name === activeMain);
+  const mainMatches = dateAndSchoolMatches.filter((m) => getSport(m.sportId).name === activeMain);
+  const curGender = document.getElementById("liveGenderFilter")?.value || "ALL";
+  const availableGenders = ["ชาย", "หญิง", "ผสม"].filter((g) => subSports.some((s) => matchesSportGender(s, g)));
+  const genderMeta = {
+    ชาย: { label: "ประเภทชาย", icon: "👦", cls: "is-boy" },
+    หญิง: { label: "ประเภทหญิง", icon: "👧", cls: "is-girl" },
+    ผสม: { label: "ประเภทผสม / รวม", icon: "🤝", cls: "" },
+  };
+
+  // STEP 2: Choose Gender (Big Cards)
+  if (curGender === "ALL" && availableGenders.length > 0) {
+    explorerEl.innerHTML = `
+      <div class="sport-explorer-header">
+        <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)} <span class="muted">› เลือกประเภทเพศ</span></div>
+        <button type="button" class="btn btn-outline btn-sm" data-drill-back="root" style="background:#fff;">← กลับหน้ากีฬาทั้งหมด</button>
+      </div>
+      <div class="sport-big-cards-grid">
+        ${availableGenders
+          .map((g) => {
+            const gMatches = mainMatches.filter((m) => matchesSportGender(getSport(m.sportId), g));
+            const liveCnt = gMatches.filter((m) => m.status === "LIVE").length;
+            const meta = genderMeta[g];
+            return `
+            <button type="button" class="sport-big-card ${meta.cls}" data-drill-gender="${g}">
+              <div>
+                <div class="sport-big-card-title">${meta.label}</div>
+                <div class="sport-big-card-sub">${liveCnt > 0 ? `<span style="color:#dc2626;">🔴 สด ${liveCnt}</span> • ` : ""}${gMatches.length} คู่</div>
+              </div>
+              <span class="sport-big-card-icon">${meta.icon}</span>
+            </button>`;
+          })
+          .join("")}
+      </div>`;
+    return;
+  }
+
+  // STEP 3: Choose Grade Level (Big Cards)
+  const genderSports = curGender === "ALL" ? subSports : subSports.filter((s) => matchesSportGender(s, curGender));
+  const genderMatches = curGender === "ALL" ? mainMatches : mainMatches.filter((m) => matchesSportGender(getSport(m.sportId), curGender));
+  const levels = [...new Set(genderSports.map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
     const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
     return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
   });
@@ -817,16 +848,39 @@ function renderLiveSportDrilldownPills(dateAndSchoolMatches) {
     state.liveSelectedLevel = "ALL";
   }
   const curLevel = state.liveSelectedLevel || "ALL";
-  if (subLevelEl) {
-    subLevelEl.innerHTML =
-      `<button type="button" class="pill-btn ${curLevel === "ALL" ? "active" : ""}" data-level="ALL" style="padding:5px 11px;font-size:0.8rem;">🎓 ทุกระดับชั้น</button>` +
-      levels
-        .map(
-          (lv) =>
-            `<button type="button" class="pill-btn ${curLevel === lv ? "active" : ""}" data-level="${esc(lv)}" style="padding:5px 11px;font-size:0.8rem;">${esc(lv)}</button>`
-        )
-        .join("");
-  }
+  const gText = genderMeta[curGender]?.label || "";
+
+  explorerEl.innerHTML = `
+    <div class="sport-explorer-header">
+      <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)}${gText ? ` › ${gText}` : ""} <span class="muted">› เลือกระดับชั้น</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${availableGenders.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" data-drill-back="gender" style="background:#fff;">← เลือกเพศ</button>` : ""}
+        <button type="button" class="btn btn-outline btn-sm" data-drill-back="root" style="background:#fff;">🏠 ทุกกีฬา</button>
+      </div>
+    </div>
+    <div class="sport-big-cards-grid">
+      <button type="button" class="sport-big-card ${curLevel === "ALL" ? "is-active" : ""}" data-drill-level="ALL">
+        <div>
+          <div class="sport-big-card-title">ทุกระดับชั้น</div>
+          <div class="sport-big-card-sub">${genderMatches.length} คู่</div>
+        </div>
+        <span class="sport-big-card-icon">🎓</span>
+      </button>
+      ${levels
+        .map((lv) => {
+          const lvMatches = genderMatches.filter((m) => extractSportLevel(getSport(m.sportId).category) === lv);
+          const liveCnt = lvMatches.filter((m) => m.status === "LIVE").length;
+          return `
+          <button type="button" class="sport-big-card ${curLevel === lv ? "is-active" : ""}" data-drill-level="${esc(lv)}">
+            <div>
+              <div class="sport-big-card-title">${esc(lv)}</div>
+              <div class="sport-big-card-sub">${liveCnt > 0 ? `<span style="color:#dc2626;">🔴 สด ${liveCnt}</span> • ` : ""}${lvMatches.length} คู่</div>
+            </div>
+            <span class="sport-big-card-icon">🏷️</span>
+          </button>`;
+        })
+        .join("")}
+    </div>`;
 }
 
 function renderLiveTab() {
@@ -2011,42 +2065,53 @@ document.getElementById("liveTypePills")?.addEventListener("click", (e) => {
   renderLiveTab();
 });
 
-document.getElementById("liveMainSportPills")?.addEventListener("click", (e) => {
-  const btn = e.target.closest(".pill-btn");
-  if (!btn) return;
-  state.liveSelectedMainSport = btn.dataset.sportName || "ALL";
-  state.liveSelectedLevel = "ALL";
-  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
-  populateLiveSportOptions();
-  renderLiveTab();
-});
+document.getElementById("liveSportCardExplorer")?.addEventListener("click", (e) => {
+  const sportBtn = e.target.closest("[data-drill-sport]");
+  if (sportBtn) {
+    state.liveSelectedMainSport = sportBtn.dataset.drillSport || "ALL";
+    state.liveSelectedLevel = "ALL";
+    if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = "ALL";
+    if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
+    populateLiveSportOptions();
+    renderLiveTab();
+    return;
+  }
 
-document.getElementById("liveSportSubCloseBtn")?.addEventListener("click", () => {
-  state.liveSelectedMainSport = "ALL";
-  state.liveSelectedLevel = "ALL";
-  if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = "ALL";
-  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
-  populateLiveSportOptions();
-  renderLiveTab();
-});
+  const genderBtn = e.target.closest("[data-drill-gender]");
+  if (genderBtn) {
+    if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = genderBtn.dataset.drillGender || "ALL";
+    state.liveSelectedLevel = "ALL";
+    if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
+    populateLiveSportOptions();
+    renderLiveTab();
+    return;
+  }
 
-document.getElementById("liveSubGenderPills")?.addEventListener("click", (e) => {
-  const btn = e.target.closest(".pill-btn");
-  if (!btn) return;
-  const g = btn.dataset.gender || "ALL";
-  if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = g;
-  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
-  populateLiveSportOptions();
-  renderLiveTab();
-});
+  const levelBtn = e.target.closest("[data-drill-level]");
+  if (levelBtn) {
+    const nextLvl = levelBtn.dataset.drillLevel || "ALL";
+    state.liveSelectedLevel = state.liveSelectedLevel === nextLvl ? "ALL" : nextLvl;
+    if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
+    populateLiveSportOptions();
+    renderLiveTab();
+    return;
+  }
 
-document.getElementById("liveSubLevelPills")?.addEventListener("click", (e) => {
-  const btn = e.target.closest(".pill-btn");
-  if (!btn) return;
-  state.liveSelectedLevel = btn.dataset.level || "ALL";
-  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
-  populateLiveSportOptions();
-  renderLiveTab();
+  const backBtn = e.target.closest("[data-drill-back]");
+  if (backBtn) {
+    const target = backBtn.dataset.drillBack;
+    if (target === "root") {
+      state.liveSelectedMainSport = "ALL";
+      state.liveSelectedLevel = "ALL";
+      if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = "ALL";
+    } else if (target === "gender") {
+      state.liveSelectedLevel = "ALL";
+      if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = "ALL";
+    }
+    if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
+    populateLiveSportOptions();
+    renderLiveTab();
+  }
 });
 
 document.getElementById("schedDailyTypePills")?.addEventListener("click", (e) => {

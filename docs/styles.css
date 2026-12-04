@@ -2019,3 +2019,107 @@ body {
     bottom: 68px;
   }
 }
+
+/* ==================== BIG SPORT EXPLORER CARDS (DRILL-DOWN) ==================== */
+.sport-card-explorer {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px;
+}
+
+.sport-explorer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.sport-explorer-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.sport-big-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 10px;
+}
+
+.sport-big-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.sport-big-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+}
+
+.sport-big-card.is-active {
+  border-color: var(--primary);
+  background: #eff6ff;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+}
+
+.sport-big-card.is-boy {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.sport-big-card.is-girl {
+  border-color: #f9a8d4;
+  background: #fdf2f8;
+}
+
+.sport-big-card-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.sport-big-card-sub {
+  font-size: 0.76rem;
+  color: #64748b;
+  margin-top: 3px;
+  font-weight: 600;
+}
+
+.sport-big-card-icon {
+  font-size: 1.65rem;
+  flex-shrink: 0;
+}
+
+@media screen and (max-width: 640px) {
+  .sport-big-cards-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .sport-big-card {
+    padding: 10px 11px;
+  }
+
+  .sport-big-card-title {
+    font-size: 0.85rem;
+  }
+
+  .sport-big-card-icon {
+    font-size: 1.4rem;
+  }
+}
