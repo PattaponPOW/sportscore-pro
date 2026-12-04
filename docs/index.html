@@ -570,12 +570,23 @@
                 </div>
                 <label>ชนิดกีฬา / ช่วงชั้น</label>
                 <select id="athSport" class="select-input" required></select>
+                <div id="athSportMixedHint" class="demo-hint hidden" style="margin-top:6px;background:#ecfdf5;border-color:#6ee7b7;color:#065f46;font-size:0.82rem;">
+                  🤝 รุ่นนี้แข่งขันแบบผสม (กีฬาทีม อนุบาล / ช่วงชั้นที่ 1 หรือประเภทผสม) — ส่งได้ทั้งชายและหญิง และไม่บังคับระบุเพศ
+                </div>
               </div>
               <div class="form-group">
                 <label>ชื่อ-นามสกุล นักกีฬา</label>
                 <input type="text" id="athName" class="text-input" placeholder="เช่น ด.ช.สมชาย ใจสู้" required />
               </div>
               <div class="form-grid">
+                <div class="form-group">
+                  <label>เพศนักกีฬา <span id="athGenderReqTag" class="muted" style="font-size:0.78rem;">(จำเป็น)</span></label>
+                  <select id="athGender" class="select-input" required>
+                    <option value="">-- เลือกเพศ --</option>
+                    <option value="ชาย">👦 ชาย</option>
+                    <option value="หญิง">👧 หญิง</option>
+                  </select>
+                </div>
                 <div class="form-group">
                   <label>ระดับช่วงชั้น</label>
                   <select id="athGrade" class="select-input" required>
@@ -586,14 +597,16 @@
                     <option value="ช่วงชั้นที่ 3">ช่วงชั้นที่ 3 (ม.1–ม.3)</option>
                   </select>
                 </div>
+              </div>
+              <div class="form-grid">
                 <div class="form-group">
                   <label>เบอร์เสื้อ</label>
                   <input type="text" id="athJersey" class="text-input" placeholder="เช่น 10" />
                 </div>
-              </div>
-              <div class="form-group">
-                <label>ตำแหน่ง / หมายเหตุ</label>
-                <input type="text" id="athPosition" class="text-input" placeholder="เช่น กองหน้า / ตัวตบ" />
+                <div class="form-group">
+                  <label>ตำแหน่ง / หมายเหตุ</label>
+                  <input type="text" id="athPosition" class="text-input" placeholder="เช่น กองหน้า / ตัวตบ" />
+                </div>
               </div>
               <button type="submit" class="btn btn-primary full-width">บันทึกรายชื่อนักกีฬา</button>
             </form>
@@ -601,8 +614,8 @@
             <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
             <h3>📥 นำเข้าหลายคนพร้อมกัน (Excel / CSV)</h3>
             <p class="muted" style="margin-bottom: 10px;">
-              เลือก <strong>ชนิดกีฬา / ช่วงชั้น</strong> ด้านบนไว้ก่อน แล้วอัปโหลดไฟล์ <code>.csv</code> หรือก๊อปปี้จาก
-              Excel มาวางได้ทันที
+              เลือก <strong>ชนิดกีฬา / ช่วงชั้น</strong> ด้านบนไว้ก่อน แล้วอัปโหลดไฟล์ <code>.xlsx / .csv</code> หรือก๊อปปี้จาก Excel มาวาง
+              (คอลัมน์: <code>ชื่อ-นามสกุล</code>, <code>เพศ (ชาย/หญิง)</code>, <code>ช่วงชั้น</code>, <code>เบอร์เสื้อ</code>, <code>ตำแหน่ง</code> — <em>รุ่นผสม อนุบาล/ช่วงชั้นที่ 1 เว้นช่องเพศได้</em>)
             </p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
               <button type="button" class="btn btn-outline btn-sm" id="downloadCsvTplBtn">📄 ดาวน์โหลดไฟล์ตัวอย่าง
@@ -614,7 +627,7 @@
             </div>
             <div class="form-group">
               <textarea id="bulkAthleteText" class="text-input" rows="4"
-                placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ (คอลัมน์: ชื่อ-นามสกุล, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง)&#10;เช่น:&#10;ด.ช.สมชาย ใจสู้	ช่วงชั้นที่ 2	10	กองหน้า&#10;ด.ช.สมศักดิ์ รักเรียน	ช่วงชั้นที่ 2	7	กองกลาง"></textarea>
+                placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ (คอลัมน์: ชื่อ-นามสกุล, เพศ, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง)&#10;เช่น:&#10;ด.ช.สมชาย ใจสู้	ชาย	ช่วงชั้นที่ 2	10	กองหน้า&#10;ด.ช.สมศักดิ์ รักเรียน	ชาย	ช่วงชั้นที่ 2	7	กองกลาง"></textarea>
             </div>
             <button type="button" class="btn btn-success full-width" id="bulkImportBtn">📥 นำเข้าข้อมูลทั้งหมด</button>
           </div>
@@ -2020,6 +2033,14 @@
         </div>
         <div class="form-grid">
           <div class="form-group">
+            <label>เพศนักกีฬา <span id="editAthGenderReqTag" class="muted" style="font-size:0.78rem;">(จำเป็น)</span></label>
+            <select id="editAthGender" class="select-input">
+              <option value="">-- เลือกเพศ --</option>
+              <option value="ชาย">👦 ชาย</option>
+              <option value="หญิง">👧 หญิง</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label>ระดับช่วงชั้น</label>
             <select id="editAthGrade" class="select-input" required>
               <option value="">-- เลือกช่วงชั้น --</option>
@@ -2029,14 +2050,16 @@
               <option value="ช่วงชั้นที่ 3">ช่วงชั้นที่ 3 (ม.1–ม.3)</option>
             </select>
           </div>
+        </div>
+        <div class="form-grid">
           <div class="form-group">
             <label>เบอร์เสื้อ</label>
             <input type="text" id="editAthJersey" class="text-input" placeholder="ไม่ระบุก็ได้" />
           </div>
-        </div>
-        <div class="form-group">
-          <label>ตำแหน่ง</label>
-          <input type="text" id="editAthPosition" class="text-input" placeholder="เช่น กองหน้า, ตัวตบ" />
+          <div class="form-group">
+            <label>ตำแหน่ง</label>
+            <input type="text" id="editAthPosition" class="text-input" placeholder="เช่น กองหน้า, ตัวตบ" />
+          </div>
         </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
           <button type="button" class="btn btn-outline" id="editAthCancelBtn">ยกเลิก</button>
@@ -2094,7 +2117,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204j"></script>
+  <script type="module" src="./app.js?v=20261204k"></script>
 </body>
 
 </html>
