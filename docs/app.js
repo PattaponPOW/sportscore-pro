@@ -8212,13 +8212,18 @@ function populateAdmMatchFilterOptions() {
   }
   if (sportSel) {
     const prev = sportSel.value;
-    const sportNames = [...new Set((state.sports || []).map((s) => s.name).filter(Boolean))];
+    const sportNames = [...new Set((state.sports || []).map((s) => s.name).filter(Boolean))].sort((a, b) =>
+      a.localeCompare(b, "th", { numeric: true })
+    );
     sportSel.innerHTML = `<option value="">🏅 ทุกชนิดกีฬา</option>` + sportNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
     if (sportNames.includes(prev)) sportSel.value = prev;
   }
   if (levelSel) {
     const prev = levelSel.value;
-    const levels = [...new Set((state.sports || []).map((s) => extractSportLevel(s.category)).filter(Boolean))];
+    const levels = [...new Set((state.sports || []).map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+      const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
+      return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
+    });
     levelSel.innerHTML = `<option value="">🎓 ทุกช่วงชั้น / รุ่น</option>` + levels.map((lv) => `<option value="${esc(lv)}">${esc(lv)}</option>`).join("");
     if (levels.includes(prev)) levelSel.value = prev;
   }
