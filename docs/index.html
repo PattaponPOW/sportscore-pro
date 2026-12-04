@@ -799,6 +799,13 @@
 
         <!-- Subtab: Matches -->
         <div id="admin-sub-matches" class="admin-subpanel active">
+          <div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:linear-gradient(135deg,#ecfdf5 0%,#d1fae5 100%);border:1.5px solid #10b981;">
+            <div>
+              <strong style="color:#065f46;font-size:0.96rem;">📥 นำเข้าตารางแข่งขันแบบกลุ่ม (สูจิบัตร 2569 — ครบ 541 คู่ / Excel / CSV)</strong>
+              <div style="font-size:0.8rem;color:#047857;margin-top:2px;">ไม่ลบคู่เดิมที่จัดไว้แล้ว • ระบบข้ามคู่ที่ซ้ำและจับคู่ชื่อโรงเรียนให้อัตโนมัติ</div>
+            </div>
+            <button type="button" class="btn btn-success" id="admBulkImportScheduleTopBtn" style="background:linear-gradient(135deg,#059669,#047857);white-space:nowrap;">📥 เปิดหน้านำเข้าตารางแข่ง (541 คู่)</button>
+          </div>
           <div class="two-col-grid">
             <div class="card" id="admMatchFormCard" style="scroll-margin-top:96px;">
               <h3 id="admMatchFormTitle">➕ สร้างคู่การแข่งขันใหม่</h3>
@@ -2188,7 +2195,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204n"></script>
+  <script type="module" src="./app.js?v=20261204o"></script>
 </body>
 
 </html>

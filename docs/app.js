@@ -10069,11 +10069,13 @@ function renderBulkSchedPreview() {
   confirmBtn.textContent = `🚀 ยืนยันนำเข้า ${readyCount} คู่ลงระบบ`;
 }
 
-document.getElementById("admBulkImportScheduleBtn")?.addEventListener("click", () => {
-  if (state.userProfile?.role !== "admin") return;
-  document.getElementById("admBulkSchedProgress").textContent = "";
-  document.getElementById("admBulkScheduleModal")?.classList.remove("hidden");
-  renderBulkSchedPreview();
+["admBulkImportScheduleBtn", "admBulkImportScheduleTopBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    if (state.userProfile?.role !== "admin") return;
+    document.getElementById("admBulkSchedProgress").textContent = "";
+    document.getElementById("admBulkScheduleModal")?.classList.remove("hidden");
+    renderBulkSchedPreview();
+  });
 });
 
 ["admBulkSchedCloseBtn", "admBulkSchedCancelBtn"].forEach((id) => {
