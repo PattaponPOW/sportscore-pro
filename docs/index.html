@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261204c" />
+  <link rel="stylesheet" href="./styles.css?v=20261204d" />
 </head>
 
 <body>
@@ -551,25 +551,18 @@
             <h3>➕ เพิ่มรายชื่อนักกีฬา</h3>
             <form id="addAthleteForm">
               <div class="form-group">
-                <label>กรองประเภท / รุ่น (ช่วยให้หาชนิดกีฬาง่ายขึ้น)</label>
-                <div id="athTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:6px;">
-                  <button type="button" class="pill-btn active" data-type="ALL">🏅 ทั้งหมด</button>
-                  <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา</button>
-                  <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาทีม</button>
-                </div>
-                <div class="form-grid" style="margin-bottom:6px;">
-                  <select id="athLevelFilter" class="select-input">
-                    <option value="ALL">🎓 ทุกช่วงชั้น / รุ่น</option>
-                  </select>
-                  <select id="athGenderFilter" class="select-input">
-                    <option value="ALL">👥 ทุกเพศ</option>
-                    <option value="ชาย">👦 ชาย</option>
-                    <option value="หญิง">👧 หญิง</option>
-                    <option value="ผสม">🤝 ผสม/รวม</option>
-                  </select>
-                </div>
-                <label>ชนิดกีฬา / ช่วงชั้น</label>
-                <select id="athSport" class="select-input" required></select>
+                <label>ชนิดกีฬา / รุ่นที่ต้องการส่งรายชื่อ</label>
+                <button type="button" id="athOpenSportPickerBtn" class="ath-sport-picker-trigger">
+                  <div class="ath-sport-picker-trigger-left">
+                    <span id="athSelectedSportIcon" class="ath-sport-picker-icon">🏅</span>
+                    <div style="min-width:0;">
+                      <div id="athSelectedSportTitle" class="ath-sport-picker-title">แตะเพื่อเลือกชนิดกีฬา</div>
+                      <div id="athSelectedSportSub" class="ath-sport-picker-sub">เลือกชนิดกีฬา ➜ เพศ ➜ ระดับชั้น</div>
+                    </div>
+                  </div>
+                  <span class="btn btn-primary btn-sm" style="pointer-events:none;white-space:nowrap;">🔍 เปลี่ยนกีฬา</span>
+                </button>
+                <select id="athSport" class="select-input hidden" required></select>
                 <div id="athSportMixedHint" class="demo-hint hidden" style="margin-top:6px;background:#ecfdf5;border-color:#6ee7b7;color:#065f46;font-size:0.82rem;">
                   🤝 รุ่นนี้แข่งขันแบบผสม (กีฬาทีม อนุบาล / ช่วงชั้นที่ 1 หรือประเภทผสม) — ส่งได้ทั้งชายและหญิง และไม่บังคับระบุเพศ
                 </div>
@@ -2116,8 +2109,27 @@
     </div>
   </div>
 
+  <div id="athSportPickerModal" class="hidden"
+    style="position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;">
+    <div class="card ath-sport-picker-modal-card">
+      <div class="card-header" style="margin-bottom:10px;gap:8px;">
+        <h3 style="margin:0;">🎯 เลือกชนิดกีฬา / รุ่นที่ต้องการส่งรายชื่อ</h3>
+        <button type="button" class="btn btn-outline btn-sm" id="athCloseSportPickerBtn">✕ ปิด</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <div id="athTypePills" class="pill-tabs quick-filter-pills" style="margin:0;">
+          <button type="button" class="pill-btn active" data-type="ALL">🏅 ทั้งหมด</button>
+          <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา</button>
+          <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาทีม</button>
+        </div>
+        <input type="search" id="athSportPickerSearch" class="text-input" placeholder="🔍 ค้นหาชื่อกีฬา เช่น ฟุตบอล, วิ่ง 60..." style="flex:1;min-width:170px;" />
+      </div>
+      <div id="athSportPickerExplorer" class="sport-card-explorer ath-sport-picker-body"></div>
+    </div>
+  </div>
+
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204k"></script>
+  <script type="module" src="./app.js?v=20261204l"></script>
 </body>
 
 </html>

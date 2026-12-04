@@ -687,29 +687,211 @@ function populateSchedStandingsSportOptions() {
   }
 }
 
+function updateAthSelectedSportDisplay(preserveGender = false) {
+  const athSel = document.getElementById("athSport");
+  const iconEl = document.getElementById("athSelectedSportIcon");
+  const titleEl = document.getElementById("athSelectedSportTitle");
+  const subEl = document.getElementById("athSelectedSportSub");
+  if (!athSel) return;
+  const sp = (state.sports || []).find((s) => s.id === athSel.value);
+  if (sp) {
+    const cnt = getActiveSchoolAthletesForPortal().filter((a) => a.sportId === sp.id).length;
+    if (iconEl) iconEl.textContent = sp.icon || "🏅";
+    if (titleEl) titleEl.textContent = sp.name || "ไม่ระบุกีฬา";
+    if (subEl) subEl.textContent = `${sp.category || ""}${cnt > 0 ? ` • ส่งแล้ว ${cnt} คน` : " • ยังไม่ส่งรายชื่อ"}`;
+  } else {
+    if (iconEl) iconEl.textContent = "🏅";
+    if (titleEl) titleEl.textContent = "แตะเพื่อเลือกชนิดกีฬา";
+    if (subEl) subEl.textContent = "เลือกชนิดกีฬา ➜ เพศ ➜ ระดับชั้น";
+  }
+  if (typeof syncAthGenderRequirement === "function") {
+    syncAthGenderRequirement(athSel.value, "athGender", "athGenderReqTag", "athSportMixedHint", preserveGender);
+  }
+}
+
+function renderAthSportPickerExplorer() {
+  const explorerEl = document.getElementById("athSportPickerExplorer");
+  if (!explorerEl) return;
+  const typeFilter = document.querySelector("#athTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const searchQ = (document.getElementById("athSportPickerSearch")?.value || "").trim().toLowerCase();
+  const currentSportId = document.getElementById("athSport")?.value || "";
+  const currentSportObj = (state.sports || []).find((s) => s.id === currentSportId);
+  const schoolAthletes = getActiveSchoolAthletesForPortal();
+
+  const typeSports = (state.sports || []).filter((s) => {
+    const sType = s.sportType || "TEAM";
+    return typeFilter === "ALL" || sType === typeFilter;
+  });
+
+  if (searchQ) {
+    const matched = typeSports
+      .filter((s) => `${s.name || ""} ${s.category || ""}`.toLowerCase().includes(searchQ))
+      .sort((a, b) => {
+        const nDiff = (a.name || "").localeCompare(b.name || "", "th", { numeric: true });
+        if (nDiff !== 0) return nDiff;
+        const wDiff = getSportLevelWeight(extractSportLevel(a.category)) - getSportLevelWeight(extractSportLevel(b.category));
+        return wDiff !== 0 ? wDiff : (a.category || "").localeCompare(b.category || "", "th", { numeric: true });
+      });
+    explorerEl.innerHTML = matched.length
+      ? `
+        <div class="sport-explorer-header">
+          <div class="sport-explorer-title">🔍 ผลการค้นหา "${esc(searchQ)}" (${matched.length} รุ่น)</div>
+        </div>
+        <div class="sport-big-cards-grid">
+          ${matched
+            .map((s) => {
+              const athCnt = schoolAthletes.filter((a) => a.sportId === s.id).length;
+              return `
+              <button type="button" class="sport-big-card ${s.id === currentSportId ? "is-active" : ""}" data-athpick-sportid="${esc(s.id)}">
+                <div>
+                  <div class="sport-big-card-title">${esc(s.name)}</div>
+                  <div class="sport-big-card-sub">${esc(s.category)}${athCnt > 0 ? ` • ส่งแล้ว ${athCnt} คน` : ""}</div>
+                </div>
+                <span class="sport-big-card-icon">${esc(s.icon || "🏅")}</span>
+              </button>`;
+            })
+            .join("")}
+        </div>`
+      : `<div class="empty-state">ไม่พบชนิดกีฬาที่ตรงกับ "${esc(searchQ)}"</div>`;
+    return;
+  }
+
+  const uniqueMain = [];
+  const seenNames = new Set();
+  typeSports.forEach((s) => {
+    if (s.name && !seenNames.has(s.name)) {
+      seenNames.add(s.name);
+      uniqueMain.push({ name: s.name, icon: s.icon || "🏅" });
+    }
+  });
+  uniqueMain.sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true }));
+
+  if (!state.athPickerMainSport) state.athPickerMainSport = "ALL";
+  if (!state.athPickerGender) state.athPickerGender = "ALL";
+  if (state.athPickerMainSport !== "ALL" && !uniqueMain.some((u) => u.name === state.athPickerMainSport)) {
+    state.athPickerMainSport = "ALL";
+    state.athPickerGender = "ALL";
+  }
+
+  const activeMain = state.athPickerMainSport;
+  const activeGender = state.athPickerGender;
+
+  if (activeMain === "ALL") {
+    explorerEl.innerHTML = uniqueMain.length
+      ? `
+        <div class="sport-explorer-header">
+          <div class="sport-explorer-title">1️⃣ เลือกชนิดกีฬา</div>
+          <span class="muted" style="font-size:0.78rem;">แตะการ์ดกีฬาเพื่อเลือกเพศและระดับชั้น</span>
+        </div>
+        <div class="sport-big-cards-grid">
+          ${uniqueMain
+            .map((u) => {
+              const subCnt = typeSports.filter((s) => s.name === u.name).length;
+              const athCnt = schoolAthletes.filter((a) => getSport(a.sportId).name === u.name).length;
+              const isCur = currentSportObj?.name === u.name;
+              return `
+              <button type="button" class="sport-big-card ${isCur ? "is-active" : ""}" data-athpick-sport="${esc(u.name)}">
+                <div>
+                  <div class="sport-big-card-title">${esc(u.name)}</div>
+                  <div class="sport-big-card-sub">${subCnt} รุ่น${athCnt > 0 ? ` • ส่งแล้ว ${athCnt} คน` : ""}</div>
+                </div>
+                <span class="sport-big-card-icon">${esc(u.icon)}</span>
+              </button>`;
+            })
+            .join("")}
+        </div>`
+      : `<div class="empty-state">ยังไม่มีชนิดกีฬาในหมวดนี้</div>`;
+    return;
+  }
+
+  const mainInfo = uniqueMain.find((u) => u.name === activeMain);
+  const subSports = typeSports.filter((s) => s.name === activeMain);
+  const mainAthletes = schoolAthletes.filter((a) => getSport(a.sportId).name === activeMain);
+  const availableGenders = ["ชาย", "หญิง", "ผสม"].filter((g) => subSports.some((s) => matchesSportGender(s, g)));
+  const genderMeta = {
+    ชาย: { label: "ประเภทชาย", icon: "👦", cls: "is-boy" },
+    หญิง: { label: "ประเภทหญิง", icon: "👧", cls: "is-girl" },
+    ผสม: { label: "ประเภทผสม / รวม", icon: "🤝", cls: "" },
+  };
+
+  if (activeGender === "ALL" && availableGenders.length > 1) {
+    explorerEl.innerHTML = `
+      <div class="sport-explorer-header">
+        <div class="sport-explorer-title">2️⃣ ${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)} <span class="muted">› เลือกเพศ</span></div>
+        <button type="button" class="btn btn-outline btn-sm" data-athpick-back="root" style="background:#fff;">← ทุกกีฬา</button>
+      </div>
+      <div class="sport-big-cards-grid">
+        ${availableGenders
+          .map((g) => {
+            const gSportsCnt = subSports.filter((s) => matchesSportGender(s, g)).length;
+            const gAthCnt = mainAthletes.filter((a) => matchesSportGender(getSport(a.sportId), g)).length;
+            const meta = genderMeta[g];
+            return `
+            <button type="button" class="sport-big-card ${meta.cls}" data-athpick-gender="${g}">
+              <div>
+                <div class="sport-big-card-title">${meta.label}</div>
+                <div class="sport-big-card-sub">${gSportsCnt} รุ่น${gAthCnt > 0 ? ` • ส่งแล้ว ${gAthCnt} คน` : ""}</div>
+              </div>
+              <span class="sport-big-card-icon">${meta.icon}</span>
+            </button>`;
+          })
+          .join("")}
+      </div>`;
+    return;
+  }
+
+  const effGender = activeGender !== "ALL" ? activeGender : availableGenders.length === 1 ? availableGenders[0] : "ALL";
+  const levelSports = (effGender === "ALL" ? subSports : subSports.filter((s) => matchesSportGender(s, effGender))).sort((a, b) => {
+    const wDiff = getSportLevelWeight(extractSportLevel(a.category)) - getSportLevelWeight(extractSportLevel(b.category));
+    return wDiff !== 0 ? wDiff : (a.category || "").localeCompare(b.category || "", "th", { numeric: true });
+  });
+  const gText = genderMeta[effGender]?.label || "";
+
+  explorerEl.innerHTML = `
+    <div class="sport-explorer-header">
+      <div class="sport-explorer-title">3️⃣ ${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)}${gText ? ` › ${gText}` : ""} <span class="muted">› เลือกระดับชั้น</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${availableGenders.length > 1 ? `<button type="button" class="btn btn-outline btn-sm" data-athpick-back="gender" style="background:#fff;">← เลือกเพศ</button>` : ""}
+        <button type="button" class="btn btn-outline btn-sm" data-athpick-back="root" style="background:#fff;">🏠 ทุกกีฬา</button>
+      </div>
+    </div>
+    <div class="sport-big-cards-grid">
+      ${levelSports
+        .map((s) => {
+          const lv = extractSportLevel(s.category) || s.category || "ทั่วไป";
+          const athCnt = schoolAthletes.filter((a) => a.sportId === s.id).length;
+          return `
+          <button type="button" class="sport-big-card ${s.id === currentSportId ? "is-active" : ""}" data-athpick-sportid="${esc(s.id)}">
+            <div>
+              <div class="sport-big-card-title">${esc(lv)}</div>
+              <div class="sport-big-card-sub">${esc(s.category)}${athCnt > 0 ? ` • ส่งแล้ว ${athCnt} คน` : " • แตะเพื่อเลือก"}</div>
+            </div>
+            <span class="sport-big-card-icon">🏷️</span>
+          </button>`;
+        })
+        .join("")}
+    </div>`;
+}
+
 function populateAthSportOptions() {
-  populateSortedLevelOptions(document.getElementById("athLevelFilter"));
   const athSel = document.getElementById("athSport");
   if (!athSel) return;
-  const typeFilter = document.querySelector("#athTypePills .pill-btn.active")?.dataset?.type || "ALL";
-  const levelFilter = document.getElementById("athLevelFilter")?.value || "ALL";
-  const genderFilter = document.getElementById("athGenderFilter")?.value || "ALL";
   const prevAth = athSel.value;
-  const list = (state.sports || []).filter((s) => {
-    const sType = s.sportType || "TEAM";
-    if (typeFilter !== "ALL" && sType !== typeFilter) return false;
-    if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
-    if (!matchesSportGender(s, genderFilter)) return false;
-    return true;
+  const list = [...(state.sports || [])].sort((a, b) => {
+    const nDiff = (a.name || "").localeCompare(b.name || "", "th", { numeric: true });
+    if (nDiff !== 0) return nDiff;
+    const wDiff = getSportLevelWeight(extractSportLevel(a.category)) - getSportLevelWeight(extractSportLevel(b.category));
+    return wDiff !== 0 ? wDiff : (a.category || "").localeCompare(b.category || "", "th", { numeric: true });
   });
   athSel.innerHTML = list.length
     ? list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("")
-    : `<option value="">-- ไม่พบชนิดกีฬาที่ตรงเงื่อนไข --</option>`;
+    : `<option value="">-- ยังไม่มีชนิดกีฬา --</option>`;
   if (prevAth && [...athSel.options].some((o) => o.value === prevAth)) {
     athSel.value = prevAth;
   }
-  if (typeof syncAthGenderRequirement === "function") {
-    syncAthGenderRequirement(athSel.value, "athGender", "athGenderReqTag", "athSportMixedHint");
+  updateAthSelectedSportDisplay(true);
+  if (!document.getElementById("athSportPickerModal")?.classList.contains("hidden")) {
+    renderAthSportPickerExplorer();
   }
 }
 
@@ -2626,16 +2808,82 @@ document.getElementById("schedSportCardExplorer")?.addEventListener("click", (e)
   });
 });
 
+document.getElementById("athOpenSportPickerBtn")?.addEventListener("click", () => {
+  state.athPickerMainSport = "ALL";
+  state.athPickerGender = "ALL";
+  const searchEl = document.getElementById("athSportPickerSearch");
+  if (searchEl) searchEl.value = "";
+  renderAthSportPickerExplorer();
+  document.getElementById("athSportPickerModal")?.classList.remove("hidden");
+});
+
+document.getElementById("athCloseSportPickerBtn")?.addEventListener("click", () => {
+  document.getElementById("athSportPickerModal")?.classList.add("hidden");
+});
+
+document.getElementById("athSportPickerModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "athSportPickerModal") {
+    e.target.classList.add("hidden");
+  }
+});
+
 document.getElementById("athTypePills")?.addEventListener("click", (e) => {
   const btn = e.target.closest(".pill-btn");
   if (!btn) return;
   document.querySelectorAll("#athTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
-  populateAthSportOptions();
+  state.athPickerMainSport = "ALL";
+  state.athPickerGender = "ALL";
+  renderAthSportPickerExplorer();
 });
 
-["athLevelFilter", "athGenderFilter"].forEach((id) => {
-  document.getElementById(id)?.addEventListener("change", populateAthSportOptions);
+document.getElementById("athSportPickerSearch")?.addEventListener("input", () => {
+  renderAthSportPickerExplorer();
+});
+
+document.getElementById("athSportPickerExplorer")?.addEventListener("click", (e) => {
+  const backBtn = e.target.closest("[data-athpick-back]");
+  if (backBtn) {
+    const dest = backBtn.dataset.athpickBack;
+    if (dest === "root") {
+      state.athPickerMainSport = "ALL";
+      state.athPickerGender = "ALL";
+    } else if (dest === "gender") {
+      state.athPickerGender = "ALL";
+    }
+    renderAthSportPickerExplorer();
+    return;
+  }
+  const sportBtn = e.target.closest("[data-athpick-sport]");
+  if (sportBtn) {
+    state.athPickerMainSport = sportBtn.dataset.athpickSport || "ALL";
+    state.athPickerGender = "ALL";
+    renderAthSportPickerExplorer();
+    return;
+  }
+  const genderBtn = e.target.closest("[data-athpick-gender]");
+  if (genderBtn) {
+    state.athPickerGender = genderBtn.dataset.athpickGender || "ALL";
+    renderAthSportPickerExplorer();
+    return;
+  }
+  const finalBtn = e.target.closest("[data-athpick-sportid]");
+  if (finalBtn) {
+    const sid = finalBtn.dataset.athpickSportid;
+    const athSel = document.getElementById("athSport");
+    if (athSel && sid) {
+      athSel.value = sid;
+      updateAthSelectedSportDisplay(false);
+      const sp = (state.sports || []).find((s) => s.id === sid);
+      const lv = sp ? extractSportLevel(sp.category) : "";
+      const gradeEl = document.getElementById("athGrade");
+      if (gradeEl && VALID_ATHLETE_GRADES.has(lv)) {
+        gradeEl.value = lv;
+      }
+    }
+    document.getElementById("athSportPickerModal")?.classList.add("hidden");
+    document.getElementById("athName")?.focus();
+  }
 });
 
 document.getElementById("admMatchTypePills")?.addEventListener("click", (e) => {
@@ -3990,6 +4238,7 @@ function renderOwnAthletes() {
   }
 
   document.getElementById("ownAthletesBody").innerHTML = htmlRows;
+  updateAthSelectedSportDisplay(true);
   populateCertOptions();
 }
 
@@ -4058,8 +4307,6 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
   }
   const targetSchoolId = getActiveSchoolIdForPortal();
   if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
-  const keepLevel = document.getElementById("athLevelFilter")?.value || "ALL";
-  const keepGender = document.getElementById("athGenderFilter")?.value || "ALL";
   const keepSport = document.getElementById("athSport")?.value || "";
   const keepAthGender = normalizeAthleteGenderInput(document.getElementById("athGender")?.value || "");
   const keepGrade = document.getElementById("athGrade")?.value || "";
@@ -4086,11 +4333,9 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
       createdAt: serverTimestamp(),
     });
     e.target.reset();
-    if (document.getElementById("athLevelFilter")) document.getElementById("athLevelFilter").value = keepLevel;
-    if (document.getElementById("athGenderFilter")) document.getElementById("athGenderFilter").value = keepGender;
     populateAthSportOptions();
     if (keepSport && document.getElementById("athSport")) document.getElementById("athSport").value = keepSport;
-    syncAthGenderRequirement(keepSport, "athGender", "athGenderReqTag", "athSportMixedHint", true);
+    updateAthSelectedSportDisplay(true);
     if (document.getElementById("athGender")) document.getElementById("athGender").value = keepAthGender;
     if (keepGrade && document.getElementById("athGrade")) document.getElementById("athGrade").value = keepGrade;
     showToast("เพิ่มรายชื่อนักกีฬาเรียบร้อย", "success");
