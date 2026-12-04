@@ -89,6 +89,25 @@
         <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาประเภททีม</button>
       </div>
 
+      <div id="liveMainSportPills" class="pill-tabs quick-filter-pills quick-sub-pills" style="margin-bottom:8px;"></div>
+
+      <div id="liveSportSubFilterBox" class="hidden" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:10px 12px;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <strong id="liveSportSubTitle" style="font-size:0.88rem;color:#1e3a8a;">🎯 เลือกรุ่นและเพศ</strong>
+          <button type="button" id="liveSportSubCloseBtn" class="btn btn-outline btn-sm" style="padding:3px 9px;font-size:0.76rem;background:#fff;">✕ ดูทุกกีฬา</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="muted" style="font-size:0.78rem;font-weight:700;min-width:62px;">👥 เพศ:</span>
+            <div id="liveSubGenderPills" class="pill-tabs" style="gap:6px;"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="muted" style="font-size:0.78rem;font-weight:700;min-width:62px;">🎓 ระดับชั้น:</span>
+            <div id="liveSubLevelPills" class="pill-tabs" style="gap:6px;"></div>
+          </div>
+        </div>
+      </div>
+
       <div id="liveDatePills" class="pill-tabs quick-filter-pills" style="margin-bottom:10px;"></div>
 
       <div class="controls-row" style="margin-bottom:14px;">
@@ -2067,7 +2086,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261202d"></script>
+  <script type="module" src="./app.js?v=20261204a"></script>
 </body>
 
 </html>

@@ -375,9 +375,13 @@ function populateLiveSportOptions() {
   if (!liveSel) return;
   const liveType = document.querySelector("#liveTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const liveGender = document.getElementById("liveGenderFilter")?.value || "ALL";
+  const mainSport = state.liveSelectedMainSport || "ALL";
+  const levelFilter = state.liveSelectedLevel || "ALL";
   const prevLive = liveSel.value || "ALL";
   const list = (state.sports || []).filter((s) => {
     if (liveType !== "ALL" && (s.sportType || "TEAM") !== liveType) return false;
+    if (mainSport !== "ALL" && s.name !== mainSport) return false;
+    if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
     if (!matchesSportGender(s, liveGender)) return false;
     return true;
   });
@@ -624,6 +628,8 @@ window.setLiveStatusQuickFilter = (nextStatus, resetDate = false) => {
     if (spSel) spSel.value = "ALL";
     if (qEl) qEl.value = "";
     state.liveSelectedSchoolId = "ALL";
+    state.liveSelectedMainSport = "ALL";
+    state.liveSelectedLevel = "ALL";
     if (resetDate) state.liveSelectedDate = "ALL";
     populateLiveSportOptions();
   } else {
@@ -739,6 +745,90 @@ function renderSportCategoryBadge(sp) {
   return `<span class="badge" style="background:#f1f5f9;color:#334155;font-size:0.74rem;">🎓 ${esc(cat)}</span>`;
 }
 
+function renderLiveSportDrilldownPills(dateAndSchoolMatches) {
+  const mainPillsEl = document.getElementById("liveMainSportPills");
+  const subBoxEl = document.getElementById("liveSportSubFilterBox");
+  const subTitleEl = document.getElementById("liveSportSubTitle");
+  const subGenderEl = document.getElementById("liveSubGenderPills");
+  const subLevelEl = document.getElementById("liveSubLevelPills");
+  if (!mainPillsEl) return;
+
+  const liveType = document.querySelector("#liveTypePills .pill-btn.active")?.dataset?.type || "ALL";
+  const typeSports = (state.sports || []).filter((s) => liveType === "ALL" || (s.sportType || "TEAM") === liveType);
+
+  const uniqueMain = [];
+  const seenNames = new Set();
+  typeSports.forEach((s) => {
+    if (s.name && !seenNames.has(s.name)) {
+      seenNames.add(s.name);
+      uniqueMain.push({ name: s.name, icon: s.icon || "🏅" });
+    }
+  });
+
+  if (state.liveSelectedMainSport && state.liveSelectedMainSport !== "ALL" && !seenNames.has(state.liveSelectedMainSport)) {
+    state.liveSelectedMainSport = "ALL";
+    state.liveSelectedLevel = "ALL";
+  }
+  const activeMain = state.liveSelectedMainSport || "ALL";
+
+  const allLabel = liveType === "TRACK" ? "🏃‍♂️ ทุกรายการวิ่ง" : liveType === "TEAM" ? "⚽ ทุกกีฬาทีม" : "🏅 ทุกชนิดกีฬา";
+  mainPillsEl.innerHTML =
+    `<button type="button" class="pill-btn ${activeMain === "ALL" ? "active" : ""}" data-sport-name="ALL">${allLabel}</button>` +
+    uniqueMain
+      .map((u) => {
+        const spMatches = dateAndSchoolMatches.filter((m) => getSport(m.sportId).name === u.name);
+        const cnt = spMatches.length;
+        const hasLive = spMatches.some((m) => m.status === "LIVE");
+        return `<button type="button" class="pill-btn ${activeMain === u.name ? "active" : ""}" data-sport-name="${esc(u.name)}">${esc(u.icon)} ${esc(u.name)}${hasLive ? " 🔴" : ""}${cnt > 0 ? ` <span style="opacity:0.78;font-size:0.74rem;">(${cnt})</span>` : ""}</button>`;
+      })
+      .join("");
+
+  if (!subBoxEl) return;
+  if (activeMain === "ALL") {
+    subBoxEl.classList.add("hidden");
+    return;
+  }
+
+  subBoxEl.classList.remove("hidden");
+  const mainInfo = uniqueMain.find((u) => u.name === activeMain);
+  if (subTitleEl) subTitleEl.textContent = `${mainInfo?.icon || "🏅"} ${activeMain} — เลือกเพศและระดับชั้น`;
+
+  const subSports = typeSports.filter((s) => s.name === activeMain);
+  const curGender = document.getElementById("liveGenderFilter")?.value || "ALL";
+  const availableGenders = ["ชาย", "หญิง", "ผสม"].filter((g) => subSports.some((s) => matchesSportGender(s, g)));
+  const genderLabelMap = { ชาย: "👦 ชาย", หญิง: "👧 หญิง", ผสม: "🤝 ผสม/รวม" };
+
+  if (subGenderEl) {
+    subGenderEl.innerHTML =
+      `<button type="button" class="pill-btn ${curGender === "ALL" ? "active" : ""}" data-gender="ALL" style="padding:5px 11px;font-size:0.8rem;">👥 ทุกเพศ</button>` +
+      availableGenders
+        .map(
+          (g) =>
+            `<button type="button" class="pill-btn ${curGender === g ? "active" : ""}" data-gender="${g}" style="padding:5px 11px;font-size:0.8rem;">${genderLabelMap[g]}</button>`
+        )
+        .join("");
+  }
+
+  const levels = [...new Set(subSports.map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+    const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
+    return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
+  });
+  if (state.liveSelectedLevel && state.liveSelectedLevel !== "ALL" && !levels.includes(state.liveSelectedLevel)) {
+    state.liveSelectedLevel = "ALL";
+  }
+  const curLevel = state.liveSelectedLevel || "ALL";
+  if (subLevelEl) {
+    subLevelEl.innerHTML =
+      `<button type="button" class="pill-btn ${curLevel === "ALL" ? "active" : ""}" data-level="ALL" style="padding:5px 11px;font-size:0.8rem;">🎓 ทุกระดับชั้น</button>` +
+      levels
+        .map(
+          (lv) =>
+            `<button type="button" class="pill-btn ${curLevel === lv ? "active" : ""}" data-level="${esc(lv)}" style="padding:5px 11px;font-size:0.8rem;">${esc(lv)}</button>`
+        )
+        .join("");
+  }
+}
+
 function renderLiveTab() {
   renderLiveDatePills();
   const sportFilter = document.getElementById("liveSportFilter").value;
@@ -754,6 +844,10 @@ function renderLiveTab() {
     if (!matchInvolvesSchool(m, selectedSchoolId)) return false;
     return true;
   });
+
+  renderLiveSportDrilldownPills(dateAndSchoolMatches);
+  const mainSportFilter = state.liveSelectedMainSport || "ALL";
+  const levelFilter = state.liveSelectedLevel || "ALL";
 
   const liveCount = dateAndSchoolMatches.filter((m) => m.status === "LIVE").length;
   const upcomingCount = dateAndSchoolMatches.filter((m) => m.status === "UPCOMING").length;
@@ -773,6 +867,8 @@ function renderLiveTab() {
       const sp = getSport(m.sportId);
       const mType = m.matchType || sp.sportType || "TEAM";
       if (liveType !== "ALL" && mType !== liveType) return false;
+      if (mainSportFilter !== "ALL" && sp.name !== mainSportFilter) return false;
+      if (levelFilter !== "ALL" && extractSportLevel(sp.category) !== levelFilter) return false;
       if (!matchesSportGender(sp, genderFilter)) return false;
       if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
       if (statusFilter !== "ALL" && m.status !== statusFilter) return false;
@@ -1909,6 +2005,46 @@ document.getElementById("liveTypePills")?.addEventListener("click", (e) => {
   if (!btn) return;
   document.querySelectorAll("#liveTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
+  state.liveSelectedMainSport = "ALL";
+  state.liveSelectedLevel = "ALL";
+  populateLiveSportOptions();
+  renderLiveTab();
+});
+
+document.getElementById("liveMainSportPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  state.liveSelectedMainSport = btn.dataset.sportName || "ALL";
+  state.liveSelectedLevel = "ALL";
+  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
+  populateLiveSportOptions();
+  renderLiveTab();
+});
+
+document.getElementById("liveSportSubCloseBtn")?.addEventListener("click", () => {
+  state.liveSelectedMainSport = "ALL";
+  state.liveSelectedLevel = "ALL";
+  if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = "ALL";
+  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
+  populateLiveSportOptions();
+  renderLiveTab();
+});
+
+document.getElementById("liveSubGenderPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  const g = btn.dataset.gender || "ALL";
+  if (document.getElementById("liveGenderFilter")) document.getElementById("liveGenderFilter").value = g;
+  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
+  populateLiveSportOptions();
+  renderLiveTab();
+});
+
+document.getElementById("liveSubLevelPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  state.liveSelectedLevel = btn.dataset.level || "ALL";
+  if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
   populateLiveSportOptions();
   renderLiveTab();
 });
