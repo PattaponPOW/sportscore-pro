@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261204b" />
+  <link rel="stylesheet" href="./styles.css?v=20261204c" />
 </head>
 
 <body>
@@ -36,6 +36,7 @@
         <button class="nav-btn active" data-tab="live">
           <span class="live-dot-nav"></span> คะแนนสด &amp; ผลการแข่ง
         </button>
+        <button class="nav-btn" data-tab="medals">🏅 สรุปเหรียญ</button>
         <button class="nav-btn" data-tab="schedule">📅 ตารางแข่ง &amp; สายไขว้</button>
         <button class="nav-btn" data-tab="referee">🧑‍⚖️ กรรมการตัดสิน</button>
         <button class="nav-btn" data-tab="school">🏫 โรงเรียนส่งรายชื่อ</button>
@@ -91,7 +92,7 @@
 
       <div id="liveDatePills" class="pill-tabs quick-filter-pills" style="margin-bottom:10px;"></div>
 
-      <button type="button" id="liveMedalSummaryCard" class="medal-summary-banner-card" onclick="document.getElementById('medalTallyCard')?.scrollIntoView({behavior:'smooth'})">
+      <button type="button" id="liveMedalSummaryCard" class="medal-summary-banner-card" onclick="document.querySelector('.nav-btn[data-tab=medals]')?.click();window.scrollTo({top:0,behavior:'smooth'});">
         <div class="medal-summary-banner-left">
           <div class="medal-summary-banner-title">🏅 สรุปเหรียญรางวัลรวมทุกโรงเรียน</div>
           <div id="liveMedalSummarySub" class="medal-summary-banner-sub">แตะเพื่อดูตารางสรุปเหรียญทอง / เงิน / ทองแดง</div>
@@ -121,19 +122,32 @@
           <option value="FINISHED">✅ จบแล้ว</option>
         </select>
         <button type="button" class="btn btn-outline btn-sm" id="liveResetFiltersBtn" title="ล้างตัวกรองทั้งหมด">↺ ล้างตัวกรอง</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('medalTallyCard')?.scrollIntoView({behavior:'smooth'})">🏅 สรุปเหรียญรวม</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.querySelector('.nav-btn[data-tab=medals]')?.click();window.scrollTo({top:0,behavior:'smooth'});">🏅 สรุปเหรียญรวม</button>
       </div>
 
       <div id="liveStatsBar" class="stats-bar"></div>
       <div id="matchesGrid" class="matches-grid"></div>
+    </section>
 
-      <div class="card" id="medalTallyCard" style="margin-top: 20px;">
+    <!-- ==================== 1.5 MEDAL TALLY ==================== -->
+    <section id="tab-medals" class="tab-panel">
+      <div class="section-header" style="margin-bottom:12px;">
+        <div>
+          <h2>🏅 สรุปเหรียญรางวัลรวมโรงเรียน</h2>
+          <p class="muted">อัปเดตอัตโนมัติจากผลการแข่งขันรอบชิงชนะเลิศ &amp; ชิงอันดับ 3 (ทั้งกรีฑาและกีฬาประเภททีม)</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="printOfficialReportBtn">🖨️ พิมพ์เล่มสรุปผล (PDF)</button>
+          <button type="button" class="btn btn-success btn-sm" id="exportFullReportExcelBtn">📊 ดาวน์โหลดรายงาน Excel (.xlsx)</button>
+        </div>
+      </div>
+
+      <div id="medalPodiumGrid" class="medal-podium-grid"></div>
+
+      <div class="card" id="medalTallyCard" style="margin-top: 14px;">
         <div class="card-header" style="flex-wrap:wrap;gap:8px;">
-          <h3>🏅 สรุปเหรียญรางวัลรวมโรงเรียน (จากรอบชิงชนะเลิศ &amp; ชิงอันดับ 3)</h3>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="printOfficialReportBtn">🖨️ พิมพ์เล่มสรุปผล (PDF)</button>
-            <button type="button" class="btn btn-success btn-sm" id="exportFullReportExcelBtn">📊 ดาวน์โหลดรายงาน Excel (.xlsx)</button>
-          </div>
+          <h3>🏆 ตารางอันดับเหรียญรางวัลทุกโรงเรียน</h3>
+          <input type="search" id="medalSearchInput" class="text-input" placeholder="🔍 ค้นหาชื่อโรงเรียน..." style="max-width:240px;" />
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -2080,7 +2094,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204g"></script>
+  <script type="module" src="./app.js?v=20261204h"></script>
 </body>
 
 </html>

@@ -2173,3 +2173,77 @@ body {
   border-radius: 999px;
   white-space: nowrap;
 }
+
+/* ==================== MEDAL PODIUM TOP 3 CARDS ==================== */
+.medal-podium-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.medal-podium-card {
+  border-radius: 14px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--border);
+  background: #ffffff;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.medal-podium-card.rank-1 {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #f59e0b;
+}
+
+.medal-podium-card.rank-2 {
+  background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+  border-color: #94a3b8;
+}
+
+.medal-podium-card.rank-3 {
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  border-color: #fb923c;
+}
+
+.medal-podium-rank {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #475569;
+}
+
+.medal-podium-card.rank-1 .medal-podium-rank { color: #b45309; }
+.medal-podium-card.rank-3 .medal-podium-rank { color: #c2410c; }
+
+.medal-podium-school {
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.medal-podium-counts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.medal-podium-total {
+  margin-left: auto;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #1e293b;
+}
+
+@media screen and (max-width: 720px) {
+  .medal-podium-grid {
+    grid-template-columns: 1fr;
+  }
+}

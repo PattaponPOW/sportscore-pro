@@ -1379,14 +1379,41 @@ function renderMedalTally() {
 
   const rows = Object.values(counts)
     .filter((r) => r.gold + r.silver + r.bronze > 0)
-    .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze);
+    .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze)
+    .map((r, idx) => ({ ...r, rank: idx + 1 }));
 
-  tbody.innerHTML = rows.length
-    ? rows
+  const podiumEl = document.getElementById("medalPodiumGrid");
+  if (podiumEl) {
+    const top3 = rows.slice(0, 3);
+    const rankLabels = ["👑 อันดับ 1 (ผู้นำเหรียญรวม)", "🥈 อันดับ 2", "🥉 อันดับ 3"];
+    podiumEl.innerHTML = top3.length
+      ? top3
+          .map(
+            (r, idx) => `
+        <div class="medal-podium-card rank-${idx + 1}">
+          <div class="medal-podium-rank">${rankLabels[idx] || `#${r.rank}`}</div>
+          <div class="medal-podium-school">${esc(r.name)}</div>
+          <div class="medal-podium-counts">
+            <span style="color:#b45309;">🥇 ${r.gold}</span>
+            <span style="color:#475569;">🥈 ${r.silver}</span>
+            <span style="color:#9a3412;">🥉 ${r.bronze}</span>
+            <span class="medal-podium-total">รวม ${r.gold + r.silver + r.bronze}</span>
+          </div>
+        </div>`
+          )
+          .join("")
+      : "";
+  }
+
+  const q = (document.getElementById("medalSearchInput")?.value || "").trim().toLowerCase();
+  const displayRows = q ? rows.filter((r) => (r.name || "").toLowerCase().includes(q)) : rows;
+
+  tbody.innerHTML = displayRows.length
+    ? displayRows
         .map(
-          (r, i) => `
+          (r) => `
       <tr>
-        <td><strong>#${i + 1}</strong></td>
+        <td><strong>#${r.rank}</strong></td>
         <td><strong>${esc(r.name)}</strong></td>
         <td style="text-align:center;font-weight:700;color:#b45309;">${r.gold}</td>
         <td style="text-align:center;font-weight:700;color:#475569;">${r.silver}</td>
@@ -1395,7 +1422,7 @@ function renderMedalTally() {
       </tr>`
         )
         .join("")
-    : `<tr><td colspan="6" class="empty-state">ยังไม่มีผลการแข่งขันรอบชิงชนะเลิศ / ชิงอันดับ 3</td></tr>`;
+    : `<tr><td colspan="6" class="empty-state">${q ? "ไม่พบโรงเรียนที่ค้นหา" : "ยังไม่มีผลการแข่งขันรอบชิงชนะเลิศ / ชิงอันดับ 3"}</td></tr>`;
 
   const sumSubEl = document.getElementById("liveMedalSummarySub");
   const sumBadgeEl = document.getElementById("liveMedalSummaryBadge");
@@ -1411,6 +1438,8 @@ function renderMedalTally() {
     }
   }
 }
+
+document.getElementById("medalSearchInput")?.addEventListener("input", renderMedalTally);
 
 document.getElementById("liveSportFilter").addEventListener("change", renderLiveTab);
 document.getElementById("liveStatusFilter").addEventListener("change", renderLiveTab);
@@ -9164,6 +9193,7 @@ document.getElementById("admCleanupOrphanBtn")?.addEventListener("click", async 
 // ==================== SHARE LINK & QR CODE POSTER ====================
 const TAB_SHARE_LABELS = {
   live: "หน้าคะแนนสด & ผลการแข่งขัน",
+  medals: "หน้าสรุปเหรียญรางวัลรวมโรงเรียน",
   schedule: "หน้าตารางแข่งขัน & สายไขว้",
   referee: "หน้ากรรมการตัดสิน",
   school: "หน้าโรงเรียนส่งรายชื่อ",
