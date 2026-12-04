@@ -991,6 +991,7 @@
               <div class="card-header" style="flex-wrap:wrap;gap:8px;">
                 <h3>📋 รายการแข่งขันทั้งหมด <span id="admMatchCountLabel" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-success btn-sm" id="admBulkImportScheduleBtn" style="background:linear-gradient(135deg,#059669,#047857);">📥 นำเข้าตารางแข่ง (สูจิบัตร / Excel)</button>
                   <button type="button" class="btn btn-warning btn-sm" id="admAutoFillKnockoutBtn">⚡ ดึงทีมเข้ารอบไขว้สาย</button>
                   <button type="button" class="btn btn-outline btn-sm" id="admCloneScheduleBtn">📋 โคลนตารางกีฬาทีม</button>
                   <button type="button" class="btn btn-outline btn-sm" id="admCleanupOrphanBtn" title="ลบคู่แข่ง/นักกีฬาที่ชนิดกีฬาถูกลบไปแล้ว">🧹 ล้างรายการกีฬาถูกลบ</button>
@@ -2129,8 +2130,65 @@
     </div>
   </div>
 
+  <div id="admBulkScheduleModal" class="hidden"
+    style="position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;">
+    <div class="card" style="max-width:860px;width:100%;max-height:90vh;margin:0;display:flex;flex-direction:column;box-shadow:0 24px 50px rgba(0,0,0,0.3);">
+      <div class="card-header" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+        <h3 style="margin:0;">📥 นำเข้าตารางการแข่งขันแบบกลุ่ม (สูจิบัตร 2569 / Excel / CSV)</h3>
+        <button type="button" class="btn btn-outline btn-sm" id="admBulkSchedCloseBtn">✕ ปิด</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
+        <button type="button" class="btn btn-primary btn-sm" id="admLoadHandbook2569Btn" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);">📋 โหลดตารางแข่งสูจิบัตร 2569 ทั้งหมด (541 คู่)</button>
+        <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+          📂 อัปโหลดไฟล์ Excel / CSV / JSON
+          <input type="file" id="admBulkSchedFile" accept=".csv,.xlsx,.xls,.json" style="display:none;" />
+        </label>
+        <a href="./schedule-2569.csv" download="schedule-2569.csv" class="btn btn-outline btn-sm">📄 ดาวน์โหลดไฟล์ CSV (541 คู่)</a>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:0.84rem;">
+        <select id="admBulkSchedSportFilter" class="select-input" style="width:auto;min-width:210px;">
+          <option value="ALL">🏅 นำเข้าทุกชนิดกีฬา</option>
+        </select>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+          <input type="checkbox" id="admBulkSchedAutoCreateSports" checked />
+          <span>สร้างชนิดกีฬาที่ยังไม่มีให้อัตโนมัติ</span>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+          <input type="checkbox" id="admBulkSchedSkipDup" checked />
+          <span>ข้ามคู่ที่ซ้ำกับในระบบ</span>
+        </label>
+      </div>
+      <div id="admBulkSchedSummary" class="demo-hint" style="margin-bottom:10px;font-size:0.84rem;">
+        กดปุ่ม <strong>"📋 โหลดตารางแข่งสูจิบัตร 2569 ทั้งหมด"</strong> เพื่อดูตัวอย่างก่อนนำเข้า หรือเลือกไฟล์ Excel/CSV ของคุณเอง
+      </div>
+      <div class="table-wrap" style="flex:1;overflow-y:auto;max-height:42vh;border:1px solid var(--border);border-radius:8px;margin-bottom:12px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>วัน/เวลา</th>
+              <th>กีฬา / รุ่น</th>
+              <th>ลำดับคู่ / สาย</th>
+              <th>คู่แข่งขัน / ลู่วิ่ง</th>
+              <th>สถานะตรวจสอบ</th>
+            </tr>
+          </thead>
+          <tbody id="admBulkSchedPreviewBody">
+            <tr><td colspan="5" class="empty-state">ยังไม่ได้โหลดข้อมูลตารางแข่ง</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;">
+        <span id="admBulkSchedProgress" class="muted" style="font-size:0.84rem;font-weight:600;"></span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-outline" id="admBulkSchedCancelBtn">ยกเลิก</button>
+          <button type="button" class="btn btn-success" id="admBulkSchedConfirmBtn" disabled>🚀 ยืนยันนำเข้าตารางแข่งทั้งหมด</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204m"></script>
+  <script type="module" src="./app.js?v=20261204n"></script>
 </body>
 
 </html>

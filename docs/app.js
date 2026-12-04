@@ -9797,3 +9797,479 @@ document.addEventListener("visibilitychange", () => {
     acquireRefWakeLock(true);
   }
 });
+
+// ==================== BULK SCHEDULE IMPORTER (HANDBOOK 2569 / EXCEL / CSV / JSON) ====================
+let bulkSchedRawRows = [];
+
+function normalizeSchoolKeyForMatch(raw) {
+  return String(raw || "")
+    .replace(/โรงเรียน|ร\.ร\.|บ้าน|ฯ/g, "")
+    .replace(/\s+/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+function findSchoolByFuzzyName(rawName) {
+  const clean = normalizeSchoolKeyForMatch(rawName);
+  if (!clean) return null;
+  const schools = state.schools || [];
+  let hit = schools.find(
+    (s) => normalizeSchoolKeyForMatch(s.shortName) === clean || normalizeSchoolKeyForMatch(s.name) === clean
+  );
+  if (hit) return hit;
+  hit = schools.find((s) => {
+    const sn = normalizeSchoolKeyForMatch(s.shortName);
+    const fn = normalizeSchoolKeyForMatch(s.name);
+    return (sn && (sn.includes(clean) || clean.includes(sn))) || (fn && (fn.includes(clean) || clean.includes(fn)));
+  });
+  return hit || null;
+}
+
+function findSportByNameAndCat(sportName, sportCat, matchType) {
+  const targetName = String(sportName || "").trim().toLowerCase();
+  const targetLevel = extractSportLevel(sportCat);
+  const targetGender = sportCat.includes("ผสม")
+    ? "ผสม"
+    : sportCat.includes("หญิง")
+    ? "หญิง"
+    : sportCat.includes("ชาย")
+    ? "ชาย"
+    : "ALL";
+  return (state.sports || []).find((s) => {
+    const sType = s.sportType || "TEAM";
+    if (matchType && sType !== matchType) return false;
+    const sName = String(s.name || "").trim().toLowerCase();
+    const nameMatch = sName === targetName || sName.includes(targetName) || targetName.includes(sName);
+    if (!nameMatch) return false;
+    const sLevel = extractSportLevel(s.category);
+    if (targetLevel && sLevel !== targetLevel) return false;
+    if (targetGender !== "ALL" && !matchesSportGender(s, targetGender)) return false;
+    return true;
+  });
+}
+
+function parseBulkScheduleCsvText(rawText) {
+  const lines = String(rawText || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const out = [];
+  for (const line of lines) {
+    const cols = (line.includes("\t") ? line.split("\t") : line.split(",")).map((c) => c.trim().replace(/^"|"$/g, ""));
+    if (!cols[0] || cols[0].startsWith("ประเภท") || cols[0].startsWith("\uFEFFประเภท")) continue;
+    const matchType = cols[0].toUpperCase() === "TRACK" ? "TRACK" : "TEAM";
+    const sportName = cols[1] || "";
+    const sportCategory = cols[2] || "";
+    const date = cols[3] || "";
+    const time = cols[4] || "";
+    const approxTime = cols[5] || "";
+    const venue = cols[6] || "";
+    const stage = cols[7] || "";
+    const colA = cols[8] || "";
+    const colB = cols[9] || "";
+    const lanesRaw = cols[10] || "";
+    if (!sportName || !date) continue;
+    if (matchType === "TRACK") {
+      const lanes = lanesRaw
+        ? lanesRaw
+            .split("|")
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
+      out.push({
+        matchType: "TRACK",
+        sportName,
+        sportCategory,
+        sportIcon: "🏃",
+        date,
+        time,
+        approxTime,
+        venue,
+        stage,
+        qualifyTopN: stage.includes("ชิงชนะเลิศ") ? 3 : 5,
+        lanes,
+      });
+    } else {
+      const isPh = colA.startsWith("ที่ ") || colA.startsWith("ผู้ชนะ") || colA.startsWith("ชนะคู่");
+      out.push({
+        matchType: "TEAM",
+        sportName,
+        sportCategory,
+        sportIcon: sportName.includes("ฟุตบอล")
+          ? "⚽"
+          : sportName.includes("วอลเลย์")
+          ? "🏐"
+          : sportName.includes("ตะกร้อ")
+          ? "🟢"
+          : sportName.includes("เปตอง")
+          ? "🟡"
+          : sportName.includes("เทเบิล")
+          ? "🏓"
+          : "🏅",
+        date,
+        time,
+        approxTime,
+        venue,
+        stage,
+        teamA: isPh ? "" : colA,
+        teamB: isPh ? "" : colB,
+        placeholderA: isPh ? colA : "",
+        placeholderB: isPh ? colB : "",
+      });
+    }
+  }
+  return out;
+}
+
+function getFilteredBulkSchedRows() {
+  const spFilter = document.getElementById("admBulkSchedSportFilter")?.value || "ALL";
+  if (spFilter === "ALL") return bulkSchedRawRows;
+  return bulkSchedRawRows.filter((r) => `${r.sportName} (${r.sportCategory})` === spFilter);
+}
+
+function isBulkMatchDuplicate(row, sportId) {
+  if (!sportId) return false;
+  return (state.matches || []).some(
+    (m) =>
+      m.sportId === sportId &&
+      m.matchDate === row.date &&
+      String(m.matchTime || "").trim() === String(row.time || "").trim() &&
+      String(m.stage || "").trim() === String(row.stage || "").trim()
+  );
+}
+
+function populateBulkSchedSportFilterOptions() {
+  const sel = document.getElementById("admBulkSchedSportFilter");
+  if (!sel) return;
+  const counts = {};
+  bulkSchedRawRows.forEach((r) => {
+    const key = `${r.sportName} (${r.sportCategory})`;
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  const keys = Object.keys(counts).sort((a, b) => a.localeCompare(b, "th", { numeric: true }));
+  sel.innerHTML =
+    `<option value="ALL">🏅 นำเข้าทุกชนิดกีฬา (${bulkSchedRawRows.length} คู่)</option>` +
+    keys.map((k) => `<option value="${esc(k)}">${esc(k)} (${counts[k]} คู่)</option>`).join("");
+}
+
+function renderBulkSchedPreview() {
+  const tbody = document.getElementById("admBulkSchedPreviewBody");
+  const summaryEl = document.getElementById("admBulkSchedSummary");
+  const confirmBtn = document.getElementById("admBulkSchedConfirmBtn");
+  if (!tbody || !summaryEl || !confirmBtn) return;
+
+  const rows = getFilteredBulkSchedRows();
+  const autoCreate = document.getElementById("admBulkSchedAutoCreateSports")?.checked !== false;
+  const skipDup = document.getElementById("admBulkSchedSkipDup")?.checked !== false;
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-state">ยังไม่ได้โหลดข้อมูลตารางแข่ง</td></tr>`;
+    summaryEl.innerHTML = `กดปุ่ม <strong>"📋 โหลดตารางแข่งสูจิบัตร 2569 ทั้งหมด"</strong> เพื่อดูตัวอย่างก่อนนำเข้า หรือเลือกไฟล์ Excel/CSV`;
+    confirmBtn.disabled = true;
+    return;
+  }
+
+  const missingSports = new Set();
+  const missingSchools = new Set();
+  let dupCount = 0;
+  let readyCount = 0;
+
+  const previewHtml = rows.slice(0, 120).map((r) => {
+    const sp = findSportByNameAndCat(r.sportName, r.sportCategory, r.matchType);
+    const spKey = `${r.sportName} (${r.sportCategory})`;
+    if (!sp) missingSports.add(spKey);
+    const isDup = skipDup && sp && isBulkMatchDuplicate(r, sp.id);
+    if (isDup) dupCount++;
+
+    let pairHtml = "";
+    let rowIssues = [];
+    if (r.matchType === "TRACK") {
+      const lanes = r.lanes || [];
+      lanes.forEach((scName) => {
+        if (!findSchoolByFuzzyName(scName)) missingSchools.add(scName);
+      });
+      pairHtml = lanes.length ? `🏃 ${lanes.length} ลู่วิ่ง (${esc(lanes.slice(0, 3).join(", "))}...)` : "🏆 รอบชิงชนะเลิศ (รอดึงผู้เข้ารอบ)";
+    } else if (r.placeholderA || r.placeholderB) {
+      pairHtml = `<span class="muted">${esc(r.placeholderA)} <strong>vs</strong> ${esc(r.placeholderB)}</span>`;
+    } else {
+      const scA = findSchoolByFuzzyName(r.teamA);
+      const scB = findSchoolByFuzzyName(r.teamB);
+      if (r.teamA && !scA) {
+        missingSchools.add(r.teamA);
+        rowIssues.push(`ไม่พบ ร.ร. "${r.teamA}"`);
+      }
+      if (r.teamB && !scB) {
+        missingSchools.add(r.teamB);
+        rowIssues.push(`ไม่พบ ร.ร. "${r.teamB}"`);
+      }
+      pairHtml = `<strong>${esc(scA ? scA.shortName : r.teamA)}</strong> vs <strong>${esc(scB ? scB.shortName : r.teamB)}</strong>`;
+    }
+
+    if (!isDup && (sp || autoCreate)) readyCount++;
+    const statusBadge = isDup
+      ? `<span class="badge" style="background:#e2e8f0;color:#475569;">⏭️ ซ้ำ (ข้าม)</span>`
+      : rowIssues.length
+      ? `<span class="badge badge-warning">⚠️ ${esc(rowIssues[0])}</span>`
+      : !sp && !autoCreate
+      ? `<span class="badge badge-danger">❌ ยังไม่มีกีฬานี้</span>`
+      : !sp
+      ? `<span class="badge badge-info">✨ สร้างกีฬา+นำเข้า</span>`
+      : `<span class="badge badge-finished">✅ พร้อมนำเข้า</span>`;
+
+    return `
+      <tr>
+        <td style="white-space:nowrap;">${esc(r.date)}<br><span class="muted" style="font-size:0.75rem;">${esc(r.approxTime || "")}</span></td>
+        <td>${esc(r.sportIcon || "🏅")} ${esc(r.sportName)}<br><span class="muted" style="font-size:0.75rem;">${esc(r.sportCategory)}</span></td>
+        <td>${esc(r.time)}<br><span class="muted" style="font-size:0.75rem;">${esc(r.stage)}</span></td>
+        <td>${pairHtml}</td>
+        <td>${statusBadge}</td>
+      </tr>`;
+  });
+
+  // Count remaining rows beyond 120 for accurate summary
+  for (let i = 120; i < rows.length; i++) {
+    const r = rows[i];
+    const sp = findSportByNameAndCat(r.sportName, r.sportCategory, r.matchType);
+    if (!sp) missingSports.add(`${r.sportName} (${r.sportCategory})`);
+    const isDup = skipDup && sp && isBulkMatchDuplicate(r, sp.id);
+    if (isDup) dupCount++;
+    else if (sp || autoCreate) readyCount++;
+    if (r.matchType === "TRACK") {
+      (r.lanes || []).forEach((scName) => {
+        if (!findSchoolByFuzzyName(scName)) missingSchools.add(scName);
+      });
+    } else if (!r.placeholderA && !r.placeholderB) {
+      if (r.teamA && !findSchoolByFuzzyName(r.teamA)) missingSchools.add(r.teamA);
+      if (r.teamB && !findSchoolByFuzzyName(r.teamB)) missingSchools.add(r.teamB);
+    }
+  }
+
+  tbody.innerHTML =
+    previewHtml.join("") +
+    (rows.length > 120 ? `<tr><td colspan="5" class="muted" style="text-align:center;">... แสดงตัวอย่าง 120 คู่แรก จากทั้งหมด ${rows.length} คู่ ...</td></tr>` : "");
+
+  const parts = [
+    `📊 ทั้งหมด <strong>${rows.length} คู่</strong> • พร้อมนำเข้า <strong>${readyCount} คู่</strong>` +
+      (dupCount ? ` • ข้ามคู่ซ้ำ ${dupCount} คู่` : ""),
+  ];
+  if (missingSports.size) {
+    parts.push(
+      autoCreate
+        ? `✨ จะสร้างชนิดกีฬาใหม่ให้อัตโนมัติ <strong>${missingSports.size} รุ่น</strong>`
+        : `⚠️ ยังไม่มีชนิดกีฬาในระบบ ${missingSports.size} รุ่น (แนะนำให้ติ๊ก "สร้างชนิดกีฬาที่ยังไม่มีให้อัตโนมัติ")`
+    );
+  }
+  if (missingSchools.size) {
+    parts.push(
+      `⚠️ ชื่อโรงเรียนที่ยังไม่พบในระบบ (${missingSchools.size} แห่ง): <strong>${esc([...missingSchools].slice(0, 6).join(", "))}${missingSchools.size > 6 ? "..." : ""}</strong> (คู่ที่หาไม่เจอจะใส่เป็นชื่อแทนให้แก้ไขต่อได้)`
+    );
+  }
+  summaryEl.innerHTML = parts.join("<br>");
+  confirmBtn.disabled = readyCount === 0;
+  confirmBtn.textContent = `🚀 ยืนยันนำเข้า ${readyCount} คู่ลงระบบ`;
+}
+
+document.getElementById("admBulkImportScheduleBtn")?.addEventListener("click", () => {
+  if (state.userProfile?.role !== "admin") return;
+  document.getElementById("admBulkSchedProgress").textContent = "";
+  document.getElementById("admBulkScheduleModal")?.classList.remove("hidden");
+  renderBulkSchedPreview();
+});
+
+["admBulkSchedCloseBtn", "admBulkSchedCancelBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    document.getElementById("admBulkScheduleModal")?.classList.add("hidden");
+  });
+});
+
+document.getElementById("admBulkScheduleModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "admBulkScheduleModal") e.target.classList.add("hidden");
+});
+
+["admBulkSchedSportFilter", "admBulkSchedAutoCreateSports", "admBulkSchedSkipDup"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", renderBulkSchedPreview);
+});
+
+document.getElementById("admLoadHandbook2569Btn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("admLoadHandbook2569Btn");
+  try {
+    if (btn) btn.disabled = true;
+    const resp = await fetch("./schedule-2569.json?v=20261204a");
+    if (!resp.ok) throw new Error("โหลดไฟล์ตารางสูจิบัตรไม่สำเร็จ");
+    bulkSchedRawRows = await resp.json();
+    populateBulkSchedSportFilterOptions();
+    renderBulkSchedPreview();
+    showToast(`โหลดข้อมูลสูจิบัตร 2569 สำเร็จ (${bulkSchedRawRows.length} คู่) — ตรวจสอบและกดนำเข้าได้เลย`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+document.getElementById("admBulkSchedFile")?.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (/\.json$/i.test(file.name)) {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        bulkSchedRawRows = JSON.parse(ev.target.result || "[]");
+        populateBulkSchedSportFilterOptions();
+        renderBulkSchedPreview();
+        showToast(`โหลดไฟล์ JSON สำเร็จ (${bulkSchedRawRows.length} คู่)`, "success");
+      } catch (err) {
+        showToast("อ่านไฟล์ JSON ไม่สำเร็จ: " + err.message, "error");
+      }
+    };
+    reader.readAsText(file, "UTF-8");
+  } else {
+    readSpreadsheetFileToText(file, (text) => {
+      bulkSchedRawRows = parseBulkScheduleCsvText(text);
+      populateBulkSchedSportFilterOptions();
+      renderBulkSchedPreview();
+      showToast(`โหลดไฟล์ตารางแข่งสำเร็จ (${bulkSchedRawRows.length} คู่)`, "success");
+    });
+  }
+  e.target.value = "";
+});
+
+document.getElementById("admBulkSchedConfirmBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") return;
+  const rows = getFilteredBulkSchedRows();
+  if (!rows.length) return;
+  const autoCreate = document.getElementById("admBulkSchedAutoCreateSports")?.checked !== false;
+  const skipDup = document.getElementById("admBulkSchedSkipDup")?.checked !== false;
+  const btn = document.getElementById("admBulkSchedConfirmBtn");
+  const progEl = document.getElementById("admBulkSchedProgress");
+
+  if (!confirm(`ยืนยันนำเข้าตารางแข่งขันลงระบบ?\n(ระบบจะข้ามคู่ที่ซ้ำ และสร้างชนิดกีฬาที่ยังไม่มีให้อัตโนมัติตามที่คุณเลือก)`)) {
+    return;
+  }
+
+  try {
+    btn.disabled = true;
+    if (progEl) progEl.textContent = "⏳ กำลังตรวจสอบและสร้างชนิดกีฬา...";
+
+    const sportIdCache = {};
+    let createdSports = 0;
+
+    for (const r of rows) {
+      const key = `${r.matchType}|${r.sportName}|${r.sportCategory}`;
+      if (sportIdCache[key]) continue;
+      const existing = findSportByNameAndCat(r.sportName, r.sportCategory, r.matchType);
+      if (existing) {
+        sportIdCache[key] = existing.id;
+      } else if (autoCreate) {
+        const isTrack = r.matchType === "TRACK";
+        const unit = isTrack
+          ? "วินาที"
+          : r.sportName.includes("ฟุตบอล")
+          ? "ประตู"
+          : r.sportName.includes("วอลเลย์") || r.sportName.includes("ตะกร้อ") || r.sportName.includes("เทเบิล")
+          ? "เซ็ต"
+          : "คะแนน";
+        const spRef = await addDoc(collection(db, "sports"), {
+          name: r.sportName,
+          category: r.sportCategory,
+          scoreUnit: unit,
+          icon: r.sportIcon || (isTrack ? "🏃" : "🏅"),
+          sportType: isTrack ? "TRACK" : "TEAM",
+          groupCount: isTrack ? 0 : r.sportCategory.includes("ช่วงชั้นที่ 3") ? 2 : 4,
+          defaultLaneCount: isTrack ? 10 : 6,
+          qualifyTopN: isTrack ? 5 : 3,
+          isRelay: false,
+        });
+        sportIdCache[key] = spRef.id;
+        createdSports++;
+      }
+    }
+
+    const toCreate = [];
+    for (const r of rows) {
+      const key = `${r.matchType}|${r.sportName}|${r.sportCategory}`;
+      const sportId = sportIdCache[key];
+      if (!sportId) continue;
+      if (skipDup && isBulkMatchDuplicate(r, sportId)) continue;
+
+      const common = {
+        sportId,
+        matchDate: r.date,
+        matchTime: r.time,
+        approxTime: r.approxTime || "",
+        venue: r.venue || "",
+        stage: r.stage || "",
+        refereeId: null,
+        scoreA: 0,
+        scoreB: 0,
+        periodInfo: "",
+        notes: "",
+        status: "UPCOMING",
+        winnerSchoolId: null,
+      };
+
+      if (r.matchType === "TRACK") {
+        const laneNames = r.lanes || [];
+        const lanes = laneNames.map((scName, idx) => {
+          const sc = findSchoolByFuzzyName(scName);
+          return {
+            laneNo: idx + 1,
+            schoolId: sc ? sc.id : "",
+            athleteName: sc ? "" : scName,
+            rank: null,
+            timeStr: "",
+            dqStatus: "OK",
+          };
+        });
+        toCreate.push({
+          ...common,
+          matchType: "TRACK",
+          laneCount: lanes.length || 10,
+          qualifyTopN: Number(r.qualifyTopN) || 5,
+          lanes,
+          schoolAId: null,
+          schoolBId: null,
+          placeholderA: "",
+          placeholderB: "",
+        });
+      } else {
+        const scA = r.teamA ? findSchoolByFuzzyName(r.teamA) : null;
+        const scB = r.teamB ? findSchoolByFuzzyName(r.teamB) : null;
+        toCreate.push({
+          ...common,
+          matchType: "TEAM",
+          schoolAId: scA ? scA.id : null,
+          schoolBId: scB ? scB.id : null,
+          placeholderA: r.placeholderA || (!scA && r.teamA ? r.teamA : ""),
+          placeholderB: r.placeholderB || (!scB && r.teamB ? r.teamB : ""),
+        });
+      }
+    }
+
+    const CHUNK = 350;
+    for (let i = 0; i < toCreate.length; i += CHUNK) {
+      if (progEl) {
+        progEl.textContent = `⏳ กำลังบันทึกคู่แข่งขัน ${Math.min(i + CHUNK, toCreate.length)} / ${toCreate.length} คู่...`;
+      }
+      const batch = writeBatch(db);
+      toCreate.slice(i, i + CHUNK).forEach((payload) => {
+        batch.set(doc(collection(db, "matches")), payload);
+      });
+      await batch.commit();
+    }
+
+    logAuditEvent(
+      "BULK_IMPORT_SCHEDULE",
+      "matches",
+      "bulk",
+      `นำเข้าตารางแข่งแบบกลุ่ม ${toCreate.length} คู่ (สร้างกีฬาใหม่ ${createdSports} รุ่น)`
+    );
+    document.getElementById("admBulkScheduleModal")?.classList.add("hidden");
+    showToast(`🎉 นำเข้าตารางแข่งสำเร็จ ${toCreate.length} คู่!${createdSports ? ` (สร้างกีฬาใหม่ ${createdSports} รุ่น)` : ""}`, "success");
+  } catch (err) {
+    showToast("นำเข้าตารางแข่งไม่สำเร็จ: " + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    if (progEl) progEl.textContent = "";
+  }
+});
