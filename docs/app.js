@@ -1177,6 +1177,20 @@ function renderMedalTally() {
         )
         .join("")
     : `<tr><td colspan="6" class="empty-state">ยังไม่มีผลการแข่งขันรอบชิงชนะเลิศ / ชิงอันดับ 3</td></tr>`;
+
+  const sumSubEl = document.getElementById("liveMedalSummarySub");
+  const sumBadgeEl = document.getElementById("liveMedalSummaryBadge");
+  if (sumSubEl) {
+    if (rows.length > 0) {
+      const top = rows[0];
+      const totalMedals = rows.reduce((acc, r) => acc + r.gold + r.silver + r.bronze, 0);
+      sumSubEl.innerHTML = `👑 อันดับ 1 ตอนนี้: <strong>${esc(top.name)}</strong> (🥇 ${top.gold} • 🥈 ${top.silver} • 🥉 ${top.bronze}) • แจกแล้วรวม ${totalMedals} เหรียญ`;
+      if (sumBadgeEl) sumBadgeEl.textContent = `ดูตาราง (${rows.length} รร.) ➜`;
+    } else {
+      sumSubEl.textContent = "ยังไม่มีผลรอบชิงชนะเลิศ • แตะเพื่อดูตารางสรุปเหรียญทั้งหมด";
+      if (sumBadgeEl) sumBadgeEl.textContent = "ดูตารางเหรียญ ➜";
+    }
+  }
 }
 
 document.getElementById("liveSportFilter").addEventListener("change", renderLiveTab);

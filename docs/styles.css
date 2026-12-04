@@ -2123,3 +2123,53 @@ body {
     font-size: 1.4rem;
   }
 }
+
+/* ==================== GOLD MEDAL SUMMARY BANNER CARD ==================== */
+.medal-summary-banner-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  text-align: left;
+  padding: 13px 16px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1.5px solid #f59e0b;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.14);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.medal-summary-banner-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(245, 158, 11, 0.22);
+}
+
+.medal-summary-banner-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #92400e;
+}
+
+.medal-summary-banner-sub {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #78350f;
+  margin-top: 3px;
+}
+
+.medal-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}

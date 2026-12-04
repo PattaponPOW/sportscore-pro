@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261204a" />
+  <link rel="stylesheet" href="./styles.css?v=20261204b" />
 </head>
 
 <body>
@@ -90,6 +90,16 @@
       </div>
 
       <div id="liveDatePills" class="pill-tabs quick-filter-pills" style="margin-bottom:10px;"></div>
+
+      <button type="button" id="liveMedalSummaryCard" class="medal-summary-banner-card" onclick="document.getElementById('medalTallyCard')?.scrollIntoView({behavior:'smooth'})">
+        <div class="medal-summary-banner-left">
+          <div class="medal-summary-banner-title">🏅 สรุปเหรียญรางวัลรวมทุกโรงเรียน</div>
+          <div id="liveMedalSummarySub" class="medal-summary-banner-sub">แตะเพื่อดูตารางสรุปเหรียญทอง / เงิน / ทองแดง</div>
+        </div>
+        <div class="medal-summary-banner-right">
+          <span id="liveMedalSummaryBadge" class="medal-summary-pill">ดูตารางเหรียญ ➜</span>
+        </div>
+      </button>
 
       <div id="liveSportCardExplorer" class="sport-card-explorer" style="margin-bottom:12px;"></div>
 
@@ -2069,7 +2079,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204b"></script>
+  <script type="module" src="./app.js?v=20261204c"></script>
 </body>
 
 </html>
