@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261204d" />
+  <link rel="stylesheet" href="./styles.css?v=20261204e" />
 </head>
 
 <body>
@@ -1362,6 +1362,7 @@
               <div class="form-group">
                 <label>🎨 รูปแบบเกียรติบัตร</label>
                 <select id="certTemplateMode" class="select-input">
+                  <option value="OFFICIAL_PHAKDI">🏆 แบบทางการศูนย์เครือข่ายฯ อ.ภักดีชุมพล (แม่แบบจริง)</option>
                   <option value="DEFAULT">แบบมาตรฐานของระบบ (กรอบทอง-น้ำเงิน)</option>
                   <option value="CUSTOM_BG">ใช้รูปภาพแม่แบบจากข้างนอก (.png / .jpg / URL)</option>
                   <option value="PRINT_ONLY">พิมพ์ลงกระดาษเกียรติบัตรจริง (ซ่อนกรอบ/พื้นหลัง)</option>
@@ -1495,8 +1496,8 @@
                   <div class="cert-recipient">ด.ช.ตัวอย่าง นักกีฬา</div>
                   <div class="cert-school">โรงเรียนตัวอย่างวิทยา</div>
                   <div class="cert-award-box">🥇 รางวัลชนะเลิศ (ที่ 1)</div>
-                  <div class="cert-detail" id="admPrevCertSport">การแข่งขันกีฬา ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)</div>
-                  <div class="cert-detail" id="admPrevCertEvent">การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569</div>
+                  <div class="cert-detail cert-sport-line" id="admPrevCertSport">การแข่งขันกีฬา ฟุตบอล 7 คน ประเภทชาย ช่วงชั้นที่ 3</div>
+                  <div class="cert-detail cert-event-line" id="admPrevCertEvent">การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569</div>
                   <div class="cert-date" id="admPrevCertDate">ให้ไว้ ณ วันที่ 27 พฤศจิกายน 2569</div>
                   <div class="cert-sign">
                     <img id="admPrevCertSigImg" class="cert-sign-img hidden" alt="ลายเซ็น" />
@@ -1796,8 +1797,8 @@
             <div class="cert-recipient" id="prevCertRecipient">ด.ช.ตัวอย่าง นักกีฬา</div>
             <div class="cert-school" id="prevCertSchool">โรงเรียนตัวอย่าง</div>
             <div class="cert-award-box" id="prevCertAward">รางวัลชนะเลิศ (ที่ 1)</div>
-            <div class="cert-detail" id="prevCertSport">การแข่งขันกีฬา ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)</div>
-            <div class="cert-detail" id="prevCertEvent">การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569</div>
+            <div class="cert-detail cert-sport-line" id="prevCertSport">การแข่งขันกีฬา ฟุตบอล 7 คน ประเภทชาย ช่วงชั้นที่ 3</div>
+            <div class="cert-detail cert-event-line" id="prevCertEvent">การแข่งขันกีฬานักเรียน ประจำปีการศึกษา 2569</div>
             <div class="cert-date" id="prevCertDate">ให้ไว้ ณ วันที่ 27 พฤศจิกายน 2569</div>
             <div class="cert-sign" id="certSignEl">
               <img id="prevCertSigImg" class="cert-sign-img hidden" alt="ลายเซ็น" />
@@ -2129,7 +2130,7 @@
   </div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204l"></script>
+  <script type="module" src="./app.js?v=20261204m"></script>
 </body>
 
 </html>

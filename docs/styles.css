@@ -2313,3 +2313,130 @@ body {
   max-height: 65vh;
   padding-right: 2px;
 }
+
+/* ==================== OFFICIAL PHAKDI CHUMPHON CERTIFICATE MODE ==================== */
+.certificate-sheet.official-phakdi {
+  background-color: #ffffff;
+  background-image: url('./cert-template-phakdi.jpg?v=20261204a');
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  border: 1px solid var(--border);
+  outline: none;
+  border-radius: 8px;
+  padding: 0;
+  aspect-ratio: 1024 / 724;
+  width: 100%;
+  min-height: 0;
+  position: relative;
+  display: block;
+  container-type: inline-size;
+}
+
+.certificate-sheet.official-phakdi > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.certificate-sheet.official-phakdi .cert-emblem,
+.certificate-sheet.official-phakdi .cert-title,
+.certificate-sheet.official-phakdi .cert-subtitle,
+.certificate-sheet.official-phakdi .cert-school,
+.certificate-sheet.official-phakdi .cert-event-line,
+.certificate-sheet.official-phakdi .cert-date,
+.certificate-sheet.official-phakdi .cert-sign-line,
+.certificate-sheet.official-phakdi .cert-sign .muted {
+  display: none !important;
+}
+
+.certificate-sheet.official-phakdi .cert-recipient {
+  position: absolute;
+  top: 42.5%;
+  left: 12%;
+  width: 76%;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  font-size: calc(3.85cqw * var(--cert-scale, 1));
+  font-weight: 800;
+  color: #0b4a9f;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.certificate-sheet.official-phakdi .cert-award-box {
+  position: absolute;
+  top: 50.5%;
+  left: 33.4%;
+  width: 35.6%;
+  height: 7.2%;
+  margin: 0;
+  padding: 0 1cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
+  font-size: calc(2.45cqw * var(--cert-scale, 1));
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.certificate-sheet.official-phakdi .cert-sport-line {
+  position: absolute;
+  top: 61.1%;
+  left: 10%;
+  width: 80%;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  font-size: calc(1.92cqw * var(--cert-scale, 1));
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.certificate-sheet.official-phakdi .cert-sign {
+  position: absolute;
+  top: 79.2%;
+  left: 36%;
+  width: 30%;
+  height: 9.5%;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.certificate-sheet.official-phakdi .cert-sign-img {
+  max-height: 100%;
+  object-fit: contain;
+}
+
+@media print {
+  .certificate-sheet.official-phakdi {
+    position: relative !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 1024 / 724 !important;
+    max-height: 192mm !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

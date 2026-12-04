@@ -6311,8 +6311,39 @@ function getCertFontCss(fontKey) {
   return map[fontKey] || map.Sarabun;
 }
 
+function formatOfficialPhakdiAward(rawAward) {
+  let s = String(rawAward || "").replace(/[🥇🥈🥉🏆🎖️🏅]/g, "").replace(/\(\s*ที่\s*\d+\s*\)/g, "").trim();
+  if (!s || s === "-") return "ได้รับรางวัลชนะเลิศ";
+  if (s.includes("เข้าร่วม")) return "เข้าร่วมการแข่งขัน";
+  if (!s.startsWith("ได้รับ")) s = `ได้รับ${s}`;
+  return s;
+}
+
+function formatOfficialPhakdiSportLine(rawSportText, spPrefix = "การแข่งขันกีฬา") {
+  const txt = String(rawSportText || "").trim();
+  if (!txt || txt === "-") return "-";
+  const prefix = spPrefix || "การแข่งขันกีฬา";
+  const m = txt.match(/^(.+?)\s*\((.+)\)$/);
+  if (!m) {
+    return txt.startsWith(prefix) ? txt : `${prefix} ${txt}`;
+  }
+  const spName = m[1].trim();
+  const cat = m[2].trim();
+  const lv = extractSportLevel(cat);
+  let genderTxt = "";
+  if (cat.includes("ชาย") && cat.includes("หญิง")) genderTxt = "ผสม";
+  else if (cat.includes("ผสม") || cat.includes("รวม") || cat.includes("ทั่วไป")) genderTxt = "ผสม";
+  else if (cat.includes("ชาย")) genderTxt = "ชาย";
+  else if (cat.includes("หญิง")) genderTxt = "หญิง";
+  const parts = [`${prefix} ${spName}`];
+  if (genderTxt) parts.push(`ประเภท${genderTxt}`);
+  if (lv) parts.push(lv);
+  else if (!genderTxt && cat) parts.push(cat);
+  return parts.join(" ");
+}
+
 function getCertSheetStyleString(cfg) {
-  const mode = cfg.mode || "DEFAULT";
+  const mode = cfg.mode || "OFFICIAL_PHAKDI";
   const scale = Math.max(75, Math.min(130, Number(cfg.font_scale ?? 100))) / 100;
   const gapScale = Math.max(50, Math.min(150, Number(cfg.row_spacing ?? 100))) / 100;
   const fontCss = getCertFontCss(cfg.font_family || "Sarabun");
@@ -6550,8 +6581,15 @@ window.printSingleCert = () => {
 };
 
 function buildCertBatchItemHtml(cfg, { recipient, school, award, sportText }) {
-  const mode = cfg.mode || "DEFAULT";
-  const modeClass = mode === "CUSTOM_BG" ? "custom-bg" : mode === "PRINT_ONLY" ? "print-only" : "";
+  const mode = cfg.mode || "OFFICIAL_PHAKDI";
+  const modeClass =
+    mode === "OFFICIAL_PHAKDI"
+      ? "official-phakdi"
+      : mode === "CUSTOM_BG"
+      ? "custom-bg"
+      : mode === "PRINT_ONLY"
+      ? "print-only"
+      : "";
   const singleLineClass = cfg.single_line !== false ? "is-single-line" : "";
   const styleAttr = getCertSheetStyleString(cfg);
   const offset = Number(cfg.offset_y || 0);
@@ -6565,7 +6603,13 @@ function buildCertBatchItemHtml(cfg, { recipient, school, award, sportText }) {
   const sg = cfg.signer_name !== undefined ? cfg.signer_name : "ประธานคณะกรรมการจัดการแข่งขัน";
   const sgTitle = cfg.signer_title || "";
   const sigHtml = buildCertSignatureHtml(cfg);
-  const sportLine = spPrefix ? `${spPrefix} ${sportText}` : sportText;
+  const displayAward = mode === "OFFICIAL_PHAKDI" ? formatOfficialPhakdiAward(award) : award;
+  const sportLine =
+    mode === "OFFICIAL_PHAKDI"
+      ? formatOfficialPhakdiSportLine(sportText, spPrefix)
+      : spPrefix
+      ? `${spPrefix} ${sportText}`
+      : sportText;
   const dateLine = dt ? (dtPrefix ? `${dtPrefix} ${dt}` : dt) : "";
   return `
     <div class="certificate-sheet ${modeClass} ${singleLineClass}" style="${styleAttr}">
@@ -6573,9 +6617,9 @@ function buildCertBatchItemHtml(cfg, { recipient, school, award, sportText }) {
         ${hideHeader ? "" : `<div class="cert-emblem">🏆</div>${titleTxt ? `<div class="cert-title">${esc(titleTxt)}</div>` : ""}${subTxt ? `<div class="cert-subtitle">${esc(subTxt)}</div>` : ""}`}
         <div class="cert-recipient">${esc(recipient)}</div>
         <div class="cert-school">${esc(school)}</div>
-        <div class="cert-award-box">${esc(award)}</div>
-        <div class="cert-detail">${esc(sportLine)}</div>
-        ${ev ? `<div class="cert-detail">${esc(ev)}</div>` : ""}
+        <div class="cert-award-box">${esc(displayAward)}</div>
+        <div class="cert-detail cert-sport-line">${esc(sportLine)}</div>
+        ${ev ? `<div class="cert-detail cert-event-line">${esc(ev)}</div>` : ""}
         <div class="cert-date">${esc(dateLine)}</div>
         <div class="cert-sign">${sigHtml}<div class="cert-sign-line">${esc(sg)}</div>${sgTitle ? `<div class="muted" style="font-size:0.84em;margin-top:2px;">${esc(sgTitle)}</div>` : ""}</div>
       </div>
@@ -6707,11 +6751,16 @@ function updateCertPreview(isSample = !["school", "referee", "admin"].includes(s
   if (document.getElementById("prevCertSigner")) document.getElementById("prevCertSigner").textContent = sg || "-";
   if (document.getElementById("prevCertSignerTitle")) document.getElementById("prevCertSignerTitle").textContent = sgTitle;
 
+  const isOfficial = (cfg.mode || "OFFICIAL_PHAKDI") === "OFFICIAL_PHAKDI";
   if (isSample) {
-    document.getElementById("prevCertRecipient").textContent = "ด.ช.ตัวอย่าง นักกีฬา";
+    document.getElementById("prevCertRecipient").textContent = "เด็กชายพัฒนา สามัคคี";
     document.getElementById("prevCertSchool").textContent = "โรงเรียนตัวอย่าง";
-    document.getElementById("prevCertAward").textContent = "รางวัลชนะเลิศ (ที่ 1)";
-    document.getElementById("prevCertSport").textContent = spPrefix ? `${spPrefix} ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)` : "ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
+    document.getElementById("prevCertAward").textContent = isOfficial ? "ได้รับรางวัลชนะเลิศ" : "รางวัลชนะเลิศ (ที่ 1)";
+    document.getElementById("prevCertSport").textContent = isOfficial
+      ? formatOfficialPhakdiSportLine("ฟุตบอล 7 คน (ช่วงชั้นที่ 3 ชาย)", spPrefix)
+      : spPrefix
+      ? `${spPrefix} ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)`
+      : "ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
     return;
   }
   const d = state.certPreviewData;
@@ -6722,8 +6771,14 @@ function updateCertPreview(isSample = !["school", "referee", "admin"].includes(s
 
   document.getElementById("prevCertRecipient").textContent = rec || "-";
   document.getElementById("prevCertSchool").textContent = sc || "-";
-  document.getElementById("prevCertAward").textContent = aw || "-";
-  document.getElementById("prevCertSport").textContent = sp ? (spPrefix ? `${spPrefix} ${sp}` : sp) : "-";
+  document.getElementById("prevCertAward").textContent = isOfficial ? formatOfficialPhakdiAward(aw) : aw || "-";
+  document.getElementById("prevCertSport").textContent = sp
+    ? isOfficial
+      ? formatOfficialPhakdiSportLine(sp, spPrefix)
+      : spPrefix
+      ? `${spPrefix} ${sp}`
+      : sp
+    : "-";
 }
 
 ["certSportSelect", "certAward"].forEach((id) => {
@@ -6732,7 +6787,7 @@ function updateCertPreview(isSample = !["school", "referee", "admin"].includes(s
 
 function syncAdminCertFormFromConfig() {
   const cfg = state.certConfig || {};
-  if (document.getElementById("certTemplateMode")) document.getElementById("certTemplateMode").value = cfg.mode || "DEFAULT";
+  if (document.getElementById("certTemplateMode")) document.getElementById("certTemplateMode").value = cfg.mode || "OFFICIAL_PHAKDI";
   if (document.getElementById("certOffsetY")) document.getElementById("certOffsetY").value = cfg.offset_y ?? 0;
   if (document.getElementById("certHideStaticHeader")) document.getElementById("certHideStaticHeader").checked = !!cfg.hide_header;
   if (document.getElementById("certFontFamily")) document.getElementById("certFontFamily").value = cfg.font_family || "Sarabun";
@@ -6769,21 +6824,23 @@ function syncAdminCertFormFromConfig() {
 function applyStyleToSheet(sheetId, innerId, headerIds, sigImgId, cfg) {
   const sheet = document.getElementById(sheetId);
   if (!sheet) return;
-  const mode = cfg.mode || "DEFAULT";
+  const mode = cfg.mode || "OFFICIAL_PHAKDI";
   const offset = Number(cfg.offset_y || 0);
   const hideHeader = !!cfg.hide_header;
   const scale = Math.max(75, Math.min(130, Number(cfg.font_scale ?? 100))) / 100;
   const gapScale = Math.max(50, Math.min(150, Number(cfg.row_spacing ?? 100))) / 100;
   const fontCss = getCertFontCss(cfg.font_family || "Sarabun");
 
-  sheet.classList.remove("custom-bg", "print-only", "is-single-line");
+  sheet.classList.remove("official-phakdi", "custom-bg", "print-only", "is-single-line");
   sheet.style.backgroundImage = "";
   sheet.style.setProperty("--cert-scale", String(scale));
   sheet.style.setProperty("--cert-gap-scale", String(gapScale));
   sheet.style.setProperty("--cert-font", fontCss);
   if (cfg.single_line !== false) sheet.classList.add("is-single-line");
 
-  if (mode === "CUSTOM_BG") {
+  if (mode === "OFFICIAL_PHAKDI") {
+    sheet.classList.add("official-phakdi");
+  } else if (mode === "CUSTOM_BG") {
     sheet.classList.add("custom-bg");
     if (cfg.bg_data) sheet.style.backgroundImage = `url(${cfg.bg_data})`;
   } else if (mode === "PRINT_ONLY") {
@@ -6820,7 +6877,7 @@ function applyCertTemplateStyle() {
 function getDraftCertConfigFromAdminForm() {
   const urlVal = (document.getElementById("certBgUrlInput")?.value || "").trim();
   return {
-    mode: document.getElementById("certTemplateMode")?.value || "DEFAULT",
+    mode: document.getElementById("certTemplateMode")?.value || "OFFICIAL_PHAKDI",
     bg_data: urlVal || state.certConfig?.bg_data || "",
     offset_y: Number(document.getElementById("certOffsetY")?.value || 0),
     hide_header: document.getElementById("certHideStaticHeader")?.checked || false,
@@ -6848,9 +6905,18 @@ function updateAdminCertPreview() {
   const sg = document.getElementById("certSigner")?.value || "";
   const sgTitle = document.getElementById("certSignerTitle")?.value || "";
 
+  const isOfficial = draftCfg.mode === "OFFICIAL_PHAKDI";
   if (document.getElementById("admCertTitleEl")) document.getElementById("admCertTitleEl").textContent = titleTxt;
   if (document.getElementById("admCertSubtitleEl")) document.getElementById("admCertSubtitleEl").textContent = subTxt;
-  if (document.getElementById("admPrevCertSport")) document.getElementById("admPrevCertSport").textContent = spPrefix ? `${spPrefix} ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)` : "ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
+  const admAwardEl = document.querySelector("#adminCertPreview .cert-award-box");
+  if (admAwardEl) admAwardEl.textContent = isOfficial ? "ได้รับรางวัลชนะเลิศ" : "🥇 รางวัลชนะเลิศ (ที่ 1)";
+  if (document.getElementById("admPrevCertSport")) {
+    document.getElementById("admPrevCertSport").textContent = isOfficial
+      ? formatOfficialPhakdiSportLine("ฟุตบอล 7 คน (ช่วงชั้นที่ 3 ชาย)", spPrefix)
+      : spPrefix
+      ? `${spPrefix} ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)`
+      : "ฟุตบอล 7 คน (ช่วงชั้นที่ 3 - ชาย)";
+  }
   if (document.getElementById("admPrevCertEvent")) document.getElementById("admPrevCertEvent").textContent = ev;
   if (document.getElementById("admPrevCertDate")) document.getElementById("admPrevCertDate").textContent = dt ? (dtPrefix ? `${dtPrefix} ${dt}` : dt) : "";
   if (document.getElementById("admPrevCertSigner")) document.getElementById("admPrevCertSigner").textContent = sg || "-";
