@@ -239,6 +239,7 @@ function startRealtimePublicListeners() {
       .sort((a, b) => (a.matchDate + " " + a.matchTime).localeCompare(b.matchDate + " " + b.matchTime, undefined, { numeric: true }));
     handleMatchFinishNotifications();
     renderAllPublicViews();
+    populateRefSportFilterOptions();
     renderRefMatchList();
     if (state.selectedMatchId) syncActiveRefConsole();
     renderAdminTables();
@@ -1943,23 +1944,17 @@ function populateRefSportFilterOptions() {
     refLevelSel.value = [...refLevelSel.options].some((o) => o.value === prevLvl) ? prevLvl : "ALL";
   }
 
-  const subPillsEl = document.getElementById("refMainSportPills");
-  if (!subPillsEl) return;
+  const explorerEl = document.getElementById("refSportCardExplorer");
+  if (!explorerEl) return;
   const typeFilter = refSavedFilters.type || "ALL";
-  const levelFilter = document.getElementById("refLevelFilter")?.value || "ALL";
-  const genderFilter = document.getElementById("refGenderFilter")?.value || "ALL";
+  const statusFilter = document.getElementById("refStatusFilter")?.value || "ACTIVE";
+  const onlyMine = Boolean(document.getElementById("refOnlyMineCheckbox")?.checked);
+  const curRef = getCurrentRefIdentity();
 
-  const matchingSports = (state.sports || []).filter((s) => {
-    const sType = s.sportType || "TEAM";
-    if (typeFilter !== "ALL" && sType !== typeFilter) return false;
-    if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
-    if (!matchesSportGender(s, genderFilter)) return false;
-    return true;
-  });
-
+  const typeSports = (state.sports || []).filter((s) => typeFilter === "ALL" || (s.sportType || "TEAM") === typeFilter);
   const uniqueMain = [];
   const seenNames = new Set();
-  matchingSports.forEach((s) => {
+  typeSports.forEach((s) => {
     if (s.name && !seenNames.has(s.name)) {
       seenNames.add(s.name);
       uniqueMain.push({ name: s.name, icon: s.icon || "🏅" });
@@ -1969,16 +1964,128 @@ function populateRefSportFilterOptions() {
   if (refSavedFilters.mainSport !== "ALL" && !seenNames.has(refSavedFilters.mainSport)) {
     refSavedFilters.mainSport = "ALL";
   }
+  const activeMain = refSavedFilters.mainSport || "ALL";
 
-  const allLabel = typeFilter === "TRACK" ? "🏃‍♂️ ทุกรายการวิ่ง" : typeFilter === "TEAM" ? "⚽ ทุกกีฬาทีม" : "🏅 ทุกชนิดกีฬา";
-  subPillsEl.innerHTML =
-    `<button type="button" class="pill-btn ${refSavedFilters.mainSport === "ALL" ? "active" : ""}" data-sport-name="ALL">${allLabel}</button>` +
-    uniqueMain
-      .map(
-        (u) =>
-          `<button type="button" class="pill-btn ${refSavedFilters.mainSport === u.name ? "active" : ""}" data-sport-name="${esc(u.name)}">${esc(u.icon)} ${esc(u.name)}</button>`
-      )
-      .join("");
+  const baseMatches = (state.matches || []).filter((m) => {
+    const sp = getSport(m.sportId);
+    const mType = m.matchType || sp.sportType || "TEAM";
+    if (typeFilter !== "ALL" && mType !== typeFilter) return false;
+    if (statusFilter === "ACTIVE" && m.status === "FINISHED") return false;
+    if (statusFilter === "FINISHED" && m.status !== "FINISHED") return false;
+    if (onlyMine && curRef.id && m.refereeId !== curRef.id && m.activeRefereeId !== curRef.id) return false;
+    return true;
+  });
+
+  if (!uniqueMain.length) {
+    explorerEl.innerHTML = `<div class="muted" style="text-align:center;font-size:0.84rem;padding:8px;">ยังไม่มีชนิดกีฬาในหมวดนี้</div>`;
+    return;
+  }
+
+  // STEP 1: Choose Main Sport (Big Cards)
+  if (activeMain === "ALL") {
+    const typeTitle = typeFilter === "TRACK" ? "🏃‍♂️ เลือกรายการกรีฑา" : typeFilter === "TEAM" ? "⚽ เลือกชนิดกีฬาทีม" : "🏅 เลือกชนิดกีฬาที่ตัดสิน";
+    explorerEl.innerHTML = `
+      <div class="sport-explorer-header">
+        <div class="sport-explorer-title">${typeTitle} <span class="muted" style="font-weight:500;">(${uniqueMain.length})</span></div>
+      </div>
+      <div class="sport-big-cards-grid">
+        ${uniqueMain
+          .map((u) => {
+            const spMatches = baseMatches.filter((m) => getSport(m.sportId).name === u.name);
+            const liveCnt = spMatches.filter((m) => m.status === "LIVE").length;
+            return `
+            <button type="button" class="sport-big-card" data-ref-sport="${esc(u.name)}">
+              <div>
+                <div class="sport-big-card-title">${esc(u.name)}</div>
+                <div class="sport-big-card-sub">${liveCnt > 0 ? `<span style="color:#dc2626;">🔴 สด ${liveCnt}</span> • ` : ""}${spMatches.length} คู่</div>
+              </div>
+              <span class="sport-big-card-icon">${esc(u.icon)}</span>
+            </button>`;
+          })
+          .join("")}
+      </div>`;
+    return;
+  }
+
+  const mainInfo = uniqueMain.find((u) => u.name === activeMain);
+  const subSports = typeSports.filter((s) => s.name === activeMain);
+  const mainMatches = baseMatches.filter((m) => getSport(m.sportId).name === activeMain);
+  const curGender = document.getElementById("refGenderFilter")?.value || "ALL";
+  const availableGenders = ["ชาย", "หญิง", "ผสม"].filter((g) => subSports.some((s) => matchesSportGender(s, g)));
+  const genderMeta = {
+    ชาย: { label: "ประเภทชาย", icon: "👦", cls: "is-boy" },
+    หญิง: { label: "ประเภทหญิง", icon: "👧", cls: "is-girl" },
+    ผสม: { label: "ประเภทผสม / รวม", icon: "🤝", cls: "" },
+  };
+
+  // STEP 2: Choose Gender (Big Cards)
+  if (curGender === "ALL" && availableGenders.length > 0) {
+    explorerEl.innerHTML = `
+      <div class="sport-explorer-header">
+        <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)} <span class="muted">› เลือกเพศ</span></div>
+        <button type="button" class="btn btn-outline btn-sm" data-ref-back="root" style="background:#fff;">← ทุกกีฬา</button>
+      </div>
+      <div class="sport-big-cards-grid">
+        ${availableGenders
+          .map((g) => {
+            const gMatches = mainMatches.filter((m) => matchesSportGender(getSport(m.sportId), g));
+            const liveCnt = gMatches.filter((m) => m.status === "LIVE").length;
+            const meta = genderMeta[g];
+            return `
+            <button type="button" class="sport-big-card ${meta.cls}" data-ref-gender="${g}">
+              <div>
+                <div class="sport-big-card-title">${meta.label}</div>
+                <div class="sport-big-card-sub">${liveCnt > 0 ? `<span style="color:#dc2626;">🔴 สด ${liveCnt}</span> • ` : ""}${gMatches.length} คู่</div>
+              </div>
+              <span class="sport-big-card-icon">${meta.icon}</span>
+            </button>`;
+          })
+          .join("")}
+      </div>`;
+    return;
+  }
+
+  // STEP 3: Choose Grade Level (Big Cards)
+  const genderSports = curGender === "ALL" ? subSports : subSports.filter((s) => matchesSportGender(s, curGender));
+  const genderMatches = curGender === "ALL" ? mainMatches : mainMatches.filter((m) => matchesSportGender(getSport(m.sportId), curGender));
+  const levels = [...new Set(genderSports.map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+    const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
+    return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
+  });
+  const curLevel = document.getElementById("refLevelFilter")?.value || "ALL";
+  const gText = genderMeta[curGender]?.label || "";
+
+  explorerEl.innerHTML = `
+    <div class="sport-explorer-header">
+      <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)}${gText ? ` › ${gText}` : ""} <span class="muted">› เลือกระดับชั้น</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${availableGenders.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" data-ref-back="gender" style="background:#fff;">← เลือกเพศ</button>` : ""}
+        <button type="button" class="btn btn-outline btn-sm" data-ref-back="root" style="background:#fff;">🏠 ทุกกีฬา</button>
+      </div>
+    </div>
+    <div class="sport-big-cards-grid">
+      <button type="button" class="sport-big-card ${curLevel === "ALL" ? "is-active" : ""}" data-ref-level="ALL">
+        <div>
+          <div class="sport-big-card-title">ทุกระดับชั้น</div>
+          <div class="sport-big-card-sub">${genderMatches.length} คู่</div>
+        </div>
+        <span class="sport-big-card-icon">🎓</span>
+      </button>
+      ${levels
+        .map((lv) => {
+          const lvMatches = genderMatches.filter((m) => extractSportLevel(getSport(m.sportId).category) === lv);
+          const liveCnt = lvMatches.filter((m) => m.status === "LIVE").length;
+          return `
+          <button type="button" class="sport-big-card ${curLevel === lv ? "is-active" : ""}" data-ref-level="${esc(lv)}">
+            <div>
+              <div class="sport-big-card-title">${esc(lv)}</div>
+              <div class="sport-big-card-sub">${liveCnt > 0 ? `<span style="color:#dc2626;">🔴 สด ${liveCnt}</span> • ` : ""}${lvMatches.length} คู่</div>
+            </div>
+            <span class="sport-big-card-icon">🏷️</span>
+          </button>`;
+        })
+        .join("")}
+    </div>`;
 }
 
 function renderRefMatchList() {
@@ -2202,13 +2309,54 @@ document.getElementById("refTypePills")?.addEventListener("click", (e) => {
   renderRefMatchList();
 });
 
-document.getElementById("refMainSportPills")?.addEventListener("click", (e) => {
-  const btn = e.target.closest(".pill-btn");
-  if (!btn) return;
-  refSavedFilters.mainSport = btn.dataset.sportName || "ALL";
-  saveRefFilterState();
-  populateRefSportFilterOptions();
-  renderRefMatchList();
+document.getElementById("refSportCardExplorer")?.addEventListener("click", (e) => {
+  const sportBtn = e.target.closest("[data-ref-sport]");
+  if (sportBtn) {
+    refSavedFilters.mainSport = sportBtn.dataset.refSport || "ALL";
+    if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = "ALL";
+    if (document.getElementById("refLevelFilter")) document.getElementById("refLevelFilter").value = "ALL";
+    saveRefFilterState();
+    populateRefSportFilterOptions();
+    renderRefMatchList();
+    return;
+  }
+
+  const genderBtn = e.target.closest("[data-ref-gender]");
+  if (genderBtn) {
+    if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = genderBtn.dataset.refGender || "ALL";
+    if (document.getElementById("refLevelFilter")) document.getElementById("refLevelFilter").value = "ALL";
+    saveRefFilterState();
+    populateRefSportFilterOptions();
+    renderRefMatchList();
+    return;
+  }
+
+  const levelBtn = e.target.closest("[data-ref-level]");
+  if (levelBtn) {
+    const lvSel = document.getElementById("refLevelFilter");
+    const nextLvl = levelBtn.dataset.refLevel || "ALL";
+    if (lvSel) lvSel.value = lvSel.value === nextLvl ? "ALL" : nextLvl;
+    saveRefFilterState();
+    populateRefSportFilterOptions();
+    renderRefMatchList();
+    return;
+  }
+
+  const backBtn = e.target.closest("[data-ref-back]");
+  if (backBtn) {
+    const target = backBtn.dataset.refBack;
+    if (target === "root") {
+      refSavedFilters.mainSport = "ALL";
+      if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = "ALL";
+      if (document.getElementById("refLevelFilter")) document.getElementById("refLevelFilter").value = "ALL";
+    } else if (target === "gender") {
+      if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = "ALL";
+      if (document.getElementById("refLevelFilter")) document.getElementById("refLevelFilter").value = "ALL";
+    }
+    saveRefFilterState();
+    populateRefSportFilterOptions();
+    renderRefMatchList();
+  }
 });
 
 document.getElementById("refLevelFilter")?.addEventListener("change", () => {
@@ -2223,11 +2371,13 @@ document.getElementById("refGenderFilter")?.addEventListener("change", () => {
 });
 document.getElementById("refStatusFilter")?.addEventListener("change", () => {
   saveRefFilterState();
+  populateRefSportFilterOptions();
   renderRefMatchList();
 });
 document.getElementById("refSearchInput")?.addEventListener("input", renderRefMatchList);
 document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", () => {
   saveRefFilterState();
+  populateRefSportFilterOptions();
   renderRefMatchList();
 });
 document.getElementById("refFilterResetBtn")?.addEventListener("click", () => {
