@@ -692,131 +692,12 @@ function populateAthSportOptions() {
   const athSel = document.getElementById("athSport");
   if (!athSel) return;
   const typeFilter = document.querySelector("#athTypePills .pill-btn.active")?.dataset?.type || "ALL";
-  const levelEl = document.getElementById("athLevelFilter");
-  const genderEl = document.getElementById("athGenderFilter");
-  const levelFilter = levelEl?.value || "ALL";
-  const genderFilter = genderEl?.value || "ALL";
+  const levelFilter = document.getElementById("athLevelFilter")?.value || "ALL";
+  const genderFilter = document.getElementById("athGenderFilter")?.value || "ALL";
   const prevAth = athSel.value;
-
-  const typeSports = (state.sports || []).filter((s) => {
+  const list = (state.sports || []).filter((s) => {
     const sType = s.sportType || "TEAM";
-    return typeFilter === "ALL" || sType === typeFilter;
-  });
-
-  const uniqueMain = [];
-  const seenNames = new Set();
-  typeSports.forEach((s) => {
-    if (s.name && !seenNames.has(s.name)) {
-      seenNames.add(s.name);
-      uniqueMain.push({ name: s.name, icon: s.icon || "🏅" });
-    }
-  });
-  uniqueMain.sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true }));
-
-  if (!state.athMainSport) state.athMainSport = "ALL";
-  if (state.athMainSport !== "ALL" && !uniqueMain.some((u) => u.name === state.athMainSport)) {
-    state.athMainSport = "ALL";
-  }
-  const activeMain = state.athMainSport;
-
-  const explorerEl = document.getElementById("athSportCardExplorer");
-  if (explorerEl) {
-    const schoolAthletes = getActiveSchoolAthletesForPortal();
-    if (activeMain === "ALL") {
-      explorerEl.innerHTML = `
-        <div class="sport-explorer-header">
-          <div class="sport-explorer-title">🎯 เลือกชนิดกีฬาที่ต้องการส่งรายชื่อ</div>
-          <span class="muted" style="font-size:0.78rem;">แตะการ์ดกีฬาเพื่อเลือกเพศและระดับชั้น</span>
-        </div>
-        <div class="sport-big-cards-grid">
-          ${uniqueMain
-            .map((u) => {
-              const subCnt = typeSports.filter((s) => s.name === u.name).length;
-              const athCnt = schoolAthletes.filter((a) => getSport(a.sportId).name === u.name).length;
-              const subLabel = athCnt > 0 ? `${subCnt} รุ่น • ส่งแล้ว ${athCnt} คน` : `${subCnt} รุ่น`;
-              return `
-              <button type="button" class="sport-big-card" data-ath-sport="${esc(u.name)}">
-                <div>
-                  <div class="sport-big-card-title">${esc(u.name)}</div>
-                  <div class="sport-big-card-sub">${subLabel}</div>
-                </div>
-                <span class="sport-big-card-icon">${esc(u.icon)}</span>
-              </button>`;
-            })
-            .join("")}
-        </div>`;
-    } else {
-      const mainInfo = uniqueMain.find((u) => u.name === activeMain);
-      const subSports = typeSports.filter((s) => s.name === activeMain);
-      const mainAthletes = schoolAthletes.filter((a) => getSport(a.sportId).name === activeMain);
-      const availableGenders = ["ชาย", "หญิง", "ผสม"].filter((g) => subSports.some((s) => matchesSportGender(s, g)));
-      const genderMeta = {
-        ชาย: { label: "ประเภทชาย", icon: "👦", cls: "is-boy" },
-        หญิง: { label: "ประเภทหญิง", icon: "👧", cls: "is-girl" },
-        ผสม: { label: "ประเภทผสม / รวม", icon: "🤝", cls: "" },
-      };
-
-      if (genderFilter === "ALL" && availableGenders.length > 0) {
-        explorerEl.innerHTML = `
-          <div class="sport-explorer-header">
-            <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)} <span class="muted">› เลือกเพศ</span></div>
-            <button type="button" class="btn btn-outline btn-sm" data-ath-back="root" style="background:#fff;">← ทุกกีฬา</button>
-          </div>
-          <div class="sport-big-cards-grid">
-            ${availableGenders
-              .map((g) => {
-                const gSportsCnt = subSports.filter((s) => matchesSportGender(s, g)).length;
-                const gAthCnt = mainAthletes.filter((a) => matchesSportGender(getSport(a.sportId), g)).length;
-                const meta = genderMeta[g];
-                const subLabel = gAthCnt > 0 ? `${gSportsCnt} รุ่น • ส่งแล้ว ${gAthCnt} คน` : `${gSportsCnt} รุ่น`;
-                return `
-                <button type="button" class="sport-big-card ${meta.cls}" data-ath-gender="${g}">
-                  <div>
-                    <div class="sport-big-card-title">${meta.label}</div>
-                    <div class="sport-big-card-sub">${subLabel}</div>
-                  </div>
-                  <span class="sport-big-card-icon">${meta.icon}</span>
-                </button>`;
-              })
-              .join("")}
-          </div>`;
-      } else {
-        const genderSports = genderFilter === "ALL" ? subSports : subSports.filter((s) => matchesSportGender(s, genderFilter));
-        const genderAthletes = genderFilter === "ALL" ? mainAthletes : mainAthletes.filter((a) => matchesSportGender(getSport(a.sportId), genderFilter));
-        const levels = [...new Set(genderSports.map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
-          const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
-          return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
-        });
-        const gText = genderMeta[genderFilter]?.label || "";
-        explorerEl.innerHTML = `
-          <div class="sport-explorer-header">
-            <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)}${gText ? ` › ${gText}` : ""} <span class="muted">› เลือกระดับชั้น</span></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              ${availableGenders.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" data-ath-back="gender" style="background:#fff;">← เลือกเพศ</button>` : ""}
-              <button type="button" class="btn btn-outline btn-sm" data-ath-back="root" style="background:#fff;">🏠 ทุกกีฬา</button>
-            </div>
-          </div>
-          <div class="sport-big-cards-grid">
-            ${levels
-              .map((lv) => {
-                const lvAthCnt = genderAthletes.filter((a) => extractSportLevel(getSport(a.sportId).category) === lv).length;
-                return `
-                <button type="button" class="sport-big-card ${levelFilter === lv ? "is-active" : ""}" data-ath-level="${esc(lv)}">
-                  <div>
-                    <div class="sport-big-card-title">${esc(lv)}</div>
-                    <div class="sport-big-card-sub">${lvAthCnt > 0 ? `ส่งแล้ว ${lvAthCnt} คน` : "แตะเพื่อเลือกรุ่นนี้"}</div>
-                  </div>
-                  <span class="sport-big-card-icon">🏷️</span>
-                </button>`;
-              })
-              .join("")}
-          </div>`;
-      }
-    }
-  }
-
-  const list = typeSports.filter((s) => {
-    if (activeMain !== "ALL" && s.name !== activeMain) return false;
+    if (typeFilter !== "ALL" && sType !== typeFilter) return false;
     if (levelFilter !== "ALL" && extractSportLevel(s.category) !== levelFilter) return false;
     if (!matchesSportGender(s, genderFilter)) return false;
     return true;
@@ -2747,56 +2628,7 @@ document.getElementById("athTypePills")?.addEventListener("click", (e) => {
   if (!btn) return;
   document.querySelectorAll("#athTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
-  state.athMainSport = "ALL";
-  const genderEl = document.getElementById("athGenderFilter");
-  const levelEl = document.getElementById("athLevelFilter");
-  if (genderEl) genderEl.value = "ALL";
-  if (levelEl) levelEl.value = "ALL";
   populateAthSportOptions();
-});
-
-document.getElementById("athSportCardExplorer")?.addEventListener("click", (e) => {
-  const backBtn = e.target.closest("[data-ath-back]");
-  const genderEl = document.getElementById("athGenderFilter");
-  const levelEl = document.getElementById("athLevelFilter");
-  if (backBtn) {
-    const dest = backBtn.dataset.athBack;
-    if (dest === "root") {
-      state.athMainSport = "ALL";
-      if (genderEl) genderEl.value = "ALL";
-      if (levelEl) levelEl.value = "ALL";
-    } else if (dest === "gender") {
-      if (genderEl) genderEl.value = "ALL";
-      if (levelEl) levelEl.value = "ALL";
-    }
-    populateAthSportOptions();
-    return;
-  }
-  const sportBtn = e.target.closest("[data-ath-sport]");
-  if (sportBtn) {
-    state.athMainSport = sportBtn.dataset.athSport || "ALL";
-    if (genderEl) genderEl.value = "ALL";
-    if (levelEl) levelEl.value = "ALL";
-    populateAthSportOptions();
-    return;
-  }
-  const genderBtn = e.target.closest("[data-ath-gender]");
-  if (genderBtn) {
-    if (genderEl) genderEl.value = genderBtn.dataset.athGender || "ALL";
-    if (levelEl) levelEl.value = "ALL";
-    populateAthSportOptions();
-    return;
-  }
-  const levelBtn = e.target.closest("[data-ath-level]");
-  if (levelBtn) {
-    const lv = levelBtn.dataset.athLevel || "ALL";
-    if (levelEl) levelEl.value = lv;
-    populateAthSportOptions();
-    const gradeEl = document.getElementById("athGrade");
-    if (gradeEl && VALID_ATHLETE_GRADES.has(lv)) {
-      gradeEl.value = lv;
-    }
-  }
 });
 
 ["athLevelFilter", "athGenderFilter"].forEach((id) => {
@@ -4155,7 +3987,6 @@ function renderOwnAthletes() {
   }
 
   document.getElementById("ownAthletesBody").innerHTML = htmlRows;
-  populateAthSportOptions();
   populateCertOptions();
 }
 
