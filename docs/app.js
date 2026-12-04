@@ -397,12 +397,139 @@ function populateLiveSportOptions() {
 
 function populateDailySchedSportOptions() {
   const dailySchedSel = document.getElementById("schedDailySportFilter");
+  const explorerEl = document.getElementById("schedDailySportCardExplorer");
   if (!dailySchedSel) return;
   const dailyType = document.querySelector("#schedDailyTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const dailyGender = document.getElementById("schedDailyGenderFilter")?.value || "ALL";
   const prevDaily = dailySchedSel.value || "ALL";
-  const list = (state.sports || []).filter((s) => {
-    if (dailyType !== "ALL" && (s.sportType || "TEAM") !== dailyType) return false;
+
+  const typeSports = (state.sports || []).filter((s) => dailyType === "ALL" || (s.sportType || "TEAM") === dailyType);
+  const uniqueMain = [];
+  const seenNames = new Set();
+  typeSports.forEach((s) => {
+    if (s.name && !seenNames.has(s.name)) {
+      seenNames.add(s.name);
+      uniqueMain.push({ name: s.name, icon: s.icon || "🏅" });
+    }
+  });
+
+  if (state.schedDailyMainSport && state.schedDailyMainSport !== "ALL" && !seenNames.has(state.schedDailyMainSport)) {
+    state.schedDailyMainSport = "ALL";
+    state.schedDailyLevel = "ALL";
+  }
+  const activeMain = state.schedDailyMainSport || "ALL";
+  const activeLevel = state.schedDailyLevel || "ALL";
+
+  const dateMatches = (state.matches || []).filter(
+    (m) => state.selectedDate === "ALL" || !state.selectedDate || m.matchDate === state.selectedDate
+  );
+
+  if (explorerEl) {
+    if (!uniqueMain.length) {
+      explorerEl.innerHTML = `<div class="muted" style="text-align:center;font-size:0.84rem;padding:8px;">ยังไม่มีชนิดกีฬาในหมวดนี้</div>`;
+    } else if (activeMain === "ALL") {
+      const typeTitle = dailyType === "TRACK" ? "🏃‍♂️ เลือกรายการกรีฑา" : dailyType === "TEAM" ? "⚽ เลือกชนิดกีฬาประเภททีม" : "🏅 เลือกชนิดกีฬาที่ต้องการดู";
+      explorerEl.innerHTML = `
+        <div class="sport-explorer-header">
+          <div class="sport-explorer-title">${typeTitle} <span class="muted" style="font-weight:500;">(${uniqueMain.length} กีฬา)</span></div>
+        </div>
+        <div class="sport-big-cards-grid">
+          ${uniqueMain
+            .map((u) => {
+              const cnt = dateMatches.filter((m) => getSport(m.sportId).name === u.name).length;
+              return `
+              <button type="button" class="sport-big-card" data-daily-sport="${esc(u.name)}">
+                <div>
+                  <div class="sport-big-card-title">${esc(u.name)}</div>
+                  <div class="sport-big-card-sub">${cnt} คู่</div>
+                </div>
+                <span class="sport-big-card-icon">${esc(u.icon)}</span>
+              </button>`;
+            })
+            .join("")}
+        </div>`;
+    } else {
+      const mainInfo = uniqueMain.find((u) => u.name === activeMain);
+      const subSports = typeSports.filter((s) => s.name === activeMain);
+      const mainMatches = dateMatches.filter((m) => getSport(m.sportId).name === activeMain);
+      const availableGenders = ["ชาย", "หญิง", "ผสม"].filter((g) => subSports.some((s) => matchesSportGender(s, g)));
+      const genderMeta = {
+        ชาย: { label: "ประเภทชาย", icon: "👦", cls: "is-boy" },
+        หญิง: { label: "ประเภทหญิง", icon: "👧", cls: "is-girl" },
+        ผสม: { label: "ประเภทผสม / รวม", icon: "🤝", cls: "" },
+      };
+
+      if (dailyGender === "ALL" && availableGenders.length > 0) {
+        explorerEl.innerHTML = `
+          <div class="sport-explorer-header">
+            <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)} <span class="muted">› เลือกเพศ</span></div>
+            <button type="button" class="btn btn-outline btn-sm" data-daily-back="root" style="background:#fff;">← ทุกกีฬา</button>
+          </div>
+          <div class="sport-big-cards-grid">
+            ${availableGenders
+              .map((g) => {
+                const gCnt = mainMatches.filter((m) => matchesSportGender(getSport(m.sportId), g)).length;
+                const meta = genderMeta[g];
+                return `
+                <button type="button" class="sport-big-card ${meta.cls}" data-daily-gender="${g}">
+                  <div>
+                    <div class="sport-big-card-title">${meta.label}</div>
+                    <div class="sport-big-card-sub">${gCnt} คู่</div>
+                  </div>
+                  <span class="sport-big-card-icon">${meta.icon}</span>
+                </button>`;
+              })
+              .join("")}
+          </div>`;
+      } else {
+        const genderSports = dailyGender === "ALL" ? subSports : subSports.filter((s) => matchesSportGender(s, dailyGender));
+        const genderMatches = dailyGender === "ALL" ? mainMatches : mainMatches.filter((m) => matchesSportGender(getSport(m.sportId), dailyGender));
+        const levels = [...new Set(genderSports.map((s) => extractSportLevel(s.category)).filter(Boolean))].sort((a, b) => {
+          const wDiff = getSportLevelWeight(a) - getSportLevelWeight(b);
+          return wDiff !== 0 ? wDiff : a.localeCompare(b, "th", { numeric: true });
+        });
+        if (state.schedDailyLevel && state.schedDailyLevel !== "ALL" && !levels.includes(state.schedDailyLevel)) {
+          state.schedDailyLevel = "ALL";
+        }
+        const curLevel = state.schedDailyLevel || "ALL";
+        const gText = genderMeta[dailyGender]?.label || "";
+        explorerEl.innerHTML = `
+          <div class="sport-explorer-header">
+            <div class="sport-explorer-title">${esc(mainInfo?.icon || "🏅")} ${esc(activeMain)}${gText ? ` › ${gText}` : ""} <span class="muted">› เลือกระดับชั้น</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${availableGenders.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" data-daily-back="gender" style="background:#fff;">← เลือกเพศ</button>` : ""}
+              <button type="button" class="btn btn-outline btn-sm" data-daily-back="root" style="background:#fff;">🏠 ทุกกีฬา</button>
+            </div>
+          </div>
+          <div class="sport-big-cards-grid">
+            <button type="button" class="sport-big-card ${curLevel === "ALL" ? "is-active" : ""}" data-daily-level="ALL">
+              <div>
+                <div class="sport-big-card-title">ทุกระดับชั้น</div>
+                <div class="sport-big-card-sub">${genderMatches.length} คู่</div>
+              </div>
+              <span class="sport-big-card-icon">🎓</span>
+            </button>
+            ${levels
+              .map((lv) => {
+                const lvCnt = genderMatches.filter((m) => extractSportLevel(getSport(m.sportId).category) === lv).length;
+                return `
+                <button type="button" class="sport-big-card ${curLevel === lv ? "is-active" : ""}" data-daily-level="${esc(lv)}">
+                  <div>
+                    <div class="sport-big-card-title">${esc(lv)}</div>
+                    <div class="sport-big-card-sub">${lvCnt} คู่</div>
+                  </div>
+                  <span class="sport-big-card-icon">🏷️</span>
+                </button>`;
+              })
+              .join("")}
+          </div>`;
+      }
+    }
+  }
+
+  const list = typeSports.filter((s) => {
+    if (activeMain !== "ALL" && s.name !== activeMain) return false;
+    if (activeLevel !== "ALL" && extractSportLevel(s.category) !== activeLevel) return false;
     if (!matchesSportGender(s, dailyGender)) return false;
     return true;
   });
@@ -1445,11 +1572,15 @@ function getFilteredScheduleMatches() {
   const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
   const dailyType = document.querySelector("#schedDailyTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const dailyGender = document.getElementById("schedDailyGenderFilter")?.value || "ALL";
+  const dailyMainSport = state.schedDailyMainSport || "ALL";
+  const dailyLevel = state.schedDailyLevel || "ALL";
   const search = (document.getElementById("schedDailySearch")?.value || "").trim().toLowerCase();
   return state.matches.filter((m) => {
     const sp = getSport(m.sportId);
     const mType = m.matchType || sp.sportType || "TEAM";
     if (dailyType !== "ALL" && mType !== dailyType) return false;
+    if (dailyMainSport !== "ALL" && sp.name !== dailyMainSport) return false;
+    if (dailyLevel !== "ALL" && extractSportLevel(sp.category) !== dailyLevel) return false;
     if (!matchesSportGender(sp, dailyGender)) return false;
     if (state.selectedDate !== "ALL" && m.matchDate !== state.selectedDate) return false;
     if (dailySportId !== "ALL" && m.sportId !== dailySportId) return false;
@@ -1511,6 +1642,8 @@ function renderScheduleTab() {
     dates
       .map((d) => `<button class="pill-btn ${d === state.selectedDate ? "active" : ""}" onclick="selectDate('${esc(d)}')">${esc(d)}</button>`)
       .join("");
+
+  populateDailySchedSportOptions();
 
   const venueLiveEl = document.getElementById("schedVenueLiveBanner");
   if (venueLiveEl) {
@@ -2331,8 +2464,61 @@ document.getElementById("schedDailyTypePills")?.addEventListener("click", (e) =>
   if (!btn) return;
   document.querySelectorAll("#schedDailyTypePills .pill-btn").forEach((b) => b.classList.remove("active"));
   btn.classList.add("active");
+  state.schedDailyMainSport = "ALL";
+  state.schedDailyLevel = "ALL";
+  if (document.getElementById("schedDailyGenderFilter")) document.getElementById("schedDailyGenderFilter").value = "ALL";
+  if (document.getElementById("schedDailySportFilter")) document.getElementById("schedDailySportFilter").value = "ALL";
   populateDailySchedSportOptions();
   renderScheduleTab();
+});
+
+document.getElementById("schedDailySportCardExplorer")?.addEventListener("click", (e) => {
+  const sportBtn = e.target.closest("[data-daily-sport]");
+  if (sportBtn) {
+    state.schedDailyMainSport = sportBtn.dataset.dailySport || "ALL";
+    state.schedDailyLevel = "ALL";
+    if (document.getElementById("schedDailyGenderFilter")) document.getElementById("schedDailyGenderFilter").value = "ALL";
+    if (document.getElementById("schedDailySportFilter")) document.getElementById("schedDailySportFilter").value = "ALL";
+    populateDailySchedSportOptions();
+    renderScheduleTab();
+    return;
+  }
+
+  const genderBtn = e.target.closest("[data-daily-gender]");
+  if (genderBtn) {
+    if (document.getElementById("schedDailyGenderFilter")) document.getElementById("schedDailyGenderFilter").value = genderBtn.dataset.dailyGender || "ALL";
+    state.schedDailyLevel = "ALL";
+    if (document.getElementById("schedDailySportFilter")) document.getElementById("schedDailySportFilter").value = "ALL";
+    populateDailySchedSportOptions();
+    renderScheduleTab();
+    return;
+  }
+
+  const levelBtn = e.target.closest("[data-daily-level]");
+  if (levelBtn) {
+    const nextLvl = levelBtn.dataset.dailyLevel || "ALL";
+    state.schedDailyLevel = state.schedDailyLevel === nextLvl ? "ALL" : nextLvl;
+    if (document.getElementById("schedDailySportFilter")) document.getElementById("schedDailySportFilter").value = "ALL";
+    populateDailySchedSportOptions();
+    renderScheduleTab();
+    return;
+  }
+
+  const backBtn = e.target.closest("[data-daily-back]");
+  if (backBtn) {
+    const target = backBtn.dataset.dailyBack;
+    if (target === "root") {
+      state.schedDailyMainSport = "ALL";
+      state.schedDailyLevel = "ALL";
+      if (document.getElementById("schedDailyGenderFilter")) document.getElementById("schedDailyGenderFilter").value = "ALL";
+    } else if (target === "gender") {
+      state.schedDailyLevel = "ALL";
+      if (document.getElementById("schedDailyGenderFilter")) document.getElementById("schedDailyGenderFilter").value = "ALL";
+    }
+    if (document.getElementById("schedDailySportFilter")) document.getElementById("schedDailySportFilter").value = "ALL";
+    populateDailySchedSportOptions();
+    renderScheduleTab();
+  }
 });
 
 document.getElementById("schedTypePills")?.addEventListener("click", (e) => {
