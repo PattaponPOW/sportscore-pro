@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261206c";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261206d";
 
 // ==================== STATE ====================
 const state = {
@@ -132,28 +132,6 @@ function getActiveSchoolIdForPortal() {
     }
     return state.schools[0]?.id || null;
   }
-  // 4) Match-order winner/loser pattern: "ผู้ชนะคู่ที่ 29", "ผู้แพ้คู่ที่ 19", "ชนะคู่ที่ 33"
-  const pairMatch = txt.match(/(ผู้ชนะ|ชนะ|ผู้แพ้|แพ้)\s*คู่ที่\s*(\d+)/i);
-  if (pairMatch) {
-    const isLoser = pairMatch[1].includes("แพ้");
-    const targetNum = parseInt(pairMatch[2], 10);
-    const targetM = state.matches.find((m) => {
-      if (m.sportId !== sportId) return false;
-      const numMatch = String(m.matchTime || "").match(/(\d+)/);
-      return numMatch && parseInt(numMatch[1], 10) === targetNum;
-    });
-    if (!targetM) return { error: `${sp.name}: ไม่พบคู่ที่ ${targetNum}` };
-    if (targetM.status !== "FINISHED" || !targetM.winnerSchoolId) {
-      return { error: `${sp.name} (คู่ที่ ${targetNum}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
-    }
-    const chosenId = isLoser
-      ? targetM.winnerSchoolId === targetM.schoolAId ? targetM.schoolBId : targetM.schoolAId
-      : targetM.winnerSchoolId;
-    if (!chosenId) return null;
-    const sc = getSchool(chosenId);
-    return { schoolId: chosenId, schoolName: sc ? sc.shortName : chosenId };
-  }
-
   return null;
 }
 
@@ -7815,28 +7793,6 @@ function getStaffIdentity() {
   if (role === "school") {
     return { role: "school", name: `🏫 ${state.userProfile.name || "โรงเรียน"}`, id: state.user.uid };
   }
-  // 4) Match-order winner/loser pattern: "ผู้ชนะคู่ที่ 29", "ผู้แพ้คู่ที่ 19", "ชนะคู่ที่ 33"
-  const pairMatch = txt.match(/(ผู้ชนะ|ชนะ|ผู้แพ้|แพ้)\s*คู่ที่\s*(\d+)/i);
-  if (pairMatch) {
-    const isLoser = pairMatch[1].includes("แพ้");
-    const targetNum = parseInt(pairMatch[2], 10);
-    const targetM = state.matches.find((m) => {
-      if (m.sportId !== sportId) return false;
-      const numMatch = String(m.matchTime || "").match(/(\d+)/);
-      return numMatch && parseInt(numMatch[1], 10) === targetNum;
-    });
-    if (!targetM) return { error: `${sp.name}: ไม่พบคู่ที่ ${targetNum}` };
-    if (targetM.status !== "FINISHED" || !targetM.winnerSchoolId) {
-      return { error: `${sp.name} (คู่ที่ ${targetNum}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
-    }
-    const chosenId = isLoser
-      ? targetM.winnerSchoolId === targetM.schoolAId ? targetM.schoolBId : targetM.schoolAId
-      : targetM.winnerSchoolId;
-    if (!chosenId) return null;
-    const sc = getSchool(chosenId);
-    return { schoolId: chosenId, schoolName: sc ? sc.shortName : chosenId };
-  }
-
   return null;
 }
 
@@ -10502,18 +10458,22 @@ function normalizeSchoolKeyForMatch(raw) {
 }
 
 function findSchoolByFuzzyName(rawName) {
-  const clean = normalizeSchoolKeyForMatch(rawName);
+  const clean = normalizeSchoolKeyForMatch(rawName).replace(/[-–—_\s()]/g, "");
   if (!clean) return null;
   const schools = state.schools || [];
-  let hit = schools.find(
-    (s) => normalizeSchoolKeyForMatch(s.shortName) === clean || normalizeSchoolKeyForMatch(s.name) === clean
-  );
+  const norm = (v) => normalizeSchoolKeyForMatch(v).replace(/[-–—_\s()]/g, "");
+  let hit = schools.find((s) => norm(s.shortName) === clean || norm(s.name) === clean);
   if (hit) return hit;
   hit = schools.find((s) => {
-    const sn = normalizeSchoolKeyForMatch(s.shortName);
-    const fn = normalizeSchoolKeyForMatch(s.name);
+    const sn = norm(s.shortName);
+    const fn = norm(s.name);
     return (sn && (sn.includes(clean) || clean.includes(sn))) || (fn && (fn.includes(clean) || clean.includes(fn)));
   });
+  if (hit) return hit;
+  if (clean.length >= 5) {
+    const prefix = clean.slice(0, 5);
+    hit = schools.find((s) => norm(s.shortName).includes(prefix) || norm(s.name).includes(prefix));
+  }
   return hit || null;
 }
 
@@ -11386,7 +11346,27 @@ window.runTournamentSimulation = (mode = "FULL") => {
 
   let resolvedKoSlots = 0;
   let unresolvedKoSlots = 0;
+  let simAutoLinkedGroupSchools = 0;
   const unresolvedDetails = [];
+
+  // Pre-pass in-memory: resolve any group match whose school was stored as placeholder text (e.g. slight spelling mismatch)
+  for (const m of state.matches) {
+    if (m.matchType === "TRACK" || stageRank(m) !== 1) continue;
+    if (!m.schoolAId && m.placeholderA) {
+      const sc = findSchoolByFuzzyName(m.placeholderA);
+      if (sc) {
+        m.schoolAId = sc.id;
+        simAutoLinkedGroupSchools++;
+      }
+    }
+    if (!m.schoolBId && m.placeholderB) {
+      const sc = findSchoolByFuzzyName(m.placeholderB);
+      if (sc) {
+        m.schoolBId = sc.id;
+        simAutoLinkedGroupSchools++;
+      }
+    }
+  }
 
   if (mode === "LIVE_SAMPLE") {
     const seenSports = new Set();
@@ -11512,6 +11492,7 @@ window.runTournamentSimulation = (mode = "FULL") => {
   const diagHtml = `
     <strong>📊 รายงานผลจำลอง (${modeLabel}):</strong><br />
     • แข่งจบแล้ว: <strong>${finishedCnt}</strong> คู่ | กำลังแข่ง LIVE: <strong>${liveCnt}</strong> คู่ | รอแข่ง: <strong>${upcomingCnt}</strong> คู่ (รวม ${state.matches.length} คู่)<br />
+    ${simAutoLinkedGroupSchools ? `• จับคู่โรงเรียนในรอบแบ่งกลุ่มที่ยังไม่ได้ผูก ID อัตโนมัติ (เฉพาะจำลอง): <strong>${simAutoLinkedGroupSchools}</strong> ช่อง<br />` : ""}
     ${mode === "FULL" ? `• เติมทีมรอบไขว้สายอัตโนมัติสำเร็จ: <strong>${resolvedKoSlots}</strong> ช่อง${unresolvedKoSlots ? ` | <span style="color:var(--danger);">ยังไม่ครบ: ${unresolvedKoSlots} คู่</span>` : " ✅ ครบทุกสาย"}<br />` : ""}
     ${unresolvedDetails.length ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">รายการที่เติมไม่ได้: ${esc(unresolvedDetails.slice(0, 5).join(" • "))}</div>` : ""}
     <span class="muted">🛡️ ข้อมูลจริงใน Firestore ไม่ถูกเปลี่ยนแปลงแม้แต่รายการเดียว</span>
