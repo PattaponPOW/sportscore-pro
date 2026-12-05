@@ -9,46 +9,55 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="กีฬาภักดีชุมพล" />
   <title>ระบบรายงานผลคะแนนกีฬาออนไลน์</title>
-  <link rel="icon" type="image/jpeg" href="./logo.jpg?v=20261202a" />
-  <link rel="apple-touch-icon" href="./logo.jpg?v=20261202a" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/jpeg" href="./logo-96.jpg?v=20261205a" />
+  <link rel="apple-touch-icon" href="./logo-180.png?v=20261205a" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Prompt:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261204e" />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=20261205a" />
 </head>
 
 <body>
-  <div id="offlineAlertBanner" class="hidden" style="position:sticky;top:0;z-index:10000;background:#dc2626;color:#fff;text-align:center;padding:8px 14px;font-size:0.88rem;font-weight:700;box-shadow:0 4px 12px rgba(220,38,38,0.3);">
-    📡 ขาดการเชื่อมต่ออินเทอร์เน็ต! กรุณารอสัญญาณกลับมาก่อนบันทึกคะแนนหรือปิดหน้าจอ
+  <div id="offlineAlertBanner" role="status" aria-live="polite" class="hidden" style="background:#dc2626;color:#fff;text-align:center;padding:8px 14px;font-size:0.86rem;font-weight:700;box-shadow:0 4px 12px rgba(220,38,38,0.3);">
+    📡 ขาดการเชื่อมต่ออินเทอร์เน็ต! ข้อมูลที่บันทึกจะพักไว้ในเครื่องและซิงค์อัตโนมัติเมื่อมีสัญญาณ
   </div>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
-        <span class="brand-logo" style="padding:2px;background:#fff;overflow:hidden;border-radius:50%;flex-shrink:0;">
-          <img src="./logo.jpg?v=20261202a" alt="โลโก้เครือข่ายการศึกษาอำเภอภักดีชุมพล" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />
+        <span class="brand-logo">
+          <img src="./logo-96.jpg?v=20261205a" alt="โลโก้เครือข่ายการศึกษาอำเภอภักดีชุมพล" width="46" height="46" decoding="async" />
         </span>
         <div>
           <h1>กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล</h1>
           <p class="subtitle">ระบบรายงานคะแนนสด &amp; จัดการแข่งขันกีฬาออนไลน์ (Real-time)</p>
         </div>
       </div>
-      <nav class="nav-tabs" id="mainNav">
-        <button class="nav-btn active" data-tab="live">
-          <span class="live-dot-nav"></span> คะแนนสด &amp; ผลการแข่ง
+      <nav class="nav-tabs" id="mainNav" role="tablist" aria-label="เมนูหลัก">
+        <button type="button" class="nav-btn active" data-tab="live" role="tab" aria-selected="true">
+          <span class="live-dot-nav"></span> คะแนนสด
         </button>
-        <button class="nav-btn" data-tab="schedule">📅 ตารางแข่ง &amp; สายไขว้</button>
-        <button class="nav-btn" data-tab="medals">🏅 สรุปเหรียญ</button>
-        <button class="nav-btn" data-tab="referee">🧑‍⚖️ กรรมการตัดสิน</button>
-        <button class="nav-btn" data-tab="school">🏫 โรงเรียนส่งรายชื่อ</button>
-        <button class="nav-btn" data-tab="contacts">📞 ผู้ประสานงาน</button>
-        <button class="nav-btn" data-tab="cert">🏅 เกียรติบัตร</button>
-        <button class="nav-btn" data-tab="admin">⚙️ แอดมิน</button>
+        <button type="button" class="nav-btn" data-tab="schedule" role="tab" aria-selected="false">📅 ตารางแข่ง</button>
+        <button type="button" class="nav-btn" data-tab="medals" role="tab" aria-selected="false">🏅 สรุปเหรียญ</button>
+        <button type="button" class="nav-btn" data-tab="contacts" role="tab" aria-selected="false">📞 ติดต่อ</button>
+        <button type="button" class="mobile-staff-trigger" id="mobileStaffMenuBtn" aria-haspopup="true" aria-expanded="false">🔐 เจ้าหน้าที่</button>
       </nav>
       <div class="notif-wrapper" id="notifWrapper" style="display:flex;align-items:center;gap:6px;">
+        <div class="staff-menu-wrap" id="staffMenuWrap">
+          <button type="button" id="staffMenuToggleBtn" class="staff-menu-btn" aria-haspopup="true" aria-expanded="false">
+            🔐 เจ้าหน้าที่ ▾
+          </button>
+          <div id="staffMenuPopover" class="staff-menu-popover hidden" role="menu">
+            <button type="button" class="nav-btn" data-tab="referee" role="menuitem">🧑‍⚖️ กรรมการตัดสิน</button>
+            <button type="button" class="nav-btn" data-tab="school" role="menuitem">🏫 โรงเรียนส่งรายชื่อ</button>
+            <button type="button" class="nav-btn" data-tab="cert" role="menuitem">🏅 เกียรติบัตร</button>
+            <button type="button" class="nav-btn" data-tab="admin" role="menuitem">⚙️ แอดมิน (จัดการระบบ)</button>
+          </div>
+        </div>
         <button type="button" id="shareQrBtn" class="notif-bell-btn" title="แชร์ลิงก์ &amp; QR Code หน้านี้" aria-label="แชร์ลิงก์และ QR Code">
           <span class="notif-bell-icon">🔗</span>
         </button>
-        <button type="button" id="notifBellBtn" class="notif-bell-btn" title="การแจ้งเตือนผลแข่งขัน" aria-label="การแจ้งเตือนผลแข่งขัน">
+        <button type="button" id="notifBellBtn" class="notif-bell-btn" title="การแจ้งเตือนผลแข่งขัน" aria-label="การแจ้งเตือนผลแข่งขัน" aria-expanded="false">
           <span class="notif-bell-icon">🔔</span>
           <span id="notifBadge" class="notif-badge hidden">0</span>
         </button>
@@ -64,9 +73,9 @@
   </header>
 
   <main class="container main-content">
-    <div id="toast" class="toast hidden"></div>
-    <div id="matchFinishToast" class="match-finish-toast hidden"></div>
-    <div id="publicAnnouncementBar" class="announcement-bar hidden"></div>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <div id="matchFinishToast" class="match-finish-toast hidden" role="status" aria-live="polite"></div>
+    <div id="publicAnnouncementBar" class="announcement-bar hidden" role="region" aria-label="ประกาศ"></div>
 
     <!-- Config Warning Banner -->
     <div id="configWarning" class="card hidden" style="border-color:#f59e0b;background:#fffbeb;">
@@ -84,14 +93,6 @@
         </div>
       </div>
 
-      <div id="liveTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:8px;">
-        <button type="button" class="pill-btn active" data-type="ALL">🏅 ทุกประเภท</button>
-        <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา (ลู่วิ่ง)</button>
-        <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาประเภททีม</button>
-      </div>
-
-      <div id="liveDatePills" class="pill-tabs quick-filter-pills" style="margin-bottom:10px;"></div>
-
       <button type="button" id="liveMedalSummaryCard" class="medal-summary-banner-card" onclick="document.querySelector('.nav-btn[data-tab=medals]')?.click();window.scrollTo({top:0,behavior:'smooth'});">
         <div class="medal-summary-banner-left">
           <div class="medal-summary-banner-title">🏅 สรุปเหรียญรางวัลรวมทุกโรงเรียน</div>
@@ -102,31 +103,50 @@
         </div>
       </button>
 
-      <div id="liveSportCardExplorer" class="sport-card-explorer" style="margin-bottom:12px;"></div>
+      <div class="live-toolbar-card">
+        <div class="live-toolbar-row" style="margin-bottom:8px;">
+          <input type="search" id="liveSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / นักกีฬา / สนาม..." style="flex:1;min-width:180px;" aria-label="ค้นหาโรงเรียน นักกีฬา หรือสนาม" />
+          <select id="liveStatusFilter" class="select-input" style="width:auto;min-width:140px;" aria-label="กรองสถานะการแข่งขัน">
+            <option value="ALL">ทุกสถานะ</option>
+            <option value="LIVE">🔴 กำลังแข่ง (LIVE)</option>
+            <option value="UPCOMING">🕒 รอแข่งขัน</option>
+            <option value="FINISHED">✅ จบแล้ว</option>
+          </select>
+          <button type="button" class="btn btn-primary btn-sm" id="liveToggleSportExplorerBtn" aria-expanded="false">🎯 เลือกชนิดกีฬา ▾</button>
+          <button type="button" class="btn btn-outline btn-sm" id="liveResetFiltersBtn" title="ล้างตัวกรองทั้งหมด">↺ ล้าง</button>
+        </div>
 
-      <div class="controls-row" style="margin-bottom:14px;">
-        <input type="search" id="liveSearchInput" class="text-input" placeholder="🔍 ค้นหาโรงเรียน / นักกีฬา / สนาม..." style="min-width:210px;" />
-        <select id="liveGenderFilter" class="select-input">
+        <div id="liveTypePills" class="pill-tabs quick-filter-pills" style="margin-bottom:8px;">
+          <button type="button" class="pill-btn active" data-type="ALL">🏅 ทุกประเภท</button>
+          <button type="button" class="pill-btn" data-type="TRACK">🏃‍♂️ กรีฑา</button>
+          <button type="button" class="pill-btn" data-type="TEAM">⚽ กีฬาทีม</button>
+        </div>
+
+        <div id="liveDatePills" class="pill-tabs quick-filter-pills"></div>
+
+        <div class="live-sport-toggle-bar hidden" id="liveActiveFilterBar">
+          <span id="liveActiveFilterChip" class="live-active-filter-chip">🏅 ทุกชนิดกีฬา</span>
+          <button type="button" class="btn btn-outline btn-sm" id="liveOpenSportExplorerFromChip">เปลี่ยนกีฬา</button>
+        </div>
+
+        <select id="liveGenderFilter" class="select-input hidden" aria-hidden="true">
           <option value="ALL">👥 ทุกเพศ</option>
           <option value="ชาย">👦 ชาย</option>
           <option value="หญิง">👧 หญิง</option>
           <option value="ผสม">🤝 ผสม/รวม</option>
         </select>
-        <select id="liveSportFilter" class="select-input">
+        <select id="liveSportFilter" class="select-input hidden" aria-hidden="true">
           <option value="ALL">ทุกชนิดกีฬา</option>
         </select>
-        <select id="liveStatusFilter" class="select-input">
-          <option value="ALL">ทุกสถานะ</option>
-          <option value="LIVE">🔴 กำลังแข่ง (LIVE)</option>
-          <option value="UPCOMING">🕒 รอแข่งขัน</option>
-          <option value="FINISHED">✅ จบแล้ว</option>
-        </select>
-        <button type="button" class="btn btn-outline btn-sm" id="liveResetFiltersBtn" title="ล้างตัวกรองทั้งหมด">↺ ล้างตัวกรอง</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="document.querySelector('.nav-btn[data-tab=medals]')?.click();window.scrollTo({top:0,behavior:'smooth'});">🏅 สรุปเหรียญรวม</button>
+
+        <div id="liveSportCardExplorer" class="sport-card-explorer hidden" style="margin-top:10px;"></div>
       </div>
 
       <div id="liveStatsBar" class="stats-bar"></div>
       <div id="matchesGrid" class="matches-grid"></div>
+      <div id="liveLoadMoreWrap" class="hidden" style="text-align:center;margin-top:14px;">
+        <button type="button" class="btn btn-outline" id="liveLoadMoreBtn">ดูรายการแข่งขันเพิ่มเติม ▾</button>
+      </div>
     </section>
 
     <!-- ==================== 1.5 MEDAL TALLY ==================== -->
@@ -372,7 +392,6 @@
                       <div id="refSetTotalSummary" style="font-size:0.84rem;color:#334155;margin-top:2px;">ผลเซ็ตรวม: 0 - 0 เซ็ต</div>
                     </div>
                     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                      <button type="button" class="btn btn-outline btn-sm" id="refToggleSetModeBtn" onclick="toggleMatchSetScoring()" title="สลับโหมดนับคะแนนเป็นเซ็ต / ปกติ">⚙️ โหมดเซ็ต</button>
                       <button type="button" class="btn btn-success btn-sm" id="refFinishSetBtn" onclick="finishCurrentSet()">✅ จบเซ็ตนี้ &amp; ขึ้นเซ็ตใหม่</button>
                     </div>
                   </div>
@@ -381,7 +400,7 @@
                 <div class="scoreboard-console">
                   <div class="team-box">
                     <div class="team-name" id="consoleTeamA">ทีม A</div>
-                    <div id="consoleScoreUnitA" class="muted" style="font-size:0.75rem;font-weight:700;color:var(--primary);margin:2px 0;">แต้มในเซ็ต</div>
+                    <div id="consoleScoreUnitA" class="console-score-unit muted" style="font-size:0.78rem;font-weight:700;margin:2px 0;">แต้มในเซ็ต</div>
                     <div class="big-score" id="consoleScoreA">0</div>
                     <div class="score-btns">
                       <button type="button" class="btn-score-minus" onclick="adjustScore('A', -1)">-1</button>
@@ -395,7 +414,7 @@
 
                   <div class="team-box">
                     <div class="team-name" id="consoleTeamB">ทีม B</div>
-                    <div id="consoleScoreUnitB" class="muted" style="font-size:0.75rem;font-weight:700;color:var(--primary);margin:2px 0;">แต้มในเซ็ต</div>
+                    <div id="consoleScoreUnitB" class="console-score-unit muted" style="font-size:0.78rem;font-weight:700;margin:2px 0;">แต้มในเซ็ต</div>
                     <div class="big-score" id="consoleScoreB">0</div>
                     <div class="score-btns">
                       <button type="button" class="btn-score-minus" onclick="adjustScore('B', -1)">-1</button>
@@ -538,14 +557,23 @@
           🔒 <strong>ปิดรับสมัครและล็อกรายชื่อนักกีฬาแล้ว</strong> — ไม่สามารถเพิ่ม แก้ไข หรือลบรายชื่อได้ (หากพบชื่อสะกดผิดกรุณาติดต่อแอดมิน)
         </div>
 
-        <div class="card" id="schoolMyScheduleCard" style="margin-bottom:14px;">
-          <div class="card-header" style="flex-wrap:wrap;gap:8px;">
-            <h3>📅 คิวแข่งขันของโรงเรียน <span id="schoolMyScheduleCount" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
-            <span class="muted" style="font-size:0.78rem;">อัปเดตสดอัตโนมัติ (ช่วยให้ครูพานักกีฬาไปรายงานตัวทันเวลา)</span>
-          </div>
-          <div id="schoolMyScheduleList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;"></div>
+        <div id="schoolSubTabs" class="pill-tabs" style="margin-bottom:14px;" role="tablist">
+          <button type="button" class="pill-btn active" data-schooltab="athletes" role="tab" aria-selected="true">🏃 ส่งรายชื่อนักกีฬา</button>
+          <button type="button" class="pill-btn" data-schooltab="schedule" role="tab" aria-selected="false">📅 คิวแข่งขันโรงเรียน</button>
+          <button type="button" class="pill-btn" data-schooltab="coords" role="tab" aria-selected="false">📞 ผู้ประสานงานโรงเรียน</button>
         </div>
 
+        <div id="school-sub-schedule" class="school-subpanel hidden">
+          <div class="card" id="schoolMyScheduleCard" style="margin-bottom:14px;">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+              <h3>📅 คิวแข่งขันของโรงเรียน <span id="schoolMyScheduleCount" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
+              <span class="muted" style="font-size:0.78rem;">อัปเดตสดอัตโนมัติ (ช่วยให้ครูพานักกีฬาไปรายงานตัวทันเวลา)</span>
+            </div>
+            <div id="schoolMyScheduleList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;"></div>
+          </div>
+        </div>
+
+        <div id="school-sub-athletes" class="school-subpanel">
         <div class="two-col-grid">
           <div class="card" id="schoolAthFormCard">
             <h3>➕ เพิ่มรายชื่อนักกีฬา</h3>
@@ -651,7 +679,10 @@
             </div>
           </div>
         </div>
-        <div class="card" style="margin-top: 16px;">
+        </div>
+
+        <div id="school-sub-coords" class="school-subpanel hidden">
+        <div class="card">
           <h3>🏫 ผู้ประสานงานหลักของโรงเรียน (เพิ่มได้หลายคน)</h3>
           <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">เพิ่มหรือแก้ไขชื่อและเบอร์โทรครูผู้ประสานงานของโรงเรียน (เช่น ผู้ประสานงานหลัก / สำรอง) ข้อมูลจะแสดงในหน้าติดต่อสอบถามทันที</p>
           <div class="two-col-grid">
@@ -742,6 +773,7 @@
               </table>
             </div>
           </div>
+        </div>
         </div>
       </div>
     </section>
@@ -1660,7 +1692,7 @@
           <div id="certAuthGate">
             <h3>🔒 เข้าสู่ระบบเพื่อออกเกียรติบัตร</h3>
             <p class="muted" style="margin-bottom:14px;">
-              ด้านขวาคือ <strong>ตัวอย่างเกียรติบัตร</strong> •
+              นี่คือ <strong>ตัวอย่างเกียรติบัตร</strong> •
               กรุณาเข้าสู่ระบบด้วยบัญชี <strong>โรงเรียน</strong> (ออกเกียรติบัตรนักกีฬา) หรือบัญชี <strong>กรรมการ</strong> / <strong>แอดมิน</strong> (ออกเกียรติบัตรคณะกรรมการตัดสิน)
             </p>
             <div style="display:flex;flex-direction:column;gap:8px;">
@@ -1860,7 +1892,7 @@
             </table>
           </div>
         </div>
-        <div class="card" style="margin-top: 16px;">
+          <div class="card contacts-full-card" style="margin-top: 4px;">
           <div class="card-header" style="flex-wrap:wrap;gap:8px;">
             <div>
               <h3>⚽🏃 ครูผู้ดูแล / ผู้ประสานงานประจำชนิดกีฬา (แยกตามโรงเรียน)</h3>
@@ -1894,16 +1926,16 @@
   <!-- Back to Top Button -->
   <button type="button" id="backToTopBtn" class="back-to-top-btn hidden" title="กลับขึ้นด้านบน" aria-label="กลับขึ้นด้านบน">⬆️</button>
 
-  <!-- Floating Staff Chat Widget -->
-  <div id="staffChatFab" style="position:fixed;bottom:24px;right:24px;z-index:9990;">
+  <!-- Floating Staff Chat Widget (shown only for authenticated staff) -->
+  <div id="staffChatFab" class="hidden" style="position:fixed;bottom:24px;right:24px;z-index:9990;">
     <button type="button" id="staffChatToggleBtn" class="btn btn-primary" style="border-radius:50px;box-shadow:0 8px 24px rgba(0,0,0,0.22);padding:10px 18px;display:flex;align-items:center;gap:8px;font-size:0.95rem;">
       <span>💬</span>
       <span class="staff-chat-label">แชตประสานงาน</span>
-      <span id="staffChatBadge" class="badge" style="background:#ef4444;color:#fff;border-radius:12px;padding:2px 6px;font-size:0.7rem;display:none;">ใหม่</span>
+      <span id="staffChatBadge" class="badge" style="background:#dc2626;color:#fff;border-radius:12px;padding:2px 6px;font-size:0.7rem;display:none;">ใหม่</span>
     </button>
   </div>
 
-  <div id="staffChatModal" class="hidden" style="position:fixed;bottom:80px;right:24px;z-index:9995;width:360px;max-width:calc(100vw - 32px);height:480px;max-height:calc(100vh - 120px);box-shadow:0 18px 40px rgba(0,0,0,0.25);border-radius:14px;background:var(--card-bg, #fff);border:1px solid var(--border, #e2e8f0);display:flex;flex-direction:column;overflow:hidden;">
+  <div id="staffChatModal" class="hidden" role="dialog" aria-modal="true" aria-label="แชตประสานงานเจ้าหน้าที่" style="position:fixed;bottom:80px;right:24px;z-index:9995;width:360px;max-width:calc(100vw - 32px);height:480px;max-height:calc(100vh - 120px);box-shadow:0 18px 40px rgba(0,0,0,0.25);border-radius:14px;background:var(--card-bg, #fff);border:1px solid var(--border, #e2e8f0);display:flex;flex-direction:column;overflow:hidden;">
     <div style="background:#0f172a;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;">
       <div style="display:flex;align-items:center;gap:8px;">
         <span style="font-size:1.1rem;">💬</span>
@@ -1912,7 +1944,7 @@
           <div id="staffChatRoleDisplay" style="font-size:0.72rem;color:#94a3b8;">เฉพาะแอดมิน, กรรมการ, โรงเรียน</div>
         </div>
       </div>
-      <button type="button" id="staffChatCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:1.2rem;cursor:pointer;padding:0 4px;">&times;</button>
+      <button type="button" id="staffChatCloseBtn" aria-label="ปิดหน้าต่างแชต" style="background:rgba(255,255,255,0.1);border:none;color:#f8fafc;font-size:1.1rem;cursor:pointer;width:34px;height:34px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;">&times;</button>
     </div>
 
     <div id="staffChatLoginNotice" class="hidden" style="background:#fef3c7;color:#92400e;padding:12px 14px;font-size:0.8rem;text-align:center;border-bottom:1px solid #fde68a;">
@@ -1929,10 +1961,12 @@
     </form>
   </div>
 
-  <div id="tiebreakerModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="max-width:460px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
-      <h3 style="margin-bottom:8px;">⚖️ ผลคะแนนเสมอกัน — เลือกผลตัดสิน</h3>
+  <div id="tiebreakerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="เลือกผลตัดสินเสมอ">
+    <div class="card modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3>⚖️ ผลคะแนนเสมอกัน — เลือกผลตัดสิน</h3>
+        <button type="button" class="modal-close-btn" onclick="document.getElementById('tiebreakerModal')?.classList.add('hidden')" aria-label="ปิด">✕</button>
+      </div>
       <p id="tiebreakerDesc" class="muted" style="margin-bottom:16px;"></p>
       <div style="display:flex;flex-direction:column;gap:10px;">
         <button type="button" class="btn btn-primary" id="tieBtnA"></button>
@@ -1944,16 +1978,15 @@
     </div>
   </div>
 
-  <div id="shareQrModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="max-width:420px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);text-align:center;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-        <h3 style="margin:0;">🔗 แชร์ลิงก์ &amp; QR Code</h3>
-        <button type="button" class="btn btn-outline btn-sm" id="shareQrCloseBtn">✕ ปิด</button>
+  <div id="shareQrModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="แชร์ลิงก์และ QR Code">
+    <div class="card modal-dialog modal-sm" style="text-align:center;">
+      <div class="modal-header">
+        <h3>🔗 แชร์ลิงก์ &amp; QR Code</h3>
+        <button type="button" class="modal-close-btn" id="shareQrCloseBtn" aria-label="ปิด">✕</button>
       </div>
       <p id="shareQrPageLabel" class="muted" style="font-size:0.84rem;margin-bottom:10px;">สแกน QR Code เพื่อเปิดดูผลการแข่งขันสด</p>
       <div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px;display:inline-block;margin-bottom:12px;">
-        <img id="shareQrImg" src="" alt="QR Code" style="width:210px;height:210px;display:block;margin:0 auto;" />
+        <img id="shareQrImg" alt="QR Code" loading="lazy" style="width:210px;height:210px;display:block;margin:0 auto;" />
       </div>
       <div style="margin-bottom:10px;">
         <input type="text" id="shareQrUrlInput" class="text-input" readonly style="text-align:center;font-size:0.82rem;background:#f8fafc;" />
@@ -1966,12 +1999,11 @@
     </div>
   </div>
 
-  <div id="admCloneScheduleModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="max-width:500px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-        <h3 style="margin:0;">📋 โคลนตารางแข่งขัน (เฉพาะกีฬาทีม)</h3>
-        <button type="button" class="btn btn-outline btn-sm" id="admCloneCloseBtn">✕ ปิด</button>
+  <div id="admCloneScheduleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="โคลนตารางแข่งขัน">
+    <div class="card modal-dialog">
+      <div class="modal-header">
+        <h3>📋 โคลนตารางแข่งขัน (เฉพาะกีฬาทีม)</h3>
+        <button type="button" class="modal-close-btn" id="admCloneCloseBtn" aria-label="ปิด">✕</button>
       </div>
       <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">
         คัดลอกโครงตารางแข่งจากรุ่นหนึ่ง (เช่น ชาย) ไปยังอีกรุ่นหนึ่ง (เช่น หญิง) โดยล้างผลคะแนนกลับเป็นรอแข่งขัน (0 - 0) ให้อัตโนมัติ
@@ -2002,12 +2034,11 @@
     </div>
   </div>
 
-  <div id="liveSchoolPickerModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="max-width:520px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);max-height:85vh;display:flex;flex-direction:column;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-        <h3 style="margin:0;">🏫 เลือกดูเฉพาะโรงเรียนที่ต้องการ</h3>
-        <button type="button" class="btn btn-outline btn-sm" id="liveSchoolPickerCloseBtn">✕ ปิด</button>
+  <div id="liveSchoolPickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="เลือกดูเฉพาะโรงเรียน">
+    <div class="card modal-dialog" style="display:flex;flex-direction:column;">
+      <div class="modal-header">
+        <h3>🏫 เลือกดูเฉพาะโรงเรียนที่ต้องการ</h3>
+        <button type="button" class="modal-close-btn" id="liveSchoolPickerCloseBtn" aria-label="ปิด">✕</button>
       </div>
       <input type="text" id="liveSchoolPickerSearch" class="text-input" placeholder="🔍 พิมพ์ค้นหาชื่อโรงเรียน..." style="margin-bottom:10px;" />
       <button type="button" class="btn btn-outline full-width" id="liveSchoolPickerShowAllBtn" style="margin-bottom:10px;">🌐 แสดงทุกโรงเรียน (ล้างตัวกรองโรงเรียน)</button>
@@ -2015,10 +2046,12 @@
     </div>
   </div>
 
-  <div id="editAthleteModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="max-width:480px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
-      <h3 style="margin-bottom:12px;">✏️ แก้ไขข้อมูลนักกีฬา</h3>
+  <div id="editAthleteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="แก้ไขข้อมูลนักกีฬา">
+    <div class="card modal-dialog">
+      <div class="modal-header">
+        <h3>✏️ แก้ไขข้อมูลนักกีฬา</h3>
+        <button type="button" class="modal-close-btn" onclick="document.getElementById('editAthleteModal')?.classList.add('hidden')" aria-label="ปิด">✕</button>
+      </div>
       <form id="editAthleteForm">
         <input type="hidden" id="editAthId" />
         <div class="form-group" id="editAthSchoolGroup">
@@ -2071,10 +2104,12 @@
     </div>
   </div>
 
-  <div id="subAthleteModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;">
-    <div class="card" style="max-width:480px;width:100%;margin:0;box-shadow:0 20px 45px rgba(0,0,0,0.25);">
-      <h3 style="margin-bottom:6px;">🔄 เปลี่ยนตัวนักกีฬาหน้างาน (ฉุกเฉิน)</h3>
+  <div id="subAthleteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="เปลี่ยนตัวนักกีฬาหน้างาน">
+    <div class="card modal-dialog">
+      <div class="modal-header">
+        <h3>🔄 เปลี่ยนตัวนักกีฬาหน้างาน (ฉุกเฉิน)</h3>
+        <button type="button" class="modal-close-btn" onclick="document.getElementById('subAthleteModal')?.classList.add('hidden')" aria-label="ปิด">✕</button>
+      </div>
       <p class="muted" style="font-size:0.82rem;margin-bottom:12px;">สำหรับโรงเรียนขนาดเล็กหรือกรณีนักกีฬาป่วย/บาดเจ็บ — ระบบจะบันทึกประวัติและออกเกียรติบัตรให้ผู้ที่มาลงแข่งจริง</p>
       <form id="subAthleteForm">
         <input type="hidden" id="subAthId" />
@@ -2118,12 +2153,11 @@
     </div>
   </div>
 
-  <div id="athSportPickerModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.58);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;">
-    <div class="card ath-sport-picker-modal-card">
-      <div class="card-header" style="margin-bottom:10px;gap:8px;">
-        <h3 style="margin:0;">🎯 เลือกชนิดกีฬา / รุ่นที่ต้องการส่งรายชื่อ</h3>
-        <button type="button" class="btn btn-outline btn-sm" id="athCloseSportPickerBtn">✕ ปิด</button>
+  <div id="athSportPickerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="เลือกชนิดกีฬาที่ต้องการส่งรายชื่อ">
+    <div class="card modal-dialog modal-lg ath-sport-picker-modal-card">
+      <div class="modal-header">
+        <h3>🎯 เลือกชนิดกีฬา / รุ่นที่ต้องการส่งรายชื่อ</h3>
+        <button type="button" class="modal-close-btn" id="athCloseSportPickerBtn" aria-label="ปิด">✕</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
         <div id="athTypePills" class="pill-tabs quick-filter-pills" style="margin:0;">
@@ -2137,12 +2171,11 @@
     </div>
   </div>
 
-  <div id="admBulkScheduleModal" class="hidden"
-    style="position:fixed;inset:0;background:rgba(15,23,42,0.62);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;">
-    <div class="card" style="max-width:860px;width:100%;max-height:90vh;margin:0;display:flex;flex-direction:column;box-shadow:0 24px 50px rgba(0,0,0,0.3);">
-      <div class="card-header" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
-        <h3 style="margin:0;">📥 นำเข้าตารางการแข่งขันแบบกลุ่ม (สูจิบัตร 2569 / Excel / CSV)</h3>
-        <button type="button" class="btn btn-outline btn-sm" id="admBulkSchedCloseBtn">✕ ปิด</button>
+  <div id="admBulkScheduleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="นำเข้าตารางการแข่งขันแบบกลุ่ม">
+    <div class="card modal-dialog modal-lg" style="display:flex;flex-direction:column;">
+      <div class="modal-header">
+        <h3>📥 นำเข้าตารางการแข่งขันแบบกลุ่ม (สูจิบัตร 2569 / Excel / CSV)</h3>
+        <button type="button" class="modal-close-btn" id="admBulkSchedCloseBtn" aria-label="ปิด">✕</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
         <button type="button" class="btn btn-primary btn-sm" id="admLoadHandbook2569Btn" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);">📋 โหลดตารางแข่งสูจิบัตร 2569 ทั้งหมด (541 คู่)</button>
@@ -2194,8 +2227,7 @@
     </div>
   </div>
 
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script type="module" src="./app.js?v=20261204o"></script>
+  <script type="module" src="./app.js?v=20261205a"></script>
 </body>
 
 </html>

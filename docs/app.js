@@ -30,6 +30,17 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
+import {
+  debounce,
+  ensureXlsxLoaded,
+  ensureCertFontsLoaded,
+  withButtonLoading,
+  initGlobalModalA11y,
+  initGlobalErrorBoundary,
+  renderSkeletonCards,
+  renderSkeletonRows,
+} from "./js/utils.js?v=20261205a";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205a";
 
 // ==================== STATE ====================
 const state = {
@@ -37,6 +48,12 @@ const state = {
   schools: [],
   referees: [],
   matches: [],
+  sportsById: new Map(),
+  schoolsById: new Map(),
+  refereesById: new Map(),
+  loaded: { sports: false, schools: false, matches: false },
+  dirtyTabs: new Set(),
+  liveVisibleLimit: 60,
   ownAthletes: [],
   allAthletes: [],
   selectedDate: null,
@@ -53,6 +70,59 @@ const state = {
   staffChatLimit: 80,
   staffChatLoadingOlder: false,
 };
+
+function rebuildLookupMaps() {
+  state.sportsById = new Map((state.sports || []).map((s) => [s.id, s]));
+  state.schoolsById = new Map((state.schools || []).map((s) => [s.id, s]));
+  state.refereesById = new Map((state.referees || []).map((r) => [r.id, r]));
+}
+
+let _rafRenderId = null;
+function flushTabRender(tab) {
+  state.dirtyTabs.delete(tab);
+  if (tab === "live") {
+    renderLiveTab();
+  } else if (tab === "medals") {
+    renderMedalTally();
+  } else if (tab === "schedule") {
+    populateSchedStandingsSportOptions();
+    renderScheduleTab();
+  } else if (tab === "contacts") {
+    renderContactsTab();
+  } else if (tab === "cert") {
+    ensureCertFontsLoaded();
+    populateCertOptions();
+  } else if (tab === "referee") {
+    if (["referee", "admin"].includes(state.userProfile?.role)) {
+      populateRefSportFilterOptions();
+      renderRefMatchList();
+    }
+  } else if (tab === "school") {
+    if (["school", "admin"].includes(state.userProfile?.role)) {
+      renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
+    }
+  } else if (tab === "admin") {
+    if (state.userProfile?.role === "admin") {
+      renderAdminTables();
+    }
+  }
+}
+
+function scheduleTabRender(tabs = []) {
+  tabs.forEach((t) => state.dirtyTabs.add(t));
+  if (_rafRenderId) return;
+  _rafRenderId = requestAnimationFrame(() => {
+    _rafRenderId = null;
+    if (state.dirtyTabs.has(state.activeTab)) {
+      flushTabRender(state.activeTab);
+    }
+    // Always keep the slim Live Medal Summary banner updated when matches/schools change
+    if (state.dirtyTabs.has("medals") && state.activeTab === "live") {
+      renderMedalTally();
+      state.dirtyTabs.delete("medals");
+    }
+  });
+}
 
 function getActiveSchoolIdForPortal() {
   if (state.userProfile?.role === "school") return state.user?.uid || null;
@@ -123,21 +193,78 @@ function resetPendingAdminEdits() {
 }
 
 // ==================== NAVIGATION ====================
+const STAFF_TABS = new Set(["referee", "school", "cert", "admin"]);
+
+function closeStaffMenuPopover() {
+  document.getElementById("staffMenuPopover")?.classList.add("hidden");
+  document.getElementById("staffMenuToggleBtn")?.setAttribute("aria-expanded", "false");
+  document.getElementById("mobileStaffMenuBtn")?.setAttribute("aria-expanded", "false");
+}
+
+function toggleStaffMenuPopover(e) {
+  e?.stopPropagation();
+  const pop = document.getElementById("staffMenuPopover");
+  if (!pop) return;
+  const isOpen = !pop.classList.contains("hidden");
+  pop.classList.toggle("hidden", isOpen);
+  document.getElementById("staffMenuToggleBtn")?.setAttribute("aria-expanded", String(!isOpen));
+  document.getElementById("mobileStaffMenuBtn")?.setAttribute("aria-expanded", String(!isOpen));
+}
+
+document.getElementById("staffMenuToggleBtn")?.addEventListener("click", toggleStaffMenuPopover);
+document.getElementById("mobileStaffMenuBtn")?.addEventListener("click", toggleStaffMenuPopover);
+document.addEventListener("click", (e) => {
+  const pop = document.getElementById("staffMenuPopover");
+  if (!pop || pop.classList.contains("hidden")) return;
+  if (!e.target.closest("#staffMenuWrap") && !e.target.closest("#mobileStaffMenuBtn")) {
+    closeStaffMenuPopover();
+  }
+});
+
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const tab = btn.dataset.tab;
+    if (!tab) return;
     if (state.activeTab !== tab) resetPendingAdminEdits();
     state.activeTab = tab;
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".nav-btn").forEach((b) => {
+      b.classList.remove("active");
+      if (b.getAttribute("role") === "tab") b.setAttribute("aria-selected", "false");
+    });
     btn.classList.add("active");
+    if (btn.getAttribute("role") === "tab") btn.setAttribute("aria-selected", "true");
     document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    document.getElementById(`tab-${tab}`).classList.add("active");
+    document.getElementById(`tab-${tab}`)?.classList.add("active");
+
+    const isStaffTab = STAFF_TABS.has(tab);
+    document.getElementById("staffMenuToggleBtn")?.classList.toggle("has-active-tab", isStaffTab);
+    document.getElementById("mobileStaffMenuBtn")?.classList.toggle("active", isStaffTab);
+    closeStaffMenuPopover();
+
+    if (tab === "cert" || tab === "admin") ensureCertFontsLoaded();
+    if (state.dirtyTabs.has(tab)) flushTabRender(tab);
+    window.scrollTo({ top: 0, behavior: "instant" });
+
     try {
       const url = new URL(window.location.href);
       if (tab === "live") url.searchParams.delete("tab");
       else url.searchParams.set("tab", tab);
       window.history.replaceState(null, "", url.toString());
     } catch (_) {}
+  });
+});
+
+document.querySelectorAll("#schoolSubTabs .pill-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.schooltab || "athletes";
+    document.querySelectorAll("#schoolSubTabs .pill-btn").forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-selected", "false");
+    });
+    btn.classList.add("active");
+    btn.setAttribute("aria-selected", "true");
+    document.querySelectorAll(".school-subpanel").forEach((p) => p.classList.add("hidden"));
+    document.getElementById(`school-sub-${target}`)?.classList.remove("hidden");
   });
 });
 
@@ -165,10 +292,11 @@ if (backToTopBtnEl) {
   });
 }
 
-document.querySelectorAll("#adminSubTabs .pill-btn").forEach((btn) => {
+  document.querySelectorAll("#adminSubTabs .pill-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     resetPendingAdminEdits();
     const sub = btn.dataset.subtab;
+    if (sub === "cert") ensureCertFontsLoaded();
     document.querySelectorAll("#adminSubTabs .pill-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     document.querySelectorAll(".admin-subpanel").forEach((p) => p.classList.remove("active"));
@@ -210,83 +338,91 @@ function sortSportsList(list) {
 }
 
 function startRealtimePublicListeners() {
+  // Show skeleton placeholders immediately before first snapshot resolves
+  const initGrid = document.getElementById("matchesGrid");
+  if (initGrid && !state.loaded.matches) initGrid.innerHTML = renderSkeletonCards(6);
+  const initMedalBody = document.getElementById("medalTallyBody");
+  if (initMedalBody && !state.loaded.matches) initMedalBody.innerHTML = renderSkeletonRows(6, 4);
+
+  const onSnapErr = (label) => (err) => {
+    console.warn(`[Firestore ${label}]`, err?.message || err);
+  };
+
   onSnapshot(collection(db, "sports"), (snap) => {
     state.sports = sortSportsList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    state.loaded.sports = true;
+    rebuildLookupMaps();
     populateDropdowns();
-    populateSchedStandingsSportOptions();
-    renderAllPublicViews();
-    renderAdminTables();
-  });
+    scheduleTabRender(["live", "medals", "schedule", "cert", "contacts", "referee", "admin"]);
+  }, onSnapErr("sports"));
 
   onSnapshot(collection(db, "schools"), (snap) => {
     state.schools = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (a.name || a.shortName || "").localeCompare(b.name || b.shortName || "", "th", { numeric: true }));
+    state.loaded.schools = true;
+    rebuildLookupMaps();
     populateDropdowns();
-    populateSchedStandingsSportOptions();
-    renderAllPublicViews();
-    renderAdminTables();
+    scheduleTabRender(["live", "medals", "schedule", "cert", "contacts", "admin"]);
     renderSchoolMainCoords();
-  });
+  }, onSnapErr("schools"));
 
   onSnapshot(collection(db, "referees"), (snap) => {
     state.referees = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    rebuildLookupMaps();
     populateDropdowns();
-    renderAdminTables();
-  });
+    scheduleTabRender(["admin"]);
+  }, onSnapErr("referees"));
 
   onSnapshot(collection(db, "matches"), (snap) => {
     state.matches = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (a.matchDate + " " + a.matchTime).localeCompare(b.matchDate + " " + b.matchTime, undefined, { numeric: true }));
+    state.loaded.matches = true;
     handleMatchFinishNotifications();
-    populateSchedStandingsSportOptions();
-    renderAllPublicViews();
-    populateRefSportFilterOptions();
-    renderRefMatchList();
-    if (state.selectedMatchId) syncActiveRefConsole();
-    renderAdminTables();
-    renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
-  });
+    scheduleTabRender(["live", "medals", "schedule", "cert", "referee", "school", "admin"]);
+    if (state.selectedMatchId) {
+      const touchedSelected = snap.docChanges().some((c) => c.doc.id === state.selectedMatchId);
+      if (touchedSelected) syncActiveRefConsole();
+    }
+  }, onSnapErr("matches"));
 
   onSnapshot(doc(db, "settings", "certificate"), (snap) => {
     state.certConfig = snap.exists() ? snap.data() : {};
     syncAdminCertFormFromConfig();
     applyCertTemplateStyle();
     updateCertPreview();
-  });
+  }, onSnapErr("certificate"));
 
   onSnapshot(doc(db, "settings", "registration"), (snap) => {
     state.registrationLocked = snap.exists() ? !!snap.data().locked : false;
     updateRegistrationLockUI();
-  });
+  }, onSnapErr("registration"));
 
   onSnapshot(collection(db, "coordinators"), (snap) => {
     state.coordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderContactsTab();
-  });
+    scheduleTabRender(["contacts"]);
+  }, onSnapErr("coordinators"));
 
   onSnapshot(doc(db, "settings", "announcement"), (snap) => {
     state.announcementText = snap.exists() ? snap.data().text || "" : "";
     renderAnnouncementUI();
-  });
+  }, onSnapErr("announcement"));
 
   onSnapshot(doc(db, "settings", "groupTieDraws"), (snap) => {
     state.groupTieDraws = snap.exists() ? snap.data().draws || {} : {};
-    if (state.activeTab === "schedule") renderScheduleTab();
-  });
+    scheduleTabRender(["schedule"]);
+  }, onSnapErr("groupTieDraws"));
 
   onSnapshot(collection(db, "sport_coordinators"), (snap) => {
     state.sportCoordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    renderContactsTab();
+    scheduleTabRender(["contacts"]);
     renderSchoolSportCoords();
-  }, (err) => {
-    console.warn("sport_coordinators listener:", err.message);
-  });
+  }, onSnapErr("sport_coordinators"));
 }
 
 function getSport(id) {
-  return state.sports.find((s) => s.id === id) || { name: "-", category: "", icon: "🏆", scoreUnit: "คะแนน" };
+  return state.sportsById.get(id) || state.sports.find((s) => s.id === id) || { name: "-", category: "", icon: "🏆", scoreUnit: "คะแนน" };
 }
 
 function isSetSport(sp) {
@@ -333,7 +469,7 @@ window.addEventListener("offline", () => {
 updateOfflineBanner();
 
 function getSchool(id) {
-  return state.schools.find((s) => s.id === id) || null;
+  return state.schoolsById.get(id) || state.schools.find((s) => s.id === id) || null;
 }
 
 function matchOrderBadge(m) {
@@ -343,7 +479,7 @@ function matchOrderBadge(m) {
 }
 
 function getReferee(id) {
-  return state.referees.find((r) => r.id === id) || null;
+  return state.refereesById.get(id) || state.referees.find((r) => r.id === id) || null;
 }
 
 function teamLabel(m, side) {
@@ -1355,10 +1491,34 @@ function renderLiveTab() {
       return `${a.matchDate || ""} ${a.matchTime || ""}`.localeCompare(`${b.matchDate || ""} ${b.matchTime || ""}`, undefined, { numeric: true });
     });
 
-  renderMedalTally();
-
   const grid = document.getElementById("matchesGrid");
+  const loadMoreWrap = document.getElementById("liveLoadMoreWrap");
+  const loadMoreBtn = document.getElementById("liveLoadMoreBtn");
+
+  // Update active sport/gender/level chip on compact Live toolbar
+  const activeBar = document.getElementById("liveActiveFilterBar");
+  const activeChip = document.getElementById("liveActiveFilterChip");
+  if (activeBar && activeChip) {
+    const chipParts = [];
+    if (mainSportFilter !== "ALL") chipParts.push(mainSportFilter);
+    if (genderFilter !== "ALL") chipParts.push(genderFilter === "ชาย" ? "👦 ชาย" : genderFilter === "หญิง" ? "👧 หญิง" : "🤝 ผสม");
+    if (levelFilter !== "ALL") chipParts.push(levelFilter);
+    if (chipParts.length) {
+      activeChip.textContent = `🎯 ${chipParts.join(" › ")}`;
+      activeBar.classList.remove("hidden");
+    } else {
+      activeBar.classList.add("hidden");
+    }
+  }
+
+  if (!state.loaded.matches) {
+    grid.innerHTML = renderSkeletonCards(6);
+    if (loadMoreWrap) loadMoreWrap.classList.add("hidden");
+    return;
+  }
+
   if (!filtered.length) {
+    if (loadMoreWrap) loadMoreWrap.classList.add("hidden");
     const hasMatchesInSystem = state.matches.length > 0;
     grid.innerHTML = hasMatchesInSystem
       ? `<div class="card empty-state">
@@ -1369,7 +1529,17 @@ function renderLiveTab() {
     return;
   }
 
-  grid.innerHTML = filtered
+  const limitCount = Math.max(40, Number(state.liveVisibleLimit || 60));
+  const visibleMatches = filtered.slice(0, limitCount);
+  if (loadMoreWrap && loadMoreBtn) {
+    const remaining = filtered.length - visibleMatches.length;
+    loadMoreWrap.classList.toggle("hidden", remaining <= 0);
+    if (remaining > 0) {
+      loadMoreBtn.textContent = `ดูรายการแข่งขันเพิ่มเติม (เหลืออีก ${remaining} คู่) ▾`;
+    }
+  }
+
+  grid.innerHTML = visibleMatches
     .map((m) => {
       const sp = getSport(m.sportId);
       if (m.matchType === "TRACK") {
@@ -1624,14 +1794,46 @@ function renderMedalTally() {
   }
 }
 
-document.getElementById("medalSearchInput")?.addEventListener("input", renderMedalTally);
+const debouncedMedalSearch = debounce(renderMedalTally, 180);
+const debouncedLiveSearch = debounce(() => {
+  state.liveVisibleLimit = 60;
+  renderLiveTab();
+}, 180);
+const debouncedDailySchedSearch = debounce(renderScheduleTab, 180);
 
-document.getElementById("liveSportFilter").addEventListener("change", renderLiveTab);
-document.getElementById("liveStatusFilter").addEventListener("change", renderLiveTab);
-document.getElementById("liveSearchInput")?.addEventListener("input", renderLiveTab);
+document.getElementById("medalSearchInput")?.addEventListener("input", debouncedMedalSearch);
+
+document.getElementById("liveSportFilter").addEventListener("change", () => {
+  state.liveVisibleLimit = 60;
+  renderLiveTab();
+});
+document.getElementById("liveStatusFilter").addEventListener("change", () => {
+  state.liveVisibleLimit = 60;
+  renderLiveTab();
+});
+document.getElementById("liveSearchInput")?.addEventListener("input", debouncedLiveSearch);
+document.getElementById("liveLoadMoreBtn")?.addEventListener("click", () => {
+  state.liveVisibleLimit = (state.liveVisibleLimit || 60) + 60;
+  renderLiveTab();
+});
+
+function toggleLiveSportExplorer(forceOpen) {
+  const exp = document.getElementById("liveSportCardExplorer");
+  const btn = document.getElementById("liveToggleSportExplorerBtn");
+  if (!exp) return;
+  const open = typeof forceOpen === "boolean" ? forceOpen : exp.classList.contains("hidden");
+  exp.classList.toggle("hidden", !open);
+  if (btn) {
+    btn.setAttribute("aria-expanded", String(open));
+    btn.textContent = open ? "🎯 ซ่อนเลือกชนิดกีฬา ▴" : "🎯 เลือกชนิดกีฬา ▾";
+  }
+}
+document.getElementById("liveToggleSportExplorerBtn")?.addEventListener("click", () => toggleLiveSportExplorer());
+document.getElementById("liveOpenSportExplorerFromChip")?.addEventListener("click", () => toggleLiveSportExplorer(true));
+
 document.getElementById("scheduleSportFilter").addEventListener("change", renderScheduleTab);
 document.getElementById("schedDailySportFilter")?.addEventListener("change", renderScheduleTab);
-document.getElementById("schedDailySearch")?.addEventListener("input", renderScheduleTab);
+document.getElementById("schedDailySearch")?.addEventListener("input", debouncedDailySchedSearch);
 document.getElementById("printDailyScheduleBtn")?.addEventListener("click", printDailySchedule);
 
 document.querySelectorAll("#scheduleSubTabs .pill-btn").forEach((btn) => {
@@ -2102,6 +2304,7 @@ function listenAuthState() {
     if (state.unsubAllUsers) { state.unsubAllUsers(); state.unsubAllUsers = null; }
     if (state.unsubUserPresence) { state.unsubUserPresence(); state.unsubUserPresence = null; }
     if (state.unsubStaffChat) { state.unsubStaffChat(); state.unsubStaffChat = null; }
+    if (state.unsubAuditLogs) { state.unsubAuditLogs(); state.unsubAuditLogs = null; }
     clearInterval(window._presenceTimer);
     window._presenceTimer = null;
 
@@ -2172,6 +2375,15 @@ function listenAuthState() {
 
 function updateAuthUI() {
   const role = state.userProfile?.role;
+  const isStaff = !!state.user && ["admin", "referee", "school"].includes(role);
+  document.getElementById("staffChatFab")?.classList.toggle("hidden", !isStaff);
+  if (!isStaff) document.getElementById("staffChatModal")?.classList.add("hidden");
+
+  const staffMenuBtn = document.getElementById("staffMenuToggleBtn");
+  if (staffMenuBtn) {
+    const roleLbl = role === "admin" ? "⚙️ แอดมิน ▾" : role === "referee" ? "🧑‍⚖️ กรรมการ ▾" : role === "school" ? "🏫 โรงเรียน ▾" : "🔐 เจ้าหน้าที่ ▾";
+    staffMenuBtn.textContent = roleLbl;
+  }
 
   // Referee UI
   document.getElementById("refLoginBox").classList.toggle("hidden", role === "referee" || role === "admin");
@@ -2271,18 +2483,20 @@ document.getElementById("adminLoginForm").addEventListener("submit", (e) => {
 
 function startUserPresenceHeartbeat(user) {
   if (!user) return;
-  let lastWrittenAt = 0;
+  window._presenceLastWrittenAt = 0;
   const writePresence = (isLogin = false) => {
+    const activeUser = state.user;
+    if (!activeUser) return;
     const now = Date.now();
     const payload = {
       role: state.userProfile?.role || "",
-      name: state.userProfile?.name || user.email || "",
+      name: state.userProfile?.name || activeUser.email || "",
       isOnline: true,
       lastSeenAtMs: now,
     };
     if (isLogin) payload.lastLoginAtMs = now;
-    lastWrittenAt = now;
-    setDoc(doc(db, "user_presence", user.uid), payload, { merge: true }).catch(() => {});
+    window._presenceLastWrittenAt = now;
+    setDoc(doc(db, "user_presence", activeUser.uid), payload, { merge: true }).catch(() => {});
   };
   writePresence(true);
   clearInterval(window._presenceTimer);
@@ -2294,7 +2508,7 @@ function startUserPresenceHeartbeat(user) {
   if (!window._presenceVisibilityBound) {
     window._presenceVisibilityBound = true;
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && state.user && Date.now() - lastWrittenAt >= 150000) {
+      if (document.visibilityState === "visible" && state.user && Date.now() - (window._presenceLastWrittenAt || 0) >= 150000) {
         writePresence(false);
       }
     });
@@ -2650,9 +2864,11 @@ document.getElementById("liveSportCardExplorer")?.addEventListener("click", (e) 
   if (levelBtn) {
     const nextLvl = levelBtn.dataset.drillLevel || "ALL";
     state.liveSelectedLevel = state.liveSelectedLevel === nextLvl ? "ALL" : nextLvl;
+    state.liveVisibleLimit = 60;
     if (document.getElementById("liveSportFilter")) document.getElementById("liveSportFilter").value = "ALL";
     populateLiveSportOptions();
     renderLiveTab();
+    toggleLiveSportExplorer(false);
     return;
   }
 
@@ -4409,14 +4625,13 @@ function readSpreadsheetFileToText(file, onDone) {
   const isExcel = /\.(xlsx|xls)$/i.test(file.name || "");
   const reader = new FileReader();
   if (isExcel) {
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       try {
-        if (!window.XLSX) {
-          return showToast("กำลังโหลดตัวอ่านไฟล์ Excel กรุณาลองใหม่อีกครั้ง", "error");
-        }
-        const wb = window.XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
+        if (!window.XLSX) showToast("⏳ กำลังโหลดตัวอ่านไฟล์ Excel...", "info");
+        const xlsxLib = await ensureXlsxLoaded();
+        const wb = xlsxLib.read(new Uint8Array(ev.target.result), { type: "array" });
         const firstSheet = wb.Sheets[wb.SheetNames[0]];
-        const tsv = window.XLSX.utils.sheet_to_csv(firstSheet, { FS: "\t" });
+        const tsv = xlsxLib.utils.sheet_to_csv(firstSheet, { FS: "\t" });
         onDone(tsv);
       } catch (err) {
         showToast("อ่านไฟล์ Excel ไม่สำเร็จ: " + err.message, "error");
@@ -7491,6 +7706,12 @@ function renderRefTrackConsole(m, blockControls, lockedByOther) {
   const rerunBtn = document.getElementById("refTrackRerunBtn");
   if (!tbody) return;
 
+  // Guard: never wipe active inputs while the referee is typing in the same track match
+  if (tbody.dataset.matchId === m.id && document.activeElement && tbody.contains(document.activeElement)) {
+    return;
+  }
+  tbody.dataset.matchId = m.id;
+
   const isFinal = (m.stage || "").includes("ชิงชนะเลิศ");
   if (qualifyBox) qualifyBox.classList.toggle("hidden", isFinal);
   if (qualifySel) {
@@ -8039,11 +8260,12 @@ function findAthleteConflicts(m, targetStatus, sameDayOnly = false) {
   const seen = new Set();
   others.forEach((other) => {
     const otherAth = getAthletesForMatch(other);
+    if (!otherAth.length) return;
+    const otherKeySet = new Set(otherAth.map((oa) => `${oa.schoolId}|${oa.norm}`));
     const spOther = getSport(other.sportId);
     myAthletes.forEach((mine) => {
       if (!mine.norm) return;
-      const hit = otherAth.find((oa) => oa.schoolId === mine.schoolId && oa.norm === mine.norm);
-      if (hit) {
+      if (otherKeySet.has(`${mine.schoolId}|${mine.norm}`)) {
         const key = `${mine.schoolId}|${mine.norm}|${other.id}`;
         if (seen.has(key)) return;
         seen.add(key);
@@ -8495,24 +8717,30 @@ function buildOfficialReportData() {
   return { medalRows, sportChampions, awardedAthletes };
 }
 
-function exportOfficialExcelReport() {
-  if (typeof XLSX === "undefined") {
-    return showToast("กำลังโหลดไลบรารี Excel กรุณารอสักครู่แล้วลองใหม่", "error");
+async function exportOfficialExcelReport() {
+  let xlsxLib = window.XLSX;
+  if (!xlsxLib) {
+    showToast("⏳ กำลังโหลดไลบรารี Excel...", "info");
+    try {
+      xlsxLib = await ensureXlsxLoaded();
+    } catch (err) {
+      return showToast(err.message, "error");
+    }
   }
   const { medalRows, sportChampions, awardedAthletes } = buildOfficialReportData();
-  const wb = XLSX.utils.book_new();
+  const wb = xlsxLib.utils.book_new();
 
   const sheet1Data = [
     ["อันดับ", "โรงเรียน", "เหรียญทอง", "เหรียญเงิน", "เหรียญทองแดง", "รวมเหรียญ"],
     ...medalRows.map((r) => [r.rank, r.name, r.gold, r.silver, r.bronze, r.total]),
   ];
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet1Data), "สรุปเหรียญรวม");
+  xlsxLib.utils.book_append_sheet(wb, xlsxLib.utils.aoa_to_sheet(sheet1Data), "สรุปเหรียญรวม");
 
   const sheet2Data = [
     ["ชนิดกีฬา", "ประเภท / ช่วงชั้น", "ชนะเลิศ (ที่ 1)", "รองชนะเลิศอันดับ 1 (ที่ 2)", "รองชนะเลิศอันดับ 2 (ที่ 3)"],
     ...sportChampions.map((s) => [s.sportName, s.category, s.first, s.second, s.third]),
   ];
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet2Data), "สรุปผลทุกชนิดกีฬา");
+  xlsxLib.utils.book_append_sheet(wb, xlsxLib.utils.aoa_to_sheet(sheet2Data), "สรุปผลทุกชนิดกีฬา");
 
   const sheet3Data = [
     ["ชื่อ-นามสกุล นักกีฬา", "โรงเรียน", "ชนิดกีฬา", "รางวัลที่ได้รับ"],
@@ -8520,9 +8748,9 @@ function exportOfficialExcelReport() {
       ? awardedAthletes.map((a) => [a.fullName, a.school, a.sport, a.award])
       : [["(เข้าสู่ระบบแอดมินก่อนส่งออกเพื่อดึงรายชื่อนักกีฬาทั้งหมด)", "-", "-", "-"]]),
   ];
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheet3Data), "รายชื่อนักกีฬาที่ได้รางวัล");
+  xlsxLib.utils.book_append_sheet(wb, xlsxLib.utils.aoa_to_sheet(sheet3Data), "รายชื่อนักกีฬาที่ได้รางวัล");
 
-  XLSX.writeFile(wb, `รายงานสรุปผลการแข่งขัน_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  xlsxLib.writeFile(wb, `รายงานสรุปผลการแข่งขัน_${new Date().toISOString().slice(0, 10)}.xlsx`);
   showToast("📊 ดาวน์โหลดไฟล์รายงาน Excel (.xlsx) เรียบร้อย!", "success");
 }
 
@@ -10275,3 +10503,18 @@ document.getElementById("admBulkSchedConfirmBtn")?.addEventListener("click", asy
     if (progEl) progEl.textContent = "";
   }
 });
+
+// ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
+initGlobalModalA11y([
+  "staffChatModal",
+  "tiebreakerModal",
+  "shareQrModal",
+  "admCloneScheduleModal",
+  "liveSchoolPickerModal",
+  "editAthleteModal",
+  "subAthleteModal",
+  "athSportPickerModal",
+  "admBulkScheduleModal",
+]);
+initGlobalErrorBoundary((msg) => showToast(msg, "error"));
+registerPwaServiceWorker();

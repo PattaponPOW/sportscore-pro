@@ -1,0 +1,24 @@
+{
+  "name": "SportScore Pro — กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล",
+  "short_name": "กีฬาภักดีชุมพล",
+  "description": "ระบบรายงานผลคะแนนสด ตารางแข่งขัน สรุปเหรียญรางวัล และเกียรติบัตรออนไลน์แบบ Real-time",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "./logo-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
