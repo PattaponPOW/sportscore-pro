@@ -10699,6 +10699,107 @@ document.getElementById("admBulkScheduleModal")?.addEventListener("click", (e) =
   document.getElementById(id)?.addEventListener("change", renderBulkSchedPreview);
 });
 
+document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") {
+    return showToast("เฉพาะแอดมินเท่านั้นที่ซิงค์แก้ไขตารางแข่งได้", "error");
+  }
+  const btn = document.getElementById("admFixHandbook21Btn");
+  const summaryEl = document.getElementById("admBulkSchedSummary");
+  if (btn) btn.disabled = true;
+  try {
+    const scLatSai = findSchoolByFuzzyName("ลาดไทรงาม");
+    const scPrang = findSchoolByFuzzyName("ปรางค์มะค่า");
+    const scJaeng = findSchoolByFuzzyName("แจ้งตราดคลองไทร");
+    const updates = [];
+
+    for (const m of state.matches || []) {
+      const sp = getSport(m.sportId);
+      const sn = (sp?.name || "").trim();
+      const cat = (sp?.category || "").trim();
+      const d = (m.matchDate || "").trim();
+      const t = (m.matchTime || "").trim();
+      const at = (m.approxTime || "").trim();
+      const st = (m.stage || "").trim();
+
+      // 1. ฟุตบอล 7 คน ช.2 หญิง สาย D คู่ที่ 14: ลาดชุมพล -> ลาดไทรงาม
+      if (sn === "ฟุตบอล 7 คน" && cat.includes("ช่วงชั้นที่ 2") && cat.includes("หญิง") && d === "2026-12-22" && t === "คู่ที่ 14" && st === "สาย D") {
+        const scA = m.schoolAId ? getSchool(m.schoolAId) : null;
+        if (scLatSai && scA && (scA.name || "").includes("ลาดชุมพล")) {
+          updates.push({ id: m.id, patch: { schoolAId: scLatSai.id }, desc: "ฟุตบอล ช.2 หญิง สาย D คู่ที่ 14: ลาดชุมพล → ลาดไทรงาม" });
+        }
+      }
+
+      // 2. ฟุตบอล 7 คน ช.3 ชาย 22 ธ.ค. 12.00 น. คู่ที่ 15 สาย B -> คู่ที่ 14 สาย A (ปรางค์มะค่า vs แจ้งตราดคลองไทร)
+      if (sn === "ฟุตบอล 7 คน" && cat.includes("ช่วงชั้นที่ 3") && cat.includes("ชาย") && d === "2026-12-22" && at === "12.00 น." && t === "คู่ที่ 15" && st === "สาย B") {
+        if (scPrang && scJaeng) {
+          updates.push({
+            id: m.id,
+            patch: { matchTime: "คู่ที่ 14", stage: "สาย A", schoolAId: scPrang.id, schoolBId: scJaeng.id },
+            desc: "ฟุตบอล ช.3 ชาย 22 ธ.ค. 12.00 น.: คู่ที่ 15 สาย B ซ้ำ → คู่ที่ 14 สาย A (ปรางค์มะค่า vs แจ้งตราดคลองไทร)",
+          });
+        }
+      }
+
+      // 3. ฟุตบอล 7 คน ช.3 รอบรองฯ/ชิงฯ (24-25 ธ.ค.): รันเลขคู่ 19-24
+      if (sn === "ฟุตบอล 7 คน" && cat.includes("ช่วงชั้นที่ 3") && (d === "2026-12-24" || d === "2026-12-25")) {
+        const isBoy = cat.includes("ชาย");
+        const isGirl = cat.includes("หญิง");
+        if (isGirl && d === "2026-12-24" && at === "13.30 น." && t === "คู่ที่ 16") {
+          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 19" }, desc: "ฟุตบอล ช.3 หญิง รอบรองฯ: คู่ที่ 16 → คู่ที่ 19" });
+        } else if (isGirl && d === "2026-12-24" && at === "14.00 น." && t === "คู่ที่ 17") {
+          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 20" }, desc: "ฟุตบอล ช.3 หญิง รอบรองฯ: คู่ที่ 17 → คู่ที่ 20" });
+        } else if (isBoy && d === "2026-12-24" && at === "14.30 น." && t === "คู่ที่ 18") {
+          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 21" }, desc: "ฟุตบอล ช.3 ชาย รอบรองฯ: คู่ที่ 18 → คู่ที่ 21" });
+        } else if (isBoy && d === "2026-12-24" && at === "15.00 น." && t === "คู่ที่ 19") {
+          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 22" }, desc: "ฟุตบอล ช.3 ชาย รอบรองฯ: คู่ที่ 19 → คู่ที่ 22" });
+        } else if (isGirl && d === "2026-12-25" && at === "09.00 น." && t === "คู่ที่ 20") {
+          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 23", placeholderA: "ผู้ชนะคู่ที่ 19", placeholderB: "ผู้ชนะคู่ที่ 20" }, desc: "ฟุตบอล ช.3 หญิง รอบชิงฯ: คู่ที่ 20 → คู่ที่ 23" });
+        } else if (isBoy && d === "2026-12-25" && at === "09.30 น." && t === "คู่ที่ 21") {
+          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 24", placeholderA: "ผู้ชนะคู่ที่ 21", placeholderB: "ผู้ชนะคู่ที่ 22" }, desc: "ฟุตบอล ช.3 ชาย รอบชิงฯ: คู่ที่ 21 → คู่ที่ 24" });
+        }
+      }
+
+      // 4. วอลเลย์บอล ช.2 ชาย/หญิง 24 ธ.ค. คู่ที่ 28: 10.20 น. -> 09.40 น.
+      if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 2") && d === "2026-12-24" && t === "คู่ที่ 28" && at === "10.20 น.") {
+        updates.push({ id: m.id, patch: { approxTime: "09.40 น." }, desc: `วอลเลย์บอล ${cat} คู่ที่ 28: 10.20 น. → 09.40 น.` });
+      }
+
+      // 5. วอลเลย์บอล ช.3 (22 และ 23 ธ.ค.): เรียงเลขคู่ 8-13 และ 14-18 ตามเวลา
+      if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 3") && d === "2026-12-22") {
+        const map22 = { "10.20 น.": "คู่ที่ 8", "11.00 น.": "คู่ที่ 9", "11.40 น.": "คู่ที่ 10", "12.20 น.": "คู่ที่ 11", "13.00 น.": "คู่ที่ 12", "13.40 น.": "คู่ที่ 13" };
+        if (map22[at] && t !== map22[at]) {
+          updates.push({ id: m.id, patch: { matchTime: map22[at] }, desc: `วอลเลย์บอล ช.3 (22 ธ.ค. ${at}): ${t} → ${map22[at]}` });
+        }
+      }
+      if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 3") && d === "2026-12-23") {
+        const map23 = { "09.00 น.": "คู่ที่ 14", "10.20 น.": "คู่ที่ 15", "10.40 น.": "คู่ที่ 16", "13.00 น.": "คู่ที่ 17", "13.40 น.": "คู่ที่ 18" };
+        if (map23[at] && t !== map23[at]) {
+          updates.push({ id: m.id, patch: { matchTime: map23[at] }, desc: `วอลเลย์บอล ช.3 (23 ธ.ค. ${at}): ${t} → ${map23[at]}` });
+        }
+      }
+    }
+
+    if (!updates.length) {
+      if (summaryEl) summaryEl.innerHTML = `✅ <strong>ตรวจสอบแล้ว:</strong> ข้อมูลฟุตบอลและวอลเลย์บอลทั้ง 21 รายการในระบบออนไลน์ถูกต้องครบถ้วนแล้ว`;
+      showToast("✅ ข้อมูลทั้ง 21 คู่ในระบบถูกต้องเรียบร้อยแล้ว", "success");
+      return;
+    }
+
+    const batch = writeBatch(db);
+    updates.forEach((u) => batch.update(doc(db, "matches", u.id), u.patch));
+    await batch.commit();
+    logAuditEvent("FIX_HANDBOOK_21", "matches", "batch", `ซิงค์แก้ไขตารางฟุตบอล/วอลเลย์บอล ${updates.length} คู่ในระบบ`);
+    if (summaryEl) {
+      summaryEl.innerHTML = `✅ <strong>ซิงค์แก้ไขเข้าฐานข้อมูลเรียบร้อย ${updates.length} คู่!</strong> (ไม่กระทบกรีฑา/เปตอง/เทเบิลเทนนิส)`;
+    }
+    showToast(`✅ ซิงค์แก้ไขในระบบแล้ว ${updates.length} คู่!`, "success");
+  } catch (err) {
+    showToast("ซิงค์แก้ไขไม่สำเร็จ: " + err.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 document.getElementById("admLoadHandbook2569Btn")?.addEventListener("click", async () => {
   const btn = document.getElementById("admLoadHandbook2569Btn");
   try {
