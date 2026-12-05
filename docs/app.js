@@ -39,8 +39,8 @@ import {
   initGlobalErrorBoundary,
   renderSkeletonCards,
   renderSkeletonRows,
-} from "./js/utils.js?v=20261205a";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205a";
+} from "./js/utils.js?v=20261205b";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205b";
 
 // ==================== STATE ====================
 const state = {
@@ -197,6 +197,7 @@ const STAFF_TABS = new Set(["referee", "school", "cert", "admin"]);
 
 function closeStaffMenuPopover() {
   document.getElementById("staffMenuPopover")?.classList.add("hidden");
+  document.getElementById("staffMenuScrim")?.classList.add("hidden");
   document.getElementById("staffMenuToggleBtn")?.setAttribute("aria-expanded", "false");
   document.getElementById("mobileStaffMenuBtn")?.setAttribute("aria-expanded", "false");
 }
@@ -206,17 +207,28 @@ function toggleStaffMenuPopover(e) {
   const pop = document.getElementById("staffMenuPopover");
   if (!pop) return;
   const isOpen = !pop.classList.contains("hidden");
+  if (!isOpen) {
+    document.getElementById("notifPopover")?.classList.add("hidden");
+    document.getElementById("notifBellBtn")?.setAttribute("aria-expanded", "false");
+  }
   pop.classList.toggle("hidden", isOpen);
+  document.getElementById("staffMenuScrim")?.classList.toggle("hidden", isOpen);
   document.getElementById("staffMenuToggleBtn")?.setAttribute("aria-expanded", String(!isOpen));
   document.getElementById("mobileStaffMenuBtn")?.setAttribute("aria-expanded", String(!isOpen));
 }
 
 document.getElementById("staffMenuToggleBtn")?.addEventListener("click", toggleStaffMenuPopover);
 document.getElementById("mobileStaffMenuBtn")?.addEventListener("click", toggleStaffMenuPopover);
+document.getElementById("staffMenuScrim")?.addEventListener("click", closeStaffMenuPopover);
+document.getElementById("staffMenuCloseBtn")?.addEventListener("click", closeStaffMenuPopover);
 document.addEventListener("click", (e) => {
   const pop = document.getElementById("staffMenuPopover");
   if (!pop || pop.classList.contains("hidden")) return;
-  if (!e.target.closest("#staffMenuWrap") && !e.target.closest("#mobileStaffMenuBtn")) {
+  if (
+    !e.target.closest("#staffMenuPopover") &&
+    !e.target.closest("#staffMenuToggleBtn") &&
+    !e.target.closest("#mobileStaffMenuBtn")
+  ) {
     closeStaffMenuPopover();
   }
 });
@@ -238,6 +250,7 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 
     const isStaffTab = STAFF_TABS.has(tab);
     document.getElementById("staffMenuToggleBtn")?.classList.toggle("has-active-tab", isStaffTab);
+    document.getElementById("mobileStaffMenuBtn")?.classList.toggle("has-active-tab", isStaffTab);
     document.getElementById("mobileStaffMenuBtn")?.classList.toggle("active", isStaffTab);
     closeStaffMenuPopover();
 
@@ -472,10 +485,52 @@ function getSchool(id) {
   return state.schoolsById.get(id) || state.schools.find((s) => s.id === id) || null;
 }
 
+const SCHOOL_AVATAR_PALETTE = [
+  { bg: "#dbeafe", fg: "#1e40af" },
+  { bg: "#cffafe", fg: "#155e75" },
+  { bg: "#d1fae5", fg: "#065f46" },
+  { bg: "#fef3c7", fg: "#92400e" },
+  { bg: "#fee2e2", fg: "#991b1b" },
+  { bg: "#ede9fe", fg: "#5b21b6" },
+  { bg: "#fce7f3", fg: "#9d174d" },
+  { bg: "#e0e7ff", fg: "#3730a3" },
+  { bg: "#ccfbf1", fg: "#115e59" },
+  { bg: "#ffedd5", fg: "#9a3412" },
+];
+
+function getSchoolMonogram(rawName) {
+  const cleaned = String(rawName || "")
+    .replace(/^(โรงเรียน|ร\.ร\.|รร\.)\s*/g, "")
+    .replace(/^บ้าน/g, "")
+    .trim();
+  const base = cleaned || String(rawName || "").trim();
+  if (!base) return "?";
+  const chars = [...base].filter((ch) => !/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E\s]/.test(ch));
+  const letters = chars.filter((ch) => !/[เแโใไ]/.test(ch));
+  const pick = letters.length >= 2 ? letters.slice(0, 2) : chars.slice(0, 2);
+  return pick.join("").toUpperCase() || "?";
+}
+
+function schoolAvatarHtml(sc, fallbackLabel) {
+  const name = sc ? sc.shortName || sc.name : "";
+  if (!name) {
+    return `<span class="school-avatar" style="background:var(--surface-alt);color:var(--muted);" aria-hidden="true">?</span>`;
+  }
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  const tone = SCHOOL_AVATAR_PALETTE[hash % SCHOOL_AVATAR_PALETTE.length];
+  const mono = getSchoolMonogram(name || fallbackLabel);
+  return `<span class="school-avatar" style="background:${tone.bg};color:${tone.fg};" aria-hidden="true">${esc(mono)}</span>`;
+}
+
 function matchOrderBadge(m) {
   const ord = m?.matchTime || "-";
-  const approx = m?.approxTime ? ` • 🕒 ${esc(m.approxTime)}` : "";
-  return `<span class="match-order-badge ${m?.status === "LIVE" ? "is-live" : ""}">🏷️ ${esc(ord)}${approx}</span>`;
+  const approx = m?.approxTime
+    ? ` • <svg class="ui-icon" style="width:12px;height:12px;" aria-hidden="true"><use href="#ic-clock"/></svg> ${esc(m.approxTime)}`
+    : "";
+  return `<span class="match-order-badge ${m?.status === "LIVE" ? "is-live" : ""}">${esc(ord)}${approx}</span>`;
 }
 
 function getReferee(id) {
@@ -492,9 +547,11 @@ function teamLabel(m, side) {
 }
 
 function statusBadge(status) {
-  if (status === "LIVE") return `<span class="badge badge-live">🔴 กำลังแข่ง LIVE</span>`;
-  if (status === "FINISHED") return `<span class="badge badge-finished">✅ จบการแข่งขัน</span>`;
-  return `<span class="badge badge-upcoming">🕒 รอแข่งขัน</span>`;
+  if (status === "LIVE") return `<span class="badge badge-live"><span class="live-badge-dot"></span> LIVE</span>`;
+  if (status === "FINISHED") {
+    return `<span class="badge badge-finished"><svg class="ui-icon" style="width:12px;height:12px;" aria-hidden="true"><use href="#ic-check"/></svg> จบแล้ว</span>`;
+  }
+  return `<span class="badge badge-upcoming"><svg class="ui-icon" style="width:12px;height:12px;" aria-hidden="true"><use href="#ic-clock"/></svg> รอแข่ง</span>`;
 }
 
 function populateSortedLevelOptions(selectEl, allLabel = "🎓 ทุกช่วงชั้น / รุ่น") {
@@ -1209,11 +1266,11 @@ function renderLiveDatePills() {
     return;
   }
   container.innerHTML =
-    `<button type="button" class="pill-btn ${state.liveSelectedDate === "ALL" ? "active" : ""}" data-date="ALL">📅 ทุกวัน</button>` +
+    `<button type="button" class="pill-btn ${state.liveSelectedDate === "ALL" ? "active" : ""}" data-date="ALL">ทุกวัน</button>` +
     dates
       .map((d) => {
         const label = d === todayStr ? `${formatShortThaiDate(d)} (วันนี้)` : formatShortThaiDate(d);
-        return `<button type="button" class="pill-btn ${state.liveSelectedDate === d ? "active" : ""}" data-date="${esc(d)}">📅 ${esc(label)}</button>`;
+        return `<button type="button" class="pill-btn ${state.liveSelectedDate === d ? "active" : ""}" data-date="${esc(d)}">${esc(label)}</button>`;
       })
       .join("");
 }
@@ -1225,7 +1282,9 @@ window.openLiveSchoolPicker = () => {
   if (searchEl) searchEl.value = "";
   renderLiveSchoolPickerList();
   modal.classList.remove("hidden");
-  searchEl?.focus();
+  if (!window.matchMedia?.("(pointer: coarse)")?.matches) {
+    searchEl?.focus();
+  }
 };
 
 function renderLiveSchoolPickerList() {
@@ -1448,10 +1507,22 @@ function renderLiveTab() {
   const finishedCount = dateAndSchoolMatches.filter((m) => m.status === "FINISHED").length;
 
   document.getElementById("liveStatsBar").innerHTML = `
-    <div class="stat-card is-clickable ${statusFilter === "LIVE" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('LIVE')" title="แตะเพื่อกรองเฉพาะคู่ที่กำลังแข่งสด"><div><div class="stat-lbl">กำลังแข่งขัน (LIVE)</div><div class="stat-val" style="color:#dc2626">${liveCount}</div></div><span>🔴</span></div>
-    <div class="stat-card is-clickable ${statusFilter === "UPCOMING" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('UPCOMING')" title="แตะเพื่อกรองเฉพาะคู่ที่รอแข่งขัน"><div><div class="stat-lbl">รอแข่งขัน</div><div class="stat-val" style="color:#d97706">${upcomingCount}</div></div><span>🕒</span></div>
-    <div class="stat-card is-clickable ${statusFilter === "FINISHED" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('FINISHED')" title="แตะเพื่อกรองเฉพาะคู่ที่แข่งจบแล้ว"><div><div class="stat-lbl">จบการแข่งขันแล้ว</div><div class="stat-val" style="color:#16a34a">${finishedCount}</div></div><span>✅</span></div>
-    <div class="stat-card is-clickable ${selectedSchool ? "is-active" : ""}" onclick="openLiveSchoolPicker()" title="แตะเพื่อเลือกดูเฉพาะโรงเรียนที่ต้องการ"><div><div class="stat-lbl">${selectedSchool ? "เฉพาะโรงเรียน (แตะเปลี่ยน)" : "โรงเรียนเข้าร่วม (แตะเลือก)"}</div><div class="stat-val" style="${selectedSchool ? "font-size:1.05rem;color:var(--primary);" : ""}">${selectedSchool ? esc(selectedSchool.shortName || selectedSchool.name) : state.schools.length}</div></div><span>🏫</span></div>
+    <div class="stat-card stat-card--live is-clickable ${statusFilter === "LIVE" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('LIVE')" title="แตะเพื่อกรองเฉพาะคู่ที่กำลังแข่งสด">
+      <div style="min-width:0;"><div class="stat-lbl">กำลังแข่ง LIVE</div><div class="stat-val" style="color:var(--danger);">${liveCount}</div></div>
+      <span class="stat-icon-badge" aria-hidden="true"><svg class="ui-icon"><use href="#ic-live"/></svg></span>
+    </div>
+    <div class="stat-card stat-card--upcoming is-clickable ${statusFilter === "UPCOMING" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('UPCOMING')" title="แตะเพื่อกรองเฉพาะคู่ที่รอแข่งขัน">
+      <div style="min-width:0;"><div class="stat-lbl">รอแข่งขัน</div><div class="stat-val" style="color:var(--warning);">${upcomingCount}</div></div>
+      <span class="stat-icon-badge" aria-hidden="true"><svg class="ui-icon"><use href="#ic-clock"/></svg></span>
+    </div>
+    <div class="stat-card stat-card--finished is-clickable ${statusFilter === "FINISHED" ? "is-active" : ""}" onclick="setLiveStatusQuickFilter('FINISHED')" title="แตะเพื่อกรองเฉพาะคู่ที่แข่งจบแล้ว">
+      <div style="min-width:0;"><div class="stat-lbl">จบการแข่งขัน</div><div class="stat-val" style="color:var(--success);">${finishedCount}</div></div>
+      <span class="stat-icon-badge" aria-hidden="true"><svg class="ui-icon"><use href="#ic-check"/></svg></span>
+    </div>
+    <div class="stat-card stat-card--all is-clickable ${selectedSchool ? "is-active" : ""}" onclick="openLiveSchoolPicker()" title="แตะเพื่อเลือกดูเฉพาะโรงเรียนที่ต้องการ">
+      <div style="min-width:0;"><div class="stat-lbl">${selectedSchool ? "กรองโรงเรียน (แตะเปลี่ยน)" : "โรงเรียนทั้งหมด"}</div><div class="stat-val" style="${selectedSchool ? "font-size:1rem;color:var(--primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" : ""}">${selectedSchool ? esc(selectedSchool.shortName || selectedSchool.name) : state.schools.length}</div></div>
+      <span class="stat-icon-badge" aria-hidden="true"><svg class="ui-icon"><use href="#ic-users"/></svg></span>
+    </div>
   `;
 
   const statusOrder = { LIVE: 0, UPCOMING: 1, FINISHED: 2 };
@@ -1556,12 +1627,13 @@ function renderLiveTab() {
         const isFinal = (m.stage || "").includes("ชิงชนะเลิศ");
         return `
         <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-            ${matchOrderBadge(m)}
+          <div class="match-top">
+            <div class="match-sport-wrap">
+              <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)}</span>
+              ${renderSportCategoryBadge(sp)}
+              <span class="match-stage-pill">${esc(m.stage)}</span>
+            </div>
             ${statusBadge(m.status)}
-          </div>
-          <div class="match-top" style="margin-bottom:8px;">
-            <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} ${renderSportCategoryBadge(sp)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
           </div>
           <div class="track-public-lanes">
             ${sortedLanes
@@ -1571,9 +1643,9 @@ function renderLiveTab() {
                 const dq = l.dqStatus || "OK";
                 const isSelectedSchoolLane = selectedSchoolId !== "ALL" && l.schoolId === selectedSchoolId;
                 const cls = dq !== "OK" ? "is-dq" : isFinal && l.rank >= 1 && l.rank <= 3 ? "is-winner" : l.qualified ? "is-qualified" : "";
-                const laneHighlightStyle = isSelectedSchoolLane ? ' style="border:2px solid #2563eb;background:#eff6ff;"' : "";
+                const laneHighlightStyle = isSelectedSchoolLane ? ' style="border:2px solid var(--primary);background:var(--primary-soft);"' : "";
                 let badge = `<span class="muted">ลู่ ${l.lane}</span>`;
-                if (dq === "DQ") badge = `<span class="badge" style="background:#fee2e2;color:#991b1b;">⚠️ ฟาวล์ (DQ)</span>`;
+                if (dq === "DQ") badge = `<span class="badge" style="background:#fee2e2;color:#991b1b;">⚠️ ฟาวล์</span>`;
                 else if (dq === "DNF") badge = `<span class="badge" style="background:#fef3c7;color:#92400e;">DNF</span>`;
                 else if (dq === "DNS") badge = `<span class="badge" style="background:#e2e8f0;color:#475569;">DNS</span>`;
                 else if (l.rank === 1) badge = `<span class="badge badge-finished">🥇 ที่ 1</span>`;
@@ -1584,83 +1656,100 @@ function renderLiveTab() {
                 <div class="track-public-lane ${cls}"${laneHighlightStyle}>
                   <div>
                     <strong>${isSelectedSchoolLane ? "⭐ " : ""}ลู่ ${l.lane}: ${esc(scName)}</strong>${l.athleteName ? ` <span class="muted">(${esc(l.athleteName)})</span>` : ""}
-                    ${dq !== "OK" && l.dqNote ? `<div style="font-size:0.75rem;color:#b91c1c;">เหตุผล: ${esc(l.dqNote)}</div>` : ""}
+                    ${dq !== "OK" && l.dqNote ? `<div style="font-size:0.75rem;color:var(--danger);">เหตุผล: ${esc(l.dqNote)}</div>` : ""}
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                    ${l.timeStr ? `<span style="font-weight:700;">⏱️ ${esc(l.timeStr)} วิ</span>` : ""}
+                    ${l.timeStr ? `<span style="font-weight:700;">${esc(l.timeStr)} วิ</span>` : ""}
                     ${badge}
-                    ${!isFinal && l.qualified && dq === "OK" ? `<span class="badge" style="background:#dcfce7;color:#166534;">✅ เข้ารอบ</span>` : ""}
+                    ${!isFinal && l.qualified && dq === "OK" ? `<span class="badge badge-finished">เข้ารอบ</span>` : ""}
                   </div>
                 </div>`;
               })
               .join("")}
           </div>
           <div class="match-footer">
-            <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(formatShortThaiDate(m.matchDate))} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
+            <div class="match-footer-left">
+              ${matchOrderBadge(m)}
+              <span class="match-venue-chip"><svg class="ui-icon" style="width:13px;height:13px;" aria-hidden="true"><use href="#ic-pin"/></svg> ${esc(m.venue || "ยังไม่ระบุสนาม")} · ${esc(formatShortThaiDate(m.matchDate))}</span>
+            </div>
             <span>${esc(m.periodInfo || `${lanes.length} ลู่วิ่ง`)}</span>
           </div>
           ${
             m.notes
-              ? `<div style="margin-top:6px;padding:5px 8px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;font-size:0.78rem;color:#92400e;">📝 ${esc(m.notes)}</div>`
+              ? `<div style="margin-top:6px;padding:5px 8px;background:var(--warning-soft);border:1px solid rgba(217,119,6,0.3);border-radius:7px;font-size:0.78rem;color:var(--warning);">📝 ${esc(m.notes)}</div>`
               : ""
           }
           ${
             m.lastUpdatedByName && m.status !== "UPCOMING"
-              ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">👤 บันทึกผลโดย: ${esc(m.lastUpdatedByName)}</div>`
+              ? `<div class="muted" style="font-size:0.74rem;margin-top:4px;">บันทึกผลโดย: ${esc(m.lastUpdatedByName)}</div>`
               : ""
           }
         </div>`;
       }
+      const scA = m.schoolAId ? getSchool(m.schoolAId) : null;
+      const scB = m.schoolBId ? getSchool(m.schoolBId) : null;
       const winA = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolAId;
       const winB = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolBId;
+      const loseA = m.status === "FINISHED" && winB;
+      const loseB = m.status === "FINISHED" && winA;
       const setMode = isMatchSetMode(m, sp);
       const setsArr = Array.isArray(m.sets) ? m.sets : [];
       const liveSetHtml =
         setMode && m.status === "LIVE"
-          ? `<div style="text-align:center;font-size:0.84rem;font-weight:700;color:#dc2626;margin-top:4px;">🔴 เซ็ตที่ ${m.curSetNum || setsArr.length + 1}: ${m.curSetPtsA ?? 0} - ${m.curSetPtsB ?? 0}</div>`
+          ? `<div style="text-align:center;font-size:0.82rem;font-weight:700;color:var(--danger);margin-top:4px;">เซ็ตที่ ${m.curSetNum || setsArr.length + 1}: ${m.curSetPtsA ?? 0} - ${m.curSetPtsB ?? 0}</div>`
           : "";
       const setHistoryHtml =
         setMode && setsArr.length > 0 && m.status !== "UPCOMING"
-          ? `<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+          ? `<div style="display:flex;justify-content:center;gap:5px;flex-wrap:wrap;margin-top:6px;">
               ${setsArr
-                .map(
-                  (s) =>
-                    `<span class="badge" style="background:#f1f5f9;color:#334155;font-size:0.74rem;">เซ็ต ${s.set}: ${s.ptsA}-${s.ptsB}</span>`
-                )
+                .map((s) => `<span class="badge" style="font-size:0.72rem;">เซ็ต ${s.set}: ${s.ptsA}-${s.ptsB}</span>`)
                 .join("")}
             </div>`
           : "";
       const notesHtml = m.notes
-        ? `<div style="margin-top:6px;padding:5px 8px;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;font-size:0.78rem;color:#92400e;">📝 ${esc(m.notes)}</div>`
+        ? `<div style="margin-top:6px;padding:5px 8px;background:var(--warning-soft);border:1px solid rgba(217,119,6,0.3);border-radius:7px;font-size:0.78rem;color:var(--warning);">📝 ${esc(m.notes)}</div>`
         : "";
+      const scoreBoxHtml =
+        m.status === "UPCOMING"
+          ? `<div class="match-score-box is-upcoming">
+              <span class="match-vs-pill">VS</span>
+              ${m.approxTime ? `<span class="match-vs-time">${esc(m.approxTime)}</span>` : ""}
+            </div>`
+          : `<div class="match-score-box ${m.status === "LIVE" ? "is-live" : "is-finished"}">
+              <span class="score-num ${winA ? "is-win" : ""}">${m.scoreA ?? 0}</span>
+              <span class="sep">:</span>
+              <span class="score-num ${winB ? "is-win" : ""}">${m.scoreB ?? 0}</span>
+            </div>`;
       return `
       <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-          ${matchOrderBadge(m)}
+        <div class="match-top">
+          <div class="match-sport-wrap">
+            <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)}</span>
+            ${renderSportCategoryBadge(sp)}
+            <span class="match-stage-pill">${esc(m.stage)}</span>
+          </div>
           ${statusBadge(m.status)}
         </div>
-        <div class="match-top" style="margin-bottom:8px;">
-          <span class="match-sport">${esc(sp.icon)} ${esc(sp.name)} ${renderSportCategoryBadge(sp)} • <span class="badge badge-info">${esc(m.stage)}</span></span>
-        </div>
         <div class="match-teams">
-          <div class="match-team ${winA ? "winner" : ""}">
+          <div class="match-team ${winA ? "winner is-winner" : ""} ${loseA ? "is-loser" : ""}">
+            ${schoolAvatarHtml(scA, teamLabel(m, "A"))}
             <div class="name">${esc(teamLabel(m, "A"))}</div>
-            ${winA ? `<span class="badge badge-finished">🏆 ชนะ</span>` : ""}
+            ${winA ? `<span class="badge badge-finished">ชนะ</span>` : ""}
           </div>
-          <div class="match-score-box">
-            <span>${m.status === "UPCOMING" ? "-" : m.scoreA ?? 0}</span>
-            <span class="sep">:</span>
-            <span>${m.status === "UPCOMING" ? "-" : m.scoreB ?? 0}</span>
-          </div>
-          <div class="match-team ${winB ? "winner" : ""}">
+          ${scoreBoxHtml}
+          <div class="match-team ${winB ? "winner is-winner" : ""} ${loseB ? "is-loser" : ""}">
+            ${schoolAvatarHtml(scB, teamLabel(m, "B"))}
             <div class="name">${esc(teamLabel(m, "B"))}</div>
-            ${winB ? `<span class="badge badge-finished">🏆 ชนะ</span>` : ""}
+            ${winB ? `<span class="badge badge-finished">ชนะ</span>` : ""}
           </div>
         </div>
         ${liveSetHtml}
         ${setHistoryHtml}
         <div class="match-footer">
-          <span>📍 ${esc(m.venue || "ยังไม่ระบุสนาม")} (${esc(formatShortThaiDate(m.matchDate))} ${esc(m.matchTime)}${m.approxTime ? ` • ${esc(m.approxTime)}` : ""})</span>
+          <div class="match-footer-left">
+            ${matchOrderBadge(m)}
+            <span class="match-venue-chip"><svg class="ui-icon" style="width:13px;height:13px;" aria-hidden="true"><use href="#ic-pin"/></svg> ${esc(m.venue || "ยังไม่ระบุสนาม")} · ${esc(formatShortThaiDate(m.matchDate))}</span>
+          </div>
           <span>${esc(m.periodInfo || sp.scoreUnit)}</span>
         </div>
         ${notesHtml}
@@ -1668,17 +1757,17 @@ function renderLiveTab() {
           m.status === "UPCOMING" && (m.checkedInA || m.checkedInB)
             ? `<div style="margin-top:6px;">${
                 m.checkedInA && m.checkedInB
-                  ? `<span class="badge" style="background:#dcfce7;color:#166534;">🟢 รายงานตัวครบ 2 ทีม พร้อมลงแข่ง</span>`
-                  : `<span class="badge" style="background:#fef3c7;color:#92400e;">⏳ รายงานตัวแล้ว: ${m.checkedInA ? esc(teamLabel(m, "A")) : esc(teamLabel(m, "B"))}</span>`
+                  ? `<span class="badge badge-finished">รายงานตัวครบ 2 ทีม</span>`
+                  : `<span class="badge badge-upcoming">รายงานตัวแล้ว: ${m.checkedInA ? esc(teamLabel(m, "A")) : esc(teamLabel(m, "B"))}</span>`
               }</div>`
             : ""
         }
         ${
           m.lastUpdatedByName && m.status !== "UPCOMING"
-            ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">${
+            ? `<div class="muted" style="font-size:0.74rem;margin-top:4px;">${
                 m.activeRefereeName && m.lastUpdatedByName !== m.activeRefereeName
-                  ? `🤝 ช่วยบันทึกคะแนนโดย: <strong>${esc(m.lastUpdatedByName)}</strong> (ผู้ตัดสินหลัก: ${esc(m.activeRefereeName)})`
-                  : `👤 บันทึกคะแนนโดย: ${esc(m.lastUpdatedByName)}`
+                  ? `ช่วยบันทึกคะแนนโดย: <strong>${esc(m.lastUpdatedByName)}</strong> (ผู้ตัดสินหลัก: ${esc(m.activeRefereeName)})`
+                  : `บันทึกคะแนนโดย: ${esc(m.lastUpdatedByName)}`
               }</div>`
             : ""
         }
@@ -1740,18 +1829,18 @@ function renderMedalTally() {
   const podiumEl = document.getElementById("medalPodiumGrid");
   if (podiumEl) {
     const top3 = rows.slice(0, 3);
-    const rankLabels = ["👑 อันดับ 1 (ผู้นำเหรียญรวม)", "🥈 อันดับ 2", "🥉 อันดับ 3"];
+    const rankLabels = ["👑 อันดับ 1 · ผู้นำเหรียญรวม", "🥈 อันดับ 2", "🥉 อันดับ 3"];
     podiumEl.innerHTML = top3.length
       ? top3
           .map(
             (r, idx) => `
         <div class="medal-podium-card rank-${idx + 1}">
           <div class="medal-podium-rank">${rankLabels[idx] || `#${r.rank}`}</div>
-          <div class="medal-podium-school">${esc(r.name)}</div>
+          <div class="medal-podium-school">${schoolAvatarHtml(getSchool(r.id), r.name)}<span>${esc(r.name)}</span></div>
           <div class="medal-podium-counts">
             <span style="color:#b45309;">🥇 ${r.gold}</span>
-            <span style="color:#475569;">🥈 ${r.silver}</span>
-            <span style="color:#9a3412;">🥉 ${r.bronze}</span>
+            <span style="color:#64748b;">🥈 ${r.silver}</span>
+            <span style="color:#c2410c;">🥉 ${r.bronze}</span>
             <span class="medal-podium-total">รวม ${r.gold + r.silver + r.bronze}</span>
           </div>
         </div>`
@@ -1762,20 +1851,37 @@ function renderMedalTally() {
 
   const q = (document.getElementById("medalSearchInput")?.value || "").trim().toLowerCase();
   const displayRows = q ? rows.filter((r) => (r.name || "").toLowerCase().includes(q)) : rows;
+  const maxMedals = Math.max(1, ...rows.map((r) => r.gold + r.silver + r.bronze));
 
   tbody.innerHTML = displayRows.length
     ? displayRows
-        .map(
-          (r) => `
+        .map((r) => {
+          const total = r.gold + r.silver + r.bronze;
+          const pctG = Math.round((r.gold / maxMedals) * 100);
+          const pctS = Math.round((r.silver / maxMedals) * 100);
+          const pctB = Math.round((r.bronze / maxMedals) * 100);
+          return `
       <tr>
-        <td><strong>#${r.rank}</strong></td>
-        <td><strong>${esc(r.name)}</strong></td>
-        <td style="text-align:center;font-weight:700;color:#b45309;">${r.gold}</td>
-        <td style="text-align:center;font-weight:700;color:#475569;">${r.silver}</td>
-        <td style="text-align:center;font-weight:700;color:#9a3412;">${r.bronze}</td>
-        <td style="text-align:center;font-weight:800;">${r.gold + r.silver + r.bronze}</td>
-      </tr>`
-        )
+        <td style="text-align:center;"><strong>#${r.rank}</strong></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:9px;">
+            ${schoolAvatarHtml(getSchool(r.id), r.name)}
+            <div style="min-width:0;flex:1;">
+              <strong>${esc(r.name)}</strong>
+              <div class="medal-share-bar" aria-hidden="true">
+                <span class="medal-share-g" style="width:${pctG}%;"></span>
+                <span class="medal-share-s" style="width:${pctS}%;"></span>
+                <span class="medal-share-b" style="width:${pctB}%;"></span>
+              </div>
+            </div>
+          </div>
+        </td>
+        <td style="text-align:center;font-weight:700;color:#b45309;" class="${r.gold ? "" : "medal-zero"}">${r.gold}</td>
+        <td style="text-align:center;font-weight:700;color:#64748b;" class="${r.silver ? "" : "medal-zero"}">${r.silver}</td>
+        <td style="text-align:center;font-weight:700;color:#c2410c;" class="${r.bronze ? "" : "medal-zero"}">${r.bronze}</td>
+        <td style="text-align:center;font-weight:800;">${total}</td>
+      </tr>`;
+        })
         .join("")
     : `<tr><td colspan="6" class="empty-state">${q ? "ไม่พบโรงเรียนที่ค้นหา" : "ยังไม่มีผลการแข่งขันรอบชิงชนะเลิศ / ชิงอันดับ 3"}</td></tr>`;
 
@@ -1825,7 +1931,7 @@ function toggleLiveSportExplorer(forceOpen) {
   exp.classList.toggle("hidden", !open);
   if (btn) {
     btn.setAttribute("aria-expanded", String(open));
-    btn.textContent = open ? "🎯 ซ่อนเลือกชนิดกีฬา ▴" : "🎯 เลือกชนิดกีฬา ▾";
+    btn.innerHTML = `<svg class="ui-icon" aria-hidden="true"><use href="#ic-filter"/></svg> ${open ? "ซ่อนกีฬา ▴" : "เลือกกีฬา ▾"}`;
   }
 }
 document.getElementById("liveToggleSportExplorerBtn")?.addEventListener("click", () => toggleLiveSportExplorer());
@@ -2081,28 +2187,29 @@ function renderScheduleTab() {
         .map((m) => {
           const sp = getSport(m.sportId);
           const datePrefix = state.selectedDate === "ALL" ? `<div class="muted" style="font-size:0.74rem;">${esc(m.matchDate)}</div>` : "";
+          const rowStateCls = m.status === "LIVE" ? "is-live" : m.status === "FINISHED" ? "is-finished" : "";
           if (m.matchType === "TRACK") {
             const filled = (m.lanes || []).filter((l) => l.schoolId || l.athleteName);
             const top1 = filled.find((l) => l.rank === 1 && (l.dqStatus || "OK") === "OK");
             const top1Name = top1 ? (getSchool(top1.schoolId)?.shortName || top1.athleteName || "-") : "";
             return `
-            <tr>
-              <td>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<br><span class="muted" style="font-size:0.78rem;">🕒 ${esc(m.approxTime)}</span>` : ""}</td>
-              <td>${esc(sp.icon)} ${esc(sp.name)}<br><span class="muted" style="font-size:0.75rem;">${esc(sp.category || "")}</span></td>
-              <td><span class="badge badge-info">${esc(m.stage)}</span></td>
-              <td>🏃‍♂️ แข่ง ${filled.length} ลู่วิ่ง</td>
-              <td>${esc(m.venue || "-")}</td>
-              <td>${m.status === "FINISHED" && top1Name ? `🥇 ${esc(top1Name)} ` : ""}${statusBadge(m.status)}</td>
+            <tr class="${rowStateCls}">
+              <td data-label="ลำดับคู่"><div>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<div class="muted" style="font-size:0.76rem;">${esc(m.approxTime)}</div>` : ""}</div></td>
+              <td data-label="ชนิดกีฬา"><div>${esc(sp.icon)} ${esc(sp.name)}${sp.category ? `<div class="muted" style="font-size:0.75rem;">${esc(sp.category)}</div>` : ""}</div></td>
+              <td data-label="รอบ / สาย"><span class="badge badge-info">${esc(m.stage)}</span></td>
+              <td data-label="คู่การแข่งขัน">🏃‍♂️ แข่ง ${filled.length} ลู่วิ่ง</td>
+              <td data-label="สนาม">${esc(m.venue || "-")}</td>
+              <td data-label="ผล / สถานะ">${m.status === "FINISHED" && top1Name ? `🥇 ${esc(top1Name)} ` : ""}${statusBadge(m.status)}</td>
             </tr>`;
           }
           return `
-          <tr>
-            <td>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<br><span class="muted" style="font-size:0.78rem;">🕒 ${esc(m.approxTime)}</span>` : ""}</td>
-            <td>${esc(sp.icon)} ${esc(sp.name)}<br><span class="muted" style="font-size:0.75rem;">${esc(sp.category || "")}</span></td>
-            <td><span class="badge badge-info">${esc(m.stage)}</span></td>
-            <td><strong>${esc(teamLabel(m, "A"))}</strong> vs <strong>${esc(teamLabel(m, "B"))}</strong></td>
-            <td>${esc(m.venue || "-")}</td>
-            <td>${m.status === "UPCOMING" ? statusBadge("UPCOMING") : `<strong>${m.scoreA} - ${m.scoreB}</strong>${m.walkover ? ` <span class="badge" style="background:#fef3c7;color:#92400e;">W.O.</span>` : ""} ${statusBadge(m.status)}`}</td>
+          <tr class="${rowStateCls}">
+            <td data-label="ลำดับคู่"><div>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<div class="muted" style="font-size:0.76rem;">${esc(m.approxTime)}</div>` : ""}</div></td>
+            <td data-label="ชนิดกีฬา"><div>${esc(sp.icon)} ${esc(sp.name)}${sp.category ? `<div class="muted" style="font-size:0.75rem;">${esc(sp.category)}</div>` : ""}</div></td>
+            <td data-label="รอบ / สาย"><span class="badge badge-info">${esc(m.stage)}</span></td>
+            <td data-label="คู่การแข่งขัน"><strong>${esc(teamLabel(m, "A"))}</strong> <span class="muted">vs</span> <strong>${esc(teamLabel(m, "B"))}</strong></td>
+            <td data-label="สนาม">${esc(m.venue || "-")}</td>
+            <td data-label="ผล / สถานะ">${m.status === "UPCOMING" ? statusBadge("UPCOMING") : `<strong>${m.scoreA} - ${m.scoreB}</strong>${m.walkover ? ` <span class="badge badge-upcoming">W.O.</span>` : ""} ${statusBadge(m.status)}`}</td>
           </tr>`;
         })
         .join("")
@@ -2379,11 +2486,11 @@ function updateAuthUI() {
   document.getElementById("staffChatFab")?.classList.toggle("hidden", !isStaff);
   if (!isStaff) document.getElementById("staffChatModal")?.classList.add("hidden");
 
-  const staffMenuBtn = document.getElementById("staffMenuToggleBtn");
-  if (staffMenuBtn) {
-    const roleLbl = role === "admin" ? "⚙️ แอดมิน ▾" : role === "referee" ? "🧑‍⚖️ กรรมการ ▾" : role === "school" ? "🏫 โรงเรียน ▾" : "🔐 เจ้าหน้าที่ ▾";
-    staffMenuBtn.textContent = roleLbl;
-  }
+  const roleShortLbl = role === "admin" ? "แอดมิน" : role === "referee" ? "กรรมการ" : role === "school" ? "โรงเรียน" : "เจ้าหน้าที่";
+  const staffMenuLabelEl = document.getElementById("staffMenuLabel");
+  if (staffMenuLabelEl) staffMenuLabelEl.textContent = roleShortLbl;
+  const mobileStaffMenuLabelEl = document.getElementById("mobileStaffMenuLabel");
+  if (mobileStaffMenuLabelEl) mobileStaffMenuLabelEl.textContent = roleShortLbl;
 
   // Referee UI
   document.getElementById("refLoginBox").classList.toggle("hidden", role === "referee" || role === "admin");
@@ -3235,6 +3342,7 @@ window.selectRefMatch = async (matchId) => {
   }
 
   state.selectedMatchId = matchId;
+  document.getElementById("refWorkspaceGrid")?.classList.add("is-scoring-active");
   document.getElementById("refNoMatchSelected").classList.add("hidden");
   document.getElementById("refActiveConsole").classList.remove("hidden");
   const sp = getSport(m.sportId);
@@ -3309,6 +3417,12 @@ function syncActiveRefConsole(matchObj) {
     toggleHeaderBtn.textContent = setMode ? "🏐 โหมดเซ็ต: เปิด" : "⚽ โหมดปกติ (นับรวม)";
     toggleHeaderBtn.className = `btn btn-sm ${setMode ? "btn-primary" : "btn-outline"}`;
     toggleHeaderBtn.classList.toggle("hidden", m.matchType === "TRACK");
+  }
+
+  const scoreboardConsoleEl = document.getElementById("refScoreboardConsole");
+  if (scoreboardConsoleEl) {
+    const isMultiPointSport = /บาส|basket/i.test(`${sp.name || ""} ${sp.category || ""}`);
+    scoreboardConsoleEl.classList.toggle("hide-extra-scores", !isMultiPointSport);
   }
 
   const isLockedByOther = m.status === "LIVE" && m.activeRefereeId && curRef.id && m.activeRefereeId !== curRef.id;
@@ -3606,6 +3720,9 @@ window.adjustScore = (side, delta) => {
   const el = document.getElementById(side === "A" ? "consoleScoreA" : "consoleScoreB");
   const nextVal = Math.max(0, Number(el.textContent) + delta);
   el.textContent = nextVal;
+  el.classList.remove("is-tick");
+  void el.offsetWidth;
+  el.classList.add("is-tick");
 
   const sp = getSport(m.sportId);
   const setMode = isMatchSetMode(m, sp);
@@ -4055,11 +4172,12 @@ window.resetMatchToUpcoming = async () => {
 
 window.closeRefConsole = () => {
   state.selectedMatchId = null;
+  document.getElementById("refWorkspaceGrid")?.classList.remove("is-scoring-active");
   document.getElementById("refActiveConsole").classList.add("hidden");
   document.getElementById("refNoMatchSelected").classList.remove("hidden");
   renderRefMatchList();
   if (window.innerWidth <= 900) {
-    document.getElementById("refMatchList")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 };
 
@@ -7299,9 +7417,9 @@ function renderContactsTab() {
           .map(
             (c) => `
       <tr>
-        <td><strong>${esc(c.name)}</strong><br><span class="muted" style="font-size:0.78rem;">${esc(c.roleTitle || "")}${c.note ? " • " + esc(c.note) : ""}</span></td>
-        <td><strong>${esc(c.phone)}</strong>${c.lineId ? `<br><span class="muted" style="font-size:0.78rem;">LINE: ${esc(c.lineId)}</span>` : ""}</td>
-        <td><a class="btn btn-primary btn-sm" href="tel:${esc(c.phone)}">📞 โทร</a></td>
+        <td data-label="ชื่อ / หน้าที่"><div><strong>${esc(c.name)}</strong>${c.roleTitle || c.note ? `<div class="muted" style="font-size:0.78rem;">${esc(c.roleTitle || "")}${c.note ? " • " + esc(c.note) : ""}</div>` : ""}</div></td>
+        <td data-label="เบอร์โทร / LINE"><div><strong>${esc(c.phone)}</strong>${c.lineId ? `<div class="muted" style="font-size:0.78rem;">LINE: ${esc(c.lineId)}</div>` : ""}</div></td>
+        <td data-label="ติดต่อ"><a class="btn btn-primary btn-sm" href="tel:${esc(c.phone)}">📞 โทร</a></td>
       </tr>`
           )
           .join("")
@@ -7351,11 +7469,12 @@ function renderContactsTab() {
                   )
                   .join("")
               : `<span class="muted">-</span>`;
+            const showFullNameSub = s.name && s.shortName && s.name.trim() !== s.shortName.trim();
             return `
       <tr>
-        <td><strong>${esc(s.shortName)}</strong><br><span class="muted" style="font-size:0.78rem;">${esc(s.name)}</span></td>
-        <td>${namesHtml}</td>
-        <td>${phonesHtml}</td>
+        <td data-label="โรงเรียน"><div><strong>${esc(s.shortName || s.name)}</strong>${showFullNameSub ? `<div class="muted" style="font-size:0.78rem;">${esc(s.name)}</div>` : ""}</div></td>
+        <td data-label="ผู้ประสานงาน"><div>${namesHtml}</div></td>
+        <td data-label="ติดต่อ"><div>${phonesHtml}</div></td>
       </tr>`;
           })
           .join("")
@@ -7373,11 +7492,11 @@ function renderContactsTab() {
             const sc = getSchool(c.schoolId);
             return `
           <tr>
-            <td>${esc(disp.icon)} <strong>${esc(disp.title)}</strong><br><span class="muted" style="font-size:0.76rem;">${esc(disp.subtitle)}</span></td>
-            <td><strong>${esc(sc ? sc.shortName : "-")}</strong></td>
-            <td>${esc(c.name)}</td>
-            <td><strong>${esc(c.phone)}</strong>${c.lineId ? `<br><span class="muted" style="font-size:0.76rem;">LINE: ${esc(c.lineId)}</span>` : ""}</td>
-            <td><a class="btn btn-primary btn-sm" href="tel:${esc(c.phone)}">📞 โทร</a></td>
+            <td data-label="ชนิดกีฬา"><div>${esc(disp.icon)} <strong>${esc(disp.title)}</strong>${disp.subtitle ? `<div class="muted" style="font-size:0.76rem;">${esc(disp.subtitle)}</div>` : ""}</div></td>
+            <td data-label="โรงเรียน"><strong>${esc(sc ? sc.shortName : "-")}</strong></td>
+            <td data-label="ครูผู้ดูแล">${esc(c.name)}</td>
+            <td data-label="เบอร์โทร / LINE"><div><strong>${esc(c.phone)}</strong>${c.lineId ? `<div class="muted" style="font-size:0.76rem;">LINE: ${esc(c.lineId)}</div>` : ""}</div></td>
+            <td data-label="ติดต่อ"><a class="btn btn-primary btn-sm" href="tel:${esc(c.phone)}">📞 โทร</a></td>
           </tr>`;
           })
           .join("")
@@ -7739,30 +7858,32 @@ function renderRefTrackConsole(m, blockControls, lockedByOther) {
       const rowCls = dq !== "OK" ? "is-dq" : l.qualified ? "is-qualified" : "";
       return `
       <tr class="track-lane-row ${rowCls}" data-lane="${l.lane}">
-        <td><span class="track-lane-badge">${l.lane}</span></td>
-        <td>
+        <td data-label="ลู่วิ่ง"><span class="track-lane-badge">${l.lane}</span></td>
+        <td data-label="โรงเรียน / นักกีฬา">
           <strong>${esc(scName)}</strong>
-          <input type="text" class="text-input ref-lane-athlete" data-lane="${l.lane}" value="${esc(l.athleteName || "")}" placeholder="ชื่อนักกีฬา/ทีม" style="margin-top:4px;padding:4px 8px;font-size:0.78rem;" ${blockControls ? "disabled" : ""} />
+          <input type="text" class="text-input ref-lane-athlete" data-lane="${l.lane}" value="${esc(l.athleteName || "")}" placeholder="ชื่อนักกีฬา/ทีม" style="margin-top:4px;" ${blockControls ? "disabled" : ""} />
         </td>
-        <td>
-          <input type="text" class="text-input ref-lane-time" data-lane="${l.lane}" value="${esc(l.timeStr || "")}" placeholder="เช่น 11.45" style="padding:5px 7px;font-size:0.82rem;" ${blockControls || dq !== "OK" ? "disabled" : ""} />
+        <td data-label="เวลา (วินาที)">
+          <input type="text" inputmode="decimal" class="text-input ref-lane-time" data-lane="${l.lane}" value="${esc(l.timeStr || "")}" placeholder="เช่น 11.45" ${blockControls || dq !== "OK" ? "disabled" : ""} />
         </td>
-        <td>
-          <select class="select-input ref-lane-rank" data-lane="${l.lane}" style="padding:5px 6px;font-size:0.82rem;" ${blockControls || dq !== "OK" ? "disabled" : ""}>
+        <td data-label="อันดับ">
+          <select class="select-input ref-lane-rank" data-lane="${l.lane}" ${blockControls || dq !== "OK" ? "disabled" : ""}>
             ${rankOptions.join("")}
           </select>
         </td>
-        <td>
-          <select class="select-input ref-lane-dq" data-lane="${l.lane}" style="padding:5px 6px;font-size:0.8rem;" ${blockControls ? "disabled" : ""}>
+        <td data-label="สถานะ">
+          <select class="select-input ref-lane-dq" data-lane="${l.lane}" ${blockControls ? "disabled" : ""}>
             <option value="OK">ปกติ</option>
             <option value="DQ">⚠️ ฟาวล์ (DQ)</option>
             <option value="DNF">DNF (ไม่จบ)</option>
             <option value="DNS">DNS (ไม่มา)</option>
           </select>
-          <input type="text" class="text-input ref-lane-dqnote ${dq === "OK" ? "hidden" : ""}" data-lane="${l.lane}" value="${esc(l.dqNote || "")}" placeholder="เหตุผลฟาวล์..." style="margin-top:4px;padding:3px 6px;font-size:0.74rem;" ${blockControls ? "disabled" : ""} />
+          <input type="text" class="text-input ref-lane-dqnote ${dq === "OK" ? "hidden" : ""}" data-lane="${l.lane}" value="${esc(l.dqNote || "")}" placeholder="เหตุผลฟาวล์..." style="margin-top:4px;" ${blockControls ? "disabled" : ""} />
         </td>
-        <td style="text-align:center;">
-          <input type="checkbox" class="ref-lane-qual" data-lane="${l.lane}" ${l.qualified && dq === "OK" && !isFinal ? "checked" : ""} ${blockControls || isFinal || dq !== "OK" ? "disabled" : ""} />
+        <td data-label="เข้ารอบ" style="text-align:center;">
+          <label class="track-qualify-tap">
+            <input type="checkbox" class="ref-lane-qual" data-lane="${l.lane}" ${l.qualified && dq === "OK" && !isFinal ? "checked" : ""} ${blockControls || isFinal || dq !== "OK" ? "disabled" : ""} />
+          </label>
         </td>
       </tr>`;
     })
@@ -8135,7 +8256,7 @@ window.openNotifMatch = (matchId) => {
   const statusSel = document.getElementById("liveStatusFilter");
   if (sportSel && sportSel.value !== "ALL") sportSel.value = "ALL";
   if (statusSel && statusSel.value !== "ALL" && statusSel.value !== "FINISHED") statusSel.value = "ALL";
-  renderLiveMatches();
+  renderLiveTab();
 
   setTimeout(() => {
     const card = document.getElementById(`match-card-${matchId}`);
@@ -8151,7 +8272,10 @@ document.getElementById("notifBellBtn")?.addEventListener("click", (e) => {
   e.stopPropagation();
   const pop = document.getElementById("notifPopover");
   if (!pop) return;
-  pop.classList.toggle("hidden");
+  const willOpen = pop.classList.contains("hidden");
+  if (willOpen) closeStaffMenuPopover();
+  pop.classList.toggle("hidden", !willOpen);
+  document.getElementById("notifBellBtn")?.setAttribute("aria-expanded", String(willOpen));
 });
 
 document.getElementById("notifClearUnreadBtn")?.addEventListener("click", (e) => {
@@ -8165,6 +8289,7 @@ document.addEventListener("click", (e) => {
   const pop = document.getElementById("notifPopover");
   if (wrapper && pop && !pop.classList.contains("hidden") && !wrapper.contains(e.target)) {
     pop.classList.add("hidden");
+    document.getElementById("notifBellBtn")?.setAttribute("aria-expanded", "false");
   }
 });
 
@@ -10503,6 +10628,100 @@ document.getElementById("admBulkSchedConfirmBtn")?.addEventListener("click", asy
     if (progEl) progEl.textContent = "";
   }
 });
+
+// ==================== 3-MODE THEME ENGINE (LIGHT / DARK / OUTDOOR) ====================
+const THEME_STORAGE_KEY = "sportscore_theme_v1";
+const THEME_MODES = ["light", "dark", "outdoor"];
+let _prevNonOutdoorTheme = "light";
+
+function applyAppTheme(mode, announce = false) {
+  const valid = THEME_MODES.includes(mode) ? mode : "light";
+  if (valid !== "outdoor") _prevNonOutdoorTheme = valid;
+  if (valid === "light") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", valid);
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, valid);
+  } catch (_) {}
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", valid === "dark" ? "#090e1c" : valid === "outdoor" ? "#000000" : "#0f172a");
+  }
+
+  const toggleBtn = document.getElementById("themeToggleBtn");
+  const iconEl = document.getElementById("themeToggleIcon");
+  if (toggleBtn && iconEl) {
+    toggleBtn.classList.toggle("is-outdoor-active", valid === "outdoor");
+    if (valid === "dark") {
+      iconEl.innerHTML = `<svg class="ui-icon" aria-hidden="true"><use href="#ic-moon"/></svg>`;
+      toggleBtn.title = "โหมดมืด (แตะเพื่อสลับเป็นโหมดกลางแดดจัด)";
+    } else if (valid === "outdoor") {
+      iconEl.innerHTML = `<svg class="ui-icon" aria-hidden="true"><use href="#ic-sun"/></svg>`;
+      toggleBtn.title = "โหมดกลางแดดจัด (แตะเพื่อกลับโหมดสว่าง)";
+    } else {
+      iconEl.innerHTML = `<svg class="ui-icon" aria-hidden="true"><use href="#ic-sun"/></svg>`;
+      toggleBtn.title = "โหมดสว่าง (แตะเพื่อสลับเป็นโหมดมืด / กลางแดดจัด)";
+    }
+  }
+
+  const refOutdoorBtn = document.getElementById("refOutdoorThemeBtn");
+  if (refOutdoorBtn) {
+    const isOut = valid === "outdoor";
+    refOutdoorBtn.className = `btn btn-sm ${isOut ? "btn-warning" : "btn-outline"}`;
+    refOutdoorBtn.textContent = isOut ? "☀️ กลางแดดจัด: เปิด" : "☀️ โหมดกลางแดด";
+  }
+
+  if (announce) {
+    const labelMap = {
+      light: "☀️ สลับเป็นโหมดสว่างแล้ว",
+      dark: "🌙 สลับเป็นโหมดมืดแล้ว",
+      outdoor: "😎 เปิดโหมดกลางแดดจัด (คมชัดพิเศษสำหรับกลางแจ้ง)",
+    };
+    showToast(labelMap[valid] || "", "info");
+  }
+}
+
+(function initThemeAndMobileErgonomics() {
+  let saved = "light";
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY) || "light";
+  } catch (_) {}
+  applyAppTheme(saved, false);
+
+  document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "light";
+    const next = THEME_MODES[(THEME_MODES.indexOf(cur) + 1) % THEME_MODES.length];
+    applyAppTheme(next, true);
+  });
+
+  document.getElementById("refOutdoorThemeBtn")?.addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "light";
+    applyAppTheme(cur === "outdoor" ? _prevNonOutdoorTheme : "outdoor", true);
+  });
+
+  document.getElementById("refFocusModeBtn")?.addEventListener("click", () => {
+    const grid = document.getElementById("refWorkspaceGrid");
+    const btn = document.getElementById("refFocusModeBtn");
+    if (!grid || !btn) return;
+    const isFocus = grid.classList.toggle("is-focus-mode");
+    btn.className = `btn btn-sm ref-focus-btn ${isFocus ? "btn-primary" : "btn-outline"}`;
+    btn.textContent = isFocus ? "⤡ แสดงรายการคู่" : "⛶ เต็มจอ";
+  });
+
+  document.querySelectorAll("[data-toggle-explorer]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-toggle-explorer");
+      const target = targetId ? document.getElementById(targetId) : null;
+      if (!target) return;
+      const expanded = target.classList.toggle("is-expanded");
+      btn.setAttribute("aria-expanded", String(expanded));
+      btn.textContent = expanded ? "ซ่อนกีฬา ▴" : "เลือกกีฬา ▾";
+    });
+  });
+})();
 
 // ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
 initGlobalModalA11y([

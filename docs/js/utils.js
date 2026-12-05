@@ -61,7 +61,9 @@ export function initGlobalModalA11y(modalIds = []) {
     const staffDropdown = document.getElementById("staffMenuPopover");
     if (staffDropdown && !staffDropdown.classList.contains("hidden")) {
       staffDropdown.classList.add("hidden");
+      document.getElementById("staffMenuScrim")?.classList.add("hidden");
       document.getElementById("staffMenuToggleBtn")?.setAttribute("aria-expanded", "false");
+      document.getElementById("mobileStaffMenuBtn")?.setAttribute("aria-expanded", "false");
       return;
     }
     const notifPop = document.getElementById("notifPopover");
@@ -108,9 +110,25 @@ export function renderSkeletonCards(count = 6) {
     .map(
       () => `
     <div class="skeleton-card" aria-hidden="true">
-      <div class="skeleton-line" style="width:45%;height:14px;"></div>
-      <div class="skeleton-line" style="width:85%;height:22px;margin-top:12px;"></div>
-      <div class="skeleton-line" style="width:65%;height:14px;margin-top:10px;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="skeleton-line" style="width:52%;height:13px;"></div>
+        <div class="skeleton-line" style="width:66px;height:20px;border-radius:999px;"></div>
+      </div>
+      <div class="skeleton-match-row">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:7px;">
+          <div class="skeleton-line" style="width:34px;height:34px;border-radius:10px;"></div>
+          <div class="skeleton-line" style="width:82%;height:13px;"></div>
+        </div>
+        <div class="skeleton-line" style="width:72px;height:38px;border-radius:12px;"></div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:7px;">
+          <div class="skeleton-line" style="width:34px;height:34px;border-radius:10px;"></div>
+          <div class="skeleton-line" style="width:82%;height:13px;"></div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div class="skeleton-line" style="width:45%;height:12px;"></div>
+        <div class="skeleton-line" style="width:24%;height:12px;"></div>
+      </div>
     </div>`
     )
     .join("");
