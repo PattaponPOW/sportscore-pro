@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261205d" />
+  <link rel="stylesheet" href="./styles.css?v=20261205e" />
 </head>
 
 <body>
@@ -157,7 +157,10 @@
 
       <div class="live-toolbar-card">
         <div class="live-toolbar-row">
-          <input type="search" id="liveSearchInput" class="text-input live-search-input" placeholder="ค้นหาโรงเรียน / นักกีฬา / สนาม..." aria-label="ค้นหาโรงเรียน นักกีฬา หรือสนาม" />
+          <input type="search" id="liveSearchInput" class="text-input live-search-input" placeholder="ค้นหาทีมที่แข่ง / นักกีฬา / กีฬา / สาย..." aria-label="ค้นหาทีมที่แข่ง นักกีฬา กีฬา หรือสาย" />
+          <select id="liveVenueFilter" class="select-input live-status-select" aria-label="กรองตามสนามแข่งขัน">
+            <option value="ALL">📍 ทุกสนาม</option>
+          </select>
           <select id="liveStatusFilter" class="select-input live-status-select" aria-label="กรองสถานะการแข่งขัน">
             <option value="ALL">ทุกสถานะ</option>
             <option value="LIVE">กำลังแข่ง (LIVE)</option>
@@ -301,18 +304,42 @@
             <button type="button" class="btn btn-outline btn-sm mobile-explorer-toggle" data-toggle-explorer="schedDailySportCardExplorer">เลือกกีฬา ▾</button>
           </div>
           <div id="schedDailySportCardExplorer" class="sport-card-explorer mobile-collapsible" style="margin-bottom:10px;"></div>
-          <div class="filter-flex-row" style="margin-bottom:12px;">
-            <select id="schedDailyGenderFilter" class="select-input">
-              <option value="ALL">ทุกเพศ</option>
-              <option value="ชาย">ชาย</option>
-              <option value="หญิง">หญิง</option>
-              <option value="ผสม">ผสม/รวม</option>
-            </select>
-            <select id="schedDailySportFilter" class="select-input">
-              <option value="ALL">ทุกชนิดกีฬา</option>
-            </select>
-            <input type="search" id="schedDailySearch" class="text-input filter-grow" placeholder="ค้นหาโรงเรียน / สนาม / สาย..." aria-label="ค้นหาในตารางแข่งรายวัน" />
-            <button type="button" class="btn btn-primary btn-sm" id="printDailyScheduleBtn" style="white-space:nowrap;">🖨️ พิมพ์ตาราง</button>
+          <div class="sched-filter-bar" style="margin-bottom:10px;">
+            <div class="sched-filter-selects">
+              <select id="schedDailySchoolFilter" class="select-input" aria-label="กรองเฉพาะโรงเรียนที่ลงแข่ง">
+                <option value="ALL">🏫 ทุกโรงเรียน (ทีมที่แข่ง)</option>
+              </select>
+              <select id="schedDailyVenueFilter" class="select-input" aria-label="กรองตามสนามแข่งขัน">
+                <option value="ALL">📍 ทุกสนามแข่งขัน</option>
+              </select>
+              <select id="schedDailyGenderFilter" class="select-input" aria-label="กรองตามเพศ">
+                <option value="ALL">ทุกเพศ</option>
+                <option value="ชาย">ชาย</option>
+                <option value="หญิง">หญิง</option>
+                <option value="ผสม">ผสม/รวม</option>
+              </select>
+              <select id="schedDailySportFilter" class="select-input" aria-label="กรองตามชนิดกีฬา">
+                <option value="ALL">ทุกชนิดกีฬา</option>
+              </select>
+            </div>
+            <div class="sched-filter-search-row">
+              <div class="composite-search-box">
+                <select id="schedDailySearchScope" class="search-scope-select" aria-label="ขอบเขตการค้นหา">
+                  <option value="TEAM" selected>เฉพาะทีม/กีฬา</option>
+                  <option value="VENUE">เฉพาะสนาม</option>
+                  <option value="ALL">ทั้งหมด</option>
+                </select>
+                <input type="search" id="schedDailySearch" class="composite-search-input" placeholder="ค้นหาชื่อทีมที่แข่ง / กีฬา / สาย / คู่ที่..." aria-label="ค้นหาในตารางแข่งรายวัน" />
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="schedDailyResetBtn" title="ล้างตัวกรองตารางแข่งทั้งหมด" style="white-space:nowrap;">
+                <svg class="ui-icon" aria-hidden="true"><use href="#ic-reset"/></svg> ล้าง
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" id="printDailyScheduleBtn" style="white-space:nowrap;">🖨️ พิมพ์ตาราง</button>
+            </div>
+            <div id="schedDailyResultBar" class="sched-result-bar">
+              <span id="schedDailyResultCount" class="result-count-pill">แสดง 0 คู่</span>
+              <div id="schedDailyActiveChips" class="active-filter-chips"></div>
+            </div>
           </div>
           <div id="schedVenueLiveBanner" class="live-ticker-strip" style="margin-bottom:10px;"></div>
           <div class="table-wrap">
@@ -2309,7 +2336,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261205d"></script>
+  <script type="module" src="./app.js?v=20261205e"></script>
 </body>
 
 </html>

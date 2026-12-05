@@ -39,8 +39,8 @@ import {
   initGlobalErrorBoundary,
   renderSkeletonCards,
   renderSkeletonRows,
-} from "./js/utils.js?v=20261205d";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205d";
+} from "./js/utils.js?v=20261205e";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205e";
 
 // ==================== STATE ====================
 const state = {
@@ -1482,11 +1482,54 @@ function renderLiveSportDrilldownPills(dateAndSchoolMatches) {
     </div>`;
 }
 
+function normalizeVenueKey(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  return s
+    .replace(/สนามที่\s*/g, "สนาม ")
+    .replace(/[()]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function populateVenueFilterSelect(selectEl, allLabel = "📍 ทุกสนาม") {
+  if (!selectEl) return;
+  const prev = selectEl.value || "ALL";
+  const venueMap = new Map();
+  (state.matches || []).forEach((m) => {
+    const key = normalizeVenueKey(m.venue);
+    if (!key || venueMap.has(key)) return;
+    venueMap.set(key, key);
+  });
+  const sorted = [...venueMap.keys()].sort((a, b) => a.localeCompare(b, "th", { numeric: true }));
+  selectEl.innerHTML =
+    `<option value="ALL">${allLabel}</option>` +
+    sorted.map((v) => `<option value="${esc(v)}">📍 ${esc(v)}</option>`).join("");
+  selectEl.value = venueMap.has(prev) ? prev : "ALL";
+}
+
+function populateSchedDailySchoolOptions() {
+  const sel = document.getElementById("schedDailySchoolFilter");
+  if (!sel) return;
+  const prev = sel.value || "ALL";
+  const sorted = [...(state.schools || [])].sort((a, b) =>
+    (a.shortName || a.name || "").localeCompare(b.shortName || b.name || "", "th")
+  );
+  sel.innerHTML =
+    `<option value="ALL">🏫 ทุกโรงเรียน (ทีมที่แข่ง)</option>` +
+    sorted
+      .map((s) => `<option value="${esc(s.id)}">🏫 ${esc(s.shortName || s.name)}</option>`)
+      .join("");
+  sel.value = sorted.some((s) => s.id === prev) ? prev : "ALL";
+}
+
 function renderLiveTab() {
   renderLiveDatePills();
+  populateVenueFilterSelect(document.getElementById("liveVenueFilter"), "📍 ทุกสนาม");
   const sportFilter = document.getElementById("liveSportFilter").value;
   const genderFilter = document.getElementById("liveGenderFilter")?.value || "ALL";
   const statusFilter = document.getElementById("liveStatusFilter").value;
+  const venueFilter = document.getElementById("liveVenueFilter")?.value || "ALL";
   const searchQuery = (document.getElementById("liveSearchInput")?.value || "").trim().toLowerCase();
   const selectedDate = state.liveSelectedDate || "ALL";
   const selectedSchoolId = state.liveSelectedSchoolId || "ALL";
@@ -1537,6 +1580,7 @@ function renderLiveTab() {
       if (!matchesSportGender(sp, genderFilter)) return false;
       if (sportFilter !== "ALL" && m.sportId !== sportFilter) return false;
       if (statusFilter !== "ALL" && m.status !== statusFilter) return false;
+      if (venueFilter !== "ALL" && normalizeVenueKey(m.venue) !== venueFilter) return false;
       if (searchQuery) {
         const sp = getSport(m.sportId);
         const scA = m.schoolAId ? getSchool(m.schoolAId) : null;
@@ -1550,7 +1594,7 @@ function renderLiveTab() {
                 })
                 .join(" ")
             : "";
-        const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${scA?.name || ""} ${scB?.name || ""} ${sp.name || ""} ${m.stage || ""} ${m.venue || ""} ${m.matchTime || ""} ${laneText}`.toLowerCase();
+        const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${scA?.name || ""} ${scB?.name || ""} ${sp.name || ""} ${sp.category || ""} ${m.stage || ""} ${m.matchTime || ""} ${laneText}`.toLowerCase();
         if (!hay.includes(searchQuery)) return false;
       }
       return true;
@@ -1917,6 +1961,10 @@ document.getElementById("liveStatusFilter").addEventListener("change", () => {
   state.liveVisibleLimit = 60;
   renderLiveTab();
 });
+document.getElementById("liveVenueFilter")?.addEventListener("change", () => {
+  state.liveVisibleLimit = 60;
+  renderLiveTab();
+});
 document.getElementById("liveSearchInput")?.addEventListener("input", debouncedLiveSearch);
 document.getElementById("liveLoadMoreBtn")?.addEventListener("click", () => {
   state.liveVisibleLimit = (state.liveVisibleLimit || 60) + 60;
@@ -2094,8 +2142,11 @@ function getFilteredScheduleMatches() {
   const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
   const dailyType = document.querySelector("#schedDailyTypePills .pill-btn.active")?.dataset?.type || "ALL";
   const dailyGender = document.getElementById("schedDailyGenderFilter")?.value || "ALL";
+  const dailySchoolId = document.getElementById("schedDailySchoolFilter")?.value || "ALL";
+  const dailyVenueKey = document.getElementById("schedDailyVenueFilter")?.value || "ALL";
   const dailyMainSport = state.schedDailyMainSport || "ALL";
   const dailyLevel = state.schedDailyLevel || "ALL";
+  const searchScope = document.getElementById("schedDailySearchScope")?.value || "TEAM";
   const search = (document.getElementById("schedDailySearch")?.value || "").trim().toLowerCase();
   return state.matches.filter((m) => {
     const sp = getSport(m.sportId);
@@ -2106,10 +2157,29 @@ function getFilteredScheduleMatches() {
     if (!matchesSportGender(sp, dailyGender)) return false;
     if (state.selectedDate !== "ALL" && m.matchDate !== state.selectedDate) return false;
     if (dailySportId !== "ALL" && m.sportId !== dailySportId) return false;
+    if (dailySchoolId !== "ALL" && !matchInvolvesSchool(m, dailySchoolId)) return false;
+    if (dailyVenueKey !== "ALL" && normalizeVenueKey(m.venue) !== dailyVenueKey) return false;
     if (search) {
-      const sp = getSport(m.sportId);
-      const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${m.stage || ""} ${m.venue || ""} ${sp.name || ""} ${sp.category || ""} ${m.matchTime || ""}`.toLowerCase();
-      if (!hay.includes(search)) return false;
+      const scA = m.schoolAId ? getSchool(m.schoolAId) : null;
+      const scB = m.schoolBId ? getSchool(m.schoolBId) : null;
+      const laneText =
+        m.matchType === "TRACK"
+          ? (m.lanes || [])
+              .map((l) => {
+                const sc = l.schoolId ? getSchool(l.schoolId) : null;
+                return `${sc?.name || ""} ${sc?.shortName || ""} ${l.athleteName || ""}`;
+              })
+              .join(" ")
+          : "";
+      const teamHay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${scA?.name || ""} ${scB?.name || ""} ${laneText} ${m.stage || ""} ${sp.name || ""} ${sp.category || ""} ${m.matchTime || ""}`.toLowerCase();
+      const venueHay = `${m.venue || ""} ${normalizeVenueKey(m.venue)}`.toLowerCase();
+      if (searchScope === "VENUE") {
+        if (!venueHay.includes(search)) return false;
+      } else if (searchScope === "ALL") {
+        if (!teamHay.includes(search) && !venueHay.includes(search)) return false;
+      } else {
+        if (!teamHay.includes(search)) return false;
+      }
     }
     return true;
   });
@@ -2166,6 +2236,8 @@ function renderScheduleTab() {
       .join("");
 
   populateDailySchedSportOptions();
+  populateSchedDailySchoolOptions();
+  populateVenueFilterSelect(document.getElementById("schedDailyVenueFilter"), "📍 ทุกสนามแข่งขัน");
 
   const venueLiveEl = document.getElementById("schedVenueLiveBanner");
   if (venueLiveEl) {
@@ -2181,7 +2253,56 @@ function renderScheduleTab() {
       : "";
   }
 
+  const dailySchoolId = document.getElementById("schedDailySchoolFilter")?.value || "ALL";
+  const dailyVenueKey = document.getElementById("schedDailyVenueFilter")?.value || "ALL";
+  const dailyGender = document.getElementById("schedDailyGenderFilter")?.value || "ALL";
+  const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
+  const dailySearchRaw = (document.getElementById("schedDailySearch")?.value || "").trim();
+  const dailySearchLower = dailySearchRaw.toLowerCase();
+  const dailySearchScope = document.getElementById("schedDailySearchScope")?.value || "TEAM";
+
   const dayMatches = getFilteredScheduleMatches();
+
+  // Result count & removable active filter chips
+  const countEl = document.getElementById("schedDailyResultCount");
+  if (countEl) {
+    countEl.textContent = `แสดง ${dayMatches.length} จาก ${state.matches.length} คู่`;
+  }
+  const chipsEl = document.getElementById("schedDailyActiveChips");
+  if (chipsEl) {
+    const chips = [];
+    if (dailySchoolId !== "ALL") {
+      const sc = getSchool(dailySchoolId);
+      chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('school')">🏫 ${esc(sc?.shortName || sc?.name || "โรงเรียน")} ✕</button>`);
+    }
+    if (dailyVenueKey !== "ALL") {
+      chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('venue')">📍 ${esc(dailyVenueKey)} ✕</button>`);
+    }
+    if (dailyGender !== "ALL") {
+      chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('gender')">เพศ: ${esc(dailyGender)} ✕</button>`);
+    }
+    if (dailySportId !== "ALL") {
+      const sp = getSport(dailySportId);
+      chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('sport')">${esc(sp.icon || "🏅")} ${esc(sp.name)} ✕</button>`);
+    }
+    if (dailySearchRaw) {
+      const scopeLbl = dailySearchScope === "VENUE" ? "สนาม" : dailySearchScope === "ALL" ? "ทั้งหมด" : "ทีม/กีฬา";
+      chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('search')">🔍 ${scopeLbl}: "${esc(dailySearchRaw)}" ✕</button>`);
+    }
+    chipsEl.innerHTML = chips.join("");
+  }
+
+  const formatTeamName = (m, side) => {
+    const label = teamLabel(m, side);
+    const scId = side === "A" ? m.schoolAId : m.schoolBId;
+    const isMatchedSchool =
+      (dailySchoolId !== "ALL" && scId === dailySchoolId) ||
+      (dailySearchLower && dailySearchScope !== "VENUE" && label.toLowerCase().includes(dailySearchLower));
+    return isMatchedSchool
+      ? `<span class="sched-school-highlight">${esc(label)}</span>`
+      : `<strong>${esc(label)}</strong>`;
+  };
+
   document.getElementById("dailyScheduleBody").innerHTML = dayMatches.length
     ? dayMatches
         .map((m) => {
@@ -2192,12 +2313,16 @@ function renderScheduleTab() {
             const filled = (m.lanes || []).filter((l) => l.schoolId || l.athleteName);
             const top1 = filled.find((l) => l.rank === 1 && (l.dqStatus || "OK") === "OK");
             const top1Name = top1 ? (getSchool(top1.schoolId)?.shortName || top1.athleteName || "-") : "";
+            const myLane = dailySchoolId !== "ALL" ? filled.find((l) => l.schoolId === dailySchoolId) : null;
+            const trackTitle = myLane
+              ? `🏃‍♂️ ลู่ ${myLane.lane}: <span class="sched-school-highlight">${esc(getSchool(myLane.schoolId)?.shortName || "")}</span> <span class="muted">(${filled.length} ลู่)</span>`
+              : `🏃‍♂️ แข่ง ${filled.length} ลู่วิ่ง`;
             return `
             <tr class="${rowStateCls}">
               <td data-label="ลำดับคู่"><div>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<div class="muted" style="font-size:0.76rem;">${esc(m.approxTime)}</div>` : ""}</div></td>
               <td data-label="ชนิดกีฬา"><div>${esc(sp.icon)} ${esc(sp.name)}${sp.category ? `<div class="muted" style="font-size:0.75rem;">${esc(sp.category)}</div>` : ""}</div></td>
               <td data-label="รอบ / สาย"><span class="badge badge-info">${esc(m.stage)}</span></td>
-              <td data-label="คู่การแข่งขัน">🏃‍♂️ แข่ง ${filled.length} ลู่วิ่ง</td>
+              <td data-label="คู่การแข่งขัน">${trackTitle}</td>
               <td data-label="สนาม">${esc(m.venue || "-")}</td>
               <td data-label="ผล / สถานะ">${m.status === "FINISHED" && top1Name ? `🥇 ${esc(top1Name)} ` : ""}${statusBadge(m.status)}</td>
             </tr>`;
@@ -2207,13 +2332,13 @@ function renderScheduleTab() {
             <td data-label="ลำดับคู่"><div>${datePrefix}<strong>${esc(m.matchTime)}</strong>${m.approxTime ? `<div class="muted" style="font-size:0.76rem;">${esc(m.approxTime)}</div>` : ""}</div></td>
             <td data-label="ชนิดกีฬา"><div>${esc(sp.icon)} ${esc(sp.name)}${sp.category ? `<div class="muted" style="font-size:0.75rem;">${esc(sp.category)}</div>` : ""}</div></td>
             <td data-label="รอบ / สาย"><span class="badge badge-info">${esc(m.stage)}</span></td>
-            <td data-label="คู่การแข่งขัน"><strong>${esc(teamLabel(m, "A"))}</strong> <span class="muted">vs</span> <strong>${esc(teamLabel(m, "B"))}</strong></td>
+            <td data-label="คู่การแข่งขัน">${formatTeamName(m, "A")} <span class="muted">vs</span> ${formatTeamName(m, "B")}</td>
             <td data-label="สนาม">${esc(m.venue || "-")}</td>
             <td data-label="ผล / สถานะ">${m.status === "UPCOMING" ? statusBadge("UPCOMING") : `<strong>${m.scoreA} - ${m.scoreB}</strong>${m.walkover ? ` <span class="badge badge-upcoming">W.O.</span>` : ""} ${statusBadge(m.status)}`}</td>
           </tr>`;
         })
         .join("")
-    : `<tr><td colspan="6" class="empty-state">ไม่พบตารางแข่งที่ตรงกับเงื่อนไข</td></tr>`;
+    : `<tr><td colspan="6" class="empty-state">ไม่พบตารางแข่งที่ตรงกับเงื่อนไขที่เลือก</td></tr>`;
 
   const isAdminUser = state.userProfile?.role === "admin";
   const targetSportIds =
@@ -2355,12 +2480,16 @@ function printDailySchedule() {
   if (!rows.length) return showToast("ไม่มีรายการแข่งขันให้พิมพ์ตามตัวกรองที่เลือก", "error");
   const ev = document.getElementById("certEvent")?.value || "การแข่งขันกีฬานักเรียน";
   const dailySportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
+  const dailySchoolId = document.getElementById("schedDailySchoolFilter")?.value || "ALL";
+  const dailyVenueKey = document.getElementById("schedDailyVenueFilter")?.value || "ALL";
   const sportLabel = dailySportId === "ALL" ? "ทุกชนิดกีฬา" : `${getSport(dailySportId).name} (${getSport(dailySportId).category || ""})`;
+  const schoolLabel = dailySchoolId !== "ALL" ? ` • โรงเรียน: ${getSchool(dailySchoolId)?.name || ""}` : "";
+  const venueLabel = dailyVenueKey !== "ALL" ? ` • สนาม: ${dailyVenueKey}` : "";
   const dateLabel = state.selectedDate === "ALL" ? "ทุกวันแข่งขัน" : `วันที่ ${state.selectedDate}`;
 
   area.innerHTML = `
     <h1>🗓️ ตารางการแข่งขันกีฬา</h1>
-    <div class="report-sub">${esc(ev)} • ${esc(dateLabel)} • ชนิดกีฬา: ${esc(sportLabel)} (ทั้งหมด ${rows.length} คู่)</div>
+    <div class="report-sub">${esc(ev)} • ${esc(dateLabel)} • ชนิดกีฬา: ${esc(sportLabel)}${esc(schoolLabel)}${esc(venueLabel)} (ทั้งหมด ${rows.length} คู่)</div>
     <table>
       <thead>
         <tr>
@@ -2921,7 +3050,67 @@ function renderRefMatchList() {
 
 document.getElementById("liveResetFiltersBtn")?.addEventListener("click", () => {
   document.querySelectorAll("#liveTypePills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.type === "ALL"));
+  const liveVenueEl = document.getElementById("liveVenueFilter");
+  if (liveVenueEl) liveVenueEl.value = "ALL";
   window.setLiveStatusQuickFilter("ALL", true);
+});
+
+window.clearSchedDailyFilter = (key) => {
+  if (key === "school") {
+    const el = document.getElementById("schedDailySchoolFilter");
+    if (el) el.value = "ALL";
+  } else if (key === "venue") {
+    const el = document.getElementById("schedDailyVenueFilter");
+    if (el) el.value = "ALL";
+  } else if (key === "gender") {
+    const el = document.getElementById("schedDailyGenderFilter");
+    if (el) el.value = "ALL";
+    populateDailySchedSportOptions();
+  } else if (key === "sport") {
+    const el = document.getElementById("schedDailySportFilter");
+    if (el) el.value = "ALL";
+    state.schedDailyMainSport = "ALL";
+    state.schedDailyLevel = "ALL";
+  } else if (key === "search") {
+    const el = document.getElementById("schedDailySearch");
+    if (el) el.value = "";
+  }
+  renderScheduleTab();
+};
+
+document.getElementById("schedDailySchoolFilter")?.addEventListener("change", renderScheduleTab);
+document.getElementById("schedDailyVenueFilter")?.addEventListener("change", renderScheduleTab);
+document.getElementById("schedDailySearchScope")?.addEventListener("change", (e) => {
+  const inp = document.getElementById("schedDailySearch");
+  if (inp) {
+    const v = e.target.value;
+    inp.placeholder =
+      v === "VENUE"
+        ? "ค้นหาชื่อสนาม เช่น สนาม 1, เจียงทอง..."
+        : v === "ALL"
+        ? "ค้นหาทีมที่แข่ง / สนาม / กีฬา / สาย..."
+        : "ค้นหาชื่อทีมที่แข่ง / กีฬา / สาย / คู่ที่...";
+  }
+  renderScheduleTab();
+});
+document.getElementById("schedDailyResetBtn")?.addEventListener("click", () => {
+  state.selectedDate = "ALL";
+  state.schedDailyMainSport = "ALL";
+  state.schedDailyLevel = "ALL";
+  document.querySelectorAll("#schedDailyTypePills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.type === "ALL"));
+  ["schedDailySchoolFilter", "schedDailyVenueFilter", "schedDailyGenderFilter", "schedDailySportFilter"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "ALL";
+  });
+  const scopeEl = document.getElementById("schedDailySearchScope");
+  if (scopeEl) scopeEl.value = "TEAM";
+  const searchEl = document.getElementById("schedDailySearch");
+  if (searchEl) {
+    searchEl.value = "";
+    searchEl.placeholder = "ค้นหาชื่อทีมที่แข่ง / กีฬา / สาย / คู่ที่...";
+  }
+  populateDailySchedSportOptions();
+  renderScheduleTab();
 });
 
 document.getElementById("schedDailyGenderFilter")?.addEventListener("change", () => {
