@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261205e" />
+  <link rel="stylesheet" href="./styles.css?v=20261206c" />
 </head>
 
 <body>
@@ -47,6 +47,20 @@
 
   <div id="offlineAlertBanner" role="status" aria-live="polite" class="offline-banner hidden">
     ขาดการเชื่อมต่ออินเทอร์เน็ต — ข้อมูลที่บันทึกจะพักไว้ในเครื่องและซิงค์อัตโนมัติเมื่อมีสัญญาณ
+  </div>
+  <div id="simModeBanner" role="region" aria-label="แถบควบคุมโหมดจำลองการแข่งขัน" class="sim-mode-banner hidden">
+    <div class="container sim-mode-banner-inner">
+      <div class="sim-mode-info">
+        <span class="sim-mode-pill">🧪 DRY RUN</span>
+        <span id="simModeStatusText"><strong>โหมดจำลองในเครื่อง</strong> — คะแนนจำลองไม่บันทึกลงฐานข้อมูลจริง</span>
+      </div>
+      <div class="sim-mode-actions">
+        <button type="button" class="sim-btn" id="simBannerLiveBtn">🔴 จำลอง LIVE</button>
+        <button type="button" class="sim-btn" id="simBannerGroupsBtn">🎲 รอบแบ่งสาย</button>
+        <button type="button" class="sim-btn sim-btn-gold" id="simBannerFullBtn">🏆 จำลองจบทัวร์นาเมนต์</button>
+        <button type="button" class="sim-btn sim-btn-exit" id="simBannerExitBtn">🚪 ออกจากโหมดจำลอง</button>
+      </div>
+    </div>
   </div>
   <header class="topbar" id="appTopbar">
     <div class="container topbar-inner">
@@ -1130,6 +1144,7 @@
                 <h3>📋 รายการแข่งขันทั้งหมด <span id="admMatchCountLabel" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="btn btn-success btn-sm" id="admBulkImportScheduleBtn" style="background:linear-gradient(135deg,#059669,#047857);">📥 นำเข้าตารางแข่ง (สูจิบัตร / Excel)</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="admStartSimModeBtn" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);" title="จำลองผลแข่งทั้งทัวร์นาเมนต์ในเครื่อง (ไม่บันทึกจริง)">🧪 โหมดจำลองแข่ง (Dry Run)</button>
                   <button type="button" class="btn btn-warning btn-sm" id="admAutoFillKnockoutBtn">⚡ ดึงทีมเข้ารอบไขว้สาย</button>
                   <button type="button" class="btn btn-outline btn-sm" id="admCloneScheduleBtn">📋 โคลนตารางกีฬาทีม</button>
                   <button type="button" class="btn btn-outline btn-sm" id="admCleanupOrphanBtn" title="ลบคู่แข่ง/นักกีฬาที่ชนิดกีฬาถูกลบไปแล้ว">🧹 ล้างรายการกีฬาถูกลบ</button>
@@ -1725,6 +1740,19 @@
                   </div>
                 </div>
                 <div id="admBackupStatus" class="muted" style="font-size:0.86rem;"></div>
+                <div class="sim-control-card">
+                  <label style="display:block;font-weight:700;color:#5b21b6;margin-bottom:4px;">🧪 โหมดจำลองการแข่งขันทั้งทัวร์นาเมนต์ (Dry Run — ไม่กระทบข้อมูลจริง)</label>
+                  <p class="muted" style="font-size:0.82rem;margin-bottom:10px;line-height:1.45;">
+                    สุ่มจำลองผลแข่งครบทุกกีฬา (แบ่งสาย → ไขว้สายอัตโนมัติ → รอบรองฯ → รอบชิงฯ + กรีฑา + เหรียญรางวัล) <strong>เฉพาะในหน่วยความจำเครื่องนี้ ไม่เขียนลง Firestore จริง</strong> กดออกเมื่อไรข้อมูลจริงจะกลับมาเหมือนเดิม 100%
+                  </p>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" id="admSimLiveBtn">🔴 จำลองคู่กำลังแข่ง (LIVE)</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="admSimGroupsBtn">🎲 จำลองรอบแบ่งสายทั้งหมด</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="admSimFullBtn" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);">🏆 จำลองจบทัวร์นาเมนต์ 100%</button>
+                    <button type="button" class="btn btn-outline btn-sm hidden" id="admSimExitBtn">🚪 ออกจากโหมดจำลอง</button>
+                  </div>
+                  <div id="simDiagnosticReport" class="sim-diagnostic-report hidden"></div>
+                </div>
                 <div style="border-top:2px dashed #fca5a5;margin-top:6px;padding:12px;background:#fef2f2;border-radius:10px;">
                   <label style="display:block;font-weight:700;color:#991b1b;margin-bottom:4px;">🔄 รีเซ็ตผลการแข่งขันทั้งหมด (ล้างผลหลังทดสอบระบบ)</label>
                   <p style="font-size:0.82rem;color:#7f1d1d;margin-bottom:10px;line-height:1.45;">
@@ -2337,7 +2365,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261206b"></script>
+  <script type="module" src="./app.js?v=20261206c"></script>
 </body>
 
 </html>

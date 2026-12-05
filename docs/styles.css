@@ -187,6 +187,110 @@ button:disabled {
   border-bottom: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+/* ==================== DRY RUN SIMULATOR BANNER & CARD ==================== */
+.sim-mode-banner {
+  background: linear-gradient(90deg, #4c1d95 0%, #6d28d9 55%, #5b21b6 100%);
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 8px 0;
+  font-size: 0.82rem;
+}
+
+.sim-mode-banner-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sim-mode-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sim-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #fbbf24;
+  color: #1e1b4b;
+  font-weight: 800;
+  font-size: 0.72rem;
+  padding: 2px 9px;
+  border-radius: var(--radius-full);
+  letter-spacing: 0.03em;
+}
+
+.sim-mode-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sim-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.sim-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.sim-btn-gold {
+  background: #f59e0b;
+  color: #1e1b4b;
+  border-color: #fde68a;
+}
+
+.sim-btn-gold:hover {
+  background: #fbbf24;
+}
+
+.sim-btn-exit {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: rgba(254, 202, 202, 0.6);
+}
+
+.sim-btn-exit:hover {
+  background: #dc2626;
+}
+
+.sim-control-card {
+  border-top: 2px dashed #c4b5fd;
+  margin-top: 6px;
+  padding: 12px;
+  background: #f5f3ff;
+  border-radius: 10px;
+}
+
+:root[data-theme="dark"] .sim-control-card {
+  background: rgba(124, 58, 237, 0.14);
+  border-color: rgba(196, 181, 253, 0.35);
+}
+
+.sim-diagnostic-report {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
 /* ==================== HEADER & GLASSMORPHIC TOPBAR ==================== */
 .topbar {
   background: var(--topbar-bg);
@@ -3898,6 +4002,7 @@ button:disabled {
 
   .topbar,
   .offline-banner,
+  .sim-mode-banner,
   .notif-wrapper,
   .nav-tabs,
   .section-header,

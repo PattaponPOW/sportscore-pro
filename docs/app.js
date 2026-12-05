@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205e";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261206c";
 
 // ==================== STATE ====================
 const state = {
@@ -132,6 +132,28 @@ function getActiveSchoolIdForPortal() {
     }
     return state.schools[0]?.id || null;
   }
+  // 4) Match-order winner/loser pattern: "ผู้ชนะคู่ที่ 29", "ผู้แพ้คู่ที่ 19", "ชนะคู่ที่ 33"
+  const pairMatch = txt.match(/(ผู้ชนะ|ชนะ|ผู้แพ้|แพ้)\s*คู่ที่\s*(\d+)/i);
+  if (pairMatch) {
+    const isLoser = pairMatch[1].includes("แพ้");
+    const targetNum = parseInt(pairMatch[2], 10);
+    const targetM = state.matches.find((m) => {
+      if (m.sportId !== sportId) return false;
+      const numMatch = String(m.matchTime || "").match(/(\d+)/);
+      return numMatch && parseInt(numMatch[1], 10) === targetNum;
+    });
+    if (!targetM) return { error: `${sp.name}: ไม่พบคู่ที่ ${targetNum}` };
+    if (targetM.status !== "FINISHED" || !targetM.winnerSchoolId) {
+      return { error: `${sp.name} (คู่ที่ ${targetNum}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
+    }
+    const chosenId = isLoser
+      ? targetM.winnerSchoolId === targetM.schoolAId ? targetM.schoolBId : targetM.schoolAId
+      : targetM.winnerSchoolId;
+    if (!chosenId) return null;
+    const sc = getSchool(chosenId);
+    return { schoolId: chosenId, schoolName: sc ? sc.shortName : chosenId };
+  }
+
   return null;
 }
 
@@ -388,15 +410,26 @@ function startRealtimePublicListeners() {
   }, onSnapErr("referees"));
 
   onSnapshot(collection(db, "matches"), (snap) => {
-    state.matches = snap.docs
+    const liveDocs = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (a.matchDate + " " + a.matchTime).localeCompare(b.matchDate + " " + b.matchTime, undefined, { numeric: true }));
+    if (state.simMode) {
+      state.simBackupMatches = liveDocs;
+      return;
+    }
+    state.matches = liveDocs;
+    const wasLoaded = state.loaded.matches;
     state.loaded.matches = true;
     handleMatchFinishNotifications();
     scheduleTabRender(["live", "medals", "schedule", "cert", "referee", "school", "admin"]);
     if (state.selectedMatchId) {
       const touchedSelected = snap.docChanges().some((c) => c.doc.id === state.selectedMatchId);
       if (touchedSelected) syncActiveRefConsole();
+    }
+    if (!wasLoaded && state._pendingAutoSimMode) {
+      const autoMode = state._pendingAutoSimMode;
+      state._pendingAutoSimMode = null;
+      setTimeout(() => window.runTournamentSimulation?.(autoMode), 120);
     }
   }, onSnapErr("matches"));
 
@@ -423,7 +456,12 @@ function startRealtimePublicListeners() {
   }, onSnapErr("announcement"));
 
   onSnapshot(doc(db, "settings", "groupTieDraws"), (snap) => {
-    state.groupTieDraws = snap.exists() ? snap.data().draws || {} : {};
+    const draws = snap.exists() ? snap.data().draws || {} : {};
+    if (state.simMode) {
+      state.simBackupTieDraws = draws;
+      return;
+    }
+    state.groupTieDraws = draws;
     scheduleTabRender(["schedule"]);
   }, onSnapErr("groupTieDraws"));
 
@@ -4057,6 +4095,9 @@ window.saveMatchScore = async (status, isAutoSave = false) => {
   clearTimeout(window._scoreAutoSaveTimer);
   window._scoreAutoSaveTimer = null;
   if (!state.selectedMatchId) return;
+  if (state.simMode) {
+    return showToast("🧪 อยู่ในโหมดจำลอง (Dry Run) — ระบบป้องกันการบันทึกลงฐานข้อมูลจริง", "info");
+  }
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
   const curRef = getCurrentRefIdentity();
   if (m && m.status === "FINISHED") {
@@ -7774,6 +7815,28 @@ function getStaffIdentity() {
   if (role === "school") {
     return { role: "school", name: `🏫 ${state.userProfile.name || "โรงเรียน"}`, id: state.user.uid };
   }
+  // 4) Match-order winner/loser pattern: "ผู้ชนะคู่ที่ 29", "ผู้แพ้คู่ที่ 19", "ชนะคู่ที่ 33"
+  const pairMatch = txt.match(/(ผู้ชนะ|ชนะ|ผู้แพ้|แพ้)\s*คู่ที่\s*(\d+)/i);
+  if (pairMatch) {
+    const isLoser = pairMatch[1].includes("แพ้");
+    const targetNum = parseInt(pairMatch[2], 10);
+    const targetM = state.matches.find((m) => {
+      if (m.sportId !== sportId) return false;
+      const numMatch = String(m.matchTime || "").match(/(\d+)/);
+      return numMatch && parseInt(numMatch[1], 10) === targetNum;
+    });
+    if (!targetM) return { error: `${sp.name}: ไม่พบคู่ที่ ${targetNum}` };
+    if (targetM.status !== "FINISHED" || !targetM.winnerSchoolId) {
+      return { error: `${sp.name} (คู่ที่ ${targetNum}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
+    }
+    const chosenId = isLoser
+      ? targetM.winnerSchoolId === targetM.schoolAId ? targetM.schoolBId : targetM.schoolAId
+      : targetM.winnerSchoolId;
+    if (!chosenId) return null;
+    const sc = getSchool(chosenId);
+    return { schoolId: chosenId, schoolName: sc ? sc.shortName : chosenId };
+  }
+
   return null;
 }
 
@@ -9573,6 +9636,28 @@ function resolveKnockoutPlaceholder(sportId, placeholderText) {
     return { schoolId: targetM.winnerSchoolId, schoolName: sc ? sc.shortName : targetM.winnerSchoolId };
   }
 
+  // 4) Match-order winner/loser pattern: "ผู้ชนะคู่ที่ 29", "ผู้แพ้คู่ที่ 19", "ชนะคู่ที่ 33"
+  const pairMatch = txt.match(/(ผู้ชนะ|ชนะ|ผู้แพ้|แพ้)\s*คู่ที่\s*(\d+)/i);
+  if (pairMatch) {
+    const isLoser = pairMatch[1].includes("แพ้");
+    const targetNum = parseInt(pairMatch[2], 10);
+    const targetM = state.matches.find((m) => {
+      if (m.sportId !== sportId) return false;
+      const numMatch = String(m.matchTime || "").match(/(\d+)/);
+      return numMatch && parseInt(numMatch[1], 10) === targetNum;
+    });
+    if (!targetM) return { error: `${sp.name}: ไม่พบคู่ที่ ${targetNum}` };
+    if (targetM.status !== "FINISHED" || !targetM.winnerSchoolId) {
+      return { error: `${sp.name} (คู่ที่ ${targetNum}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
+    }
+    const chosenId = isLoser
+      ? targetM.winnerSchoolId === targetM.schoolAId ? targetM.schoolBId : targetM.schoolAId
+      : targetM.winnerSchoolId;
+    if (!chosenId) return null;
+    const sc = getSchool(chosenId);
+    return { schoolId: chosenId, schoolName: sc ? sc.shortName : chosenId };
+  }
+
   return null;
 }
 
@@ -11077,6 +11162,408 @@ function applyAppTheme(mode, announce = false) {
     });
   });
 })();
+
+// ==================== IN-MEMORY TOURNAMENT DRY-RUN SIMULATOR (ZERO FIRESTORE WRITES) ====================
+function simRandInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function simCloneMatches(list) {
+  return (list || []).map((m) => ({
+    ...m,
+    sets: Array.isArray(m.sets) ? m.sets.map((s) => ({ ...s })) : [],
+    lanes: Array.isArray(m.lanes) ? m.lanes.map((l) => ({ ...l })) : [],
+  }));
+}
+
+function simulateSingleTeamMatch(m, sp, allowDraw, forceLive = false) {
+  const sn = (sp?.name || "").toLowerCase();
+  const isVolley = sn.includes("วอลเลย์");
+  const isTakraw = sn.includes("ตะกร้อ");
+  const isTT = sn.includes("เทเบิล") || sn.includes("ปิงปอง");
+  const isPetanque = sn.includes("เปตอง");
+
+  if (forceLive) {
+    m.status = "LIVE";
+    m.winnerSchoolId = null;
+    m.lastUpdatedByName = "🧪 กรรมการจำลอง";
+    if (isVolley || isTakraw || isTT) {
+      const cap = isVolley ? 25 : isTakraw ? 21 : 11;
+      m.useSetScoring = true;
+      m.sets = [{ set: 1, ptsA: cap, ptsB: simRandInt(Math.max(4, cap - 9), cap - 2) }];
+      m.scoreA = 1;
+      m.scoreB = 0;
+      m.curSetNum = 2;
+      m.curSetPtsA = simRandInt(4, cap - 5);
+      m.curSetPtsB = simRandInt(4, cap - 5);
+      m.periodInfo = "เซ็ต 2";
+    } else if (isPetanque) {
+      m.scoreA = simRandInt(4, 11);
+      m.scoreB = simRandInt(4, 11);
+      m.periodInfo = "กำลังแข่ง";
+    } else {
+      m.scoreA = simRandInt(0, 3);
+      m.scoreB = simRandInt(0, 3);
+      m.periodInfo = `ครึ่งหลัง น.${simRandInt(12, 28)}`;
+    }
+    return;
+  }
+
+  m.status = "FINISHED";
+  m.finishedAtMs = Date.now() - simRandInt(1000, 600000);
+  m.lastUpdatedByName = "🧪 กรรมการจำลอง";
+
+  if (isVolley || isTakraw || isTT) {
+    const setsToWin = isTT ? 3 : 2;
+    const cap = isVolley ? 25 : isTakraw ? 21 : 11;
+    const deciderCap = isVolley || isTakraw ? 15 : 11;
+    let setsA = 0;
+    let setsB = 0;
+    const sets = [];
+    let setNo = 1;
+    while (setsA < setsToWin && setsB < setsToWin) {
+      const curCap = setNo === setsToWin * 2 - 1 ? deciderCap : cap;
+      const aWinsSet = Math.random() < 0.52;
+      const loserPts = simRandInt(Math.max(3, curCap - 10), curCap - 2);
+      if (aWinsSet) {
+        setsA++;
+        sets.push({ set: setNo, ptsA: curCap, ptsB: loserPts });
+      } else {
+        setsB++;
+        sets.push({ set: setNo, ptsA: loserPts, ptsB: curCap });
+      }
+      setNo++;
+    }
+    m.useSetScoring = true;
+    m.sets = sets;
+    m.scoreA = setsA;
+    m.scoreB = setsB;
+    m.curSetNum = sets.length;
+    m.curSetPtsA = 0;
+    m.curSetPtsB = 0;
+    m.winnerSchoolId = setsA > setsB ? m.schoolAId : m.schoolBId;
+    m.periodInfo = `จบ ${sets.length} เซ็ต`;
+  } else if (isPetanque) {
+    const aWins = Math.random() < 0.5;
+    const loser = simRandInt(3, 11);
+    m.scoreA = aWins ? 13 : loser;
+    m.scoreB = aWins ? loser : 13;
+    m.winnerSchoolId = aWins ? m.schoolAId : m.schoolBId;
+    m.periodInfo = "จบเกม";
+  } else {
+    // Football / general
+    let sA = simRandInt(0, 4);
+    let sB = simRandInt(0, 4);
+    if (!allowDraw && sA === sB) {
+      if (Math.random() < 0.5) sA++;
+      else sB++;
+    }
+    m.scoreA = sA;
+    m.scoreB = sB;
+    m.winnerSchoolId = sA > sB ? m.schoolAId : sB > sA ? m.schoolBId : null;
+    m.periodInfo = sA === sB ? "จบการแข่งขัน (เสมอ)" : "จบการแข่งขัน";
+  }
+}
+
+function simulateTrackMatch(m, sp, forceLive = false) {
+  const sn = sp?.name || "";
+  const baseSec = sn.includes("50") ? 8.2 : sn.includes("60") ? 9.1 : sn.includes("80") ? 11.4 : 13.5;
+  let lanes = Array.isArray(m.lanes) ? m.lanes.map((l) => ({ ...l })) : [];
+  // If empty lanes on a track match in dry-run, seed with sample schools so medal tally & track UI can be verified
+  const filledCount = lanes.filter((l) => l.schoolId).length;
+  if (filledCount < 3 && (state.schools || []).length >= 3) {
+    const sampleSchools = [...state.schools].sort(() => Math.random() - 0.5).slice(0, Math.min(6, state.schools.length));
+    lanes = sampleSchools.map((sc, idx) => ({
+      lane: idx + 1,
+      schoolId: sc.id,
+      athleteName: `นักกีฬาจำลอง #${idx + 1}`,
+      timeStr: "",
+      rank: null,
+      dqStatus: "OK",
+      dqNote: "",
+      qualified: false,
+    }));
+  }
+
+  if (forceLive) {
+    m.lanes = lanes;
+    m.status = "LIVE";
+    m.periodInfo = "กำลังปล่อยตัว";
+    m.lastUpdatedByName = "🧪 กรรมการจำลอง";
+    return;
+  }
+
+  const isFinal = (m.stage || "").includes("ชิงชนะเลิศ");
+  const topN = Number(m.qualifyTopN) || 3;
+  const timed = lanes.map((l) => {
+    if (!l.schoolId && !l.athleteName) return { laneObj: l, sec: 9999 };
+    const sec = +(baseSec + Math.random() * 2.4).toFixed(2);
+    return { laneObj: l, sec };
+  });
+  timed
+    .filter((x) => x.sec < 9999)
+    .sort((a, b) => a.sec - b.sec)
+    .forEach((x, idx) => {
+      x.laneObj.timeStr = x.sec.toFixed(2);
+      x.laneObj.rank = idx + 1;
+      x.laneObj.dqStatus = "OK";
+      x.laneObj.qualified = !isFinal && idx < topN;
+    });
+
+  m.lanes = lanes;
+  m.status = "FINISHED";
+  m.finishedAtMs = Date.now() - simRandInt(1000, 500000);
+  m.periodInfo = `${lanes.filter((l) => l.schoolId).length} ลู่วิ่ง (จบแล้ว)`;
+  m.lastUpdatedByName = "🧪 กรรมการจำลอง";
+}
+
+function simAutoBreakAllGroupTies() {
+  for (const sp of state.sports || []) {
+    if ((sp.sportType || "TEAM") === "TRACK") continue;
+    const standings = computeStandings(sp.id);
+    for (const grp of Object.keys(standings)) {
+      const rows = standings[grp] || [];
+      const tied = getGroupTiedTeams(rows);
+      if (tied.length > 0) {
+        const key = `${sp.id}__${grp}`;
+        const ordered = [...rows].sort((a, b) => b.points - a.points || b.gd - a.gd || b.gf - a.gf || Math.random() - 0.5);
+        state.groupTieDraws = {
+          ...(state.groupTieDraws || {}),
+          [key]: {
+            order: ordered.map((t) => t.schoolId),
+            names: ordered.map((t) => t.schoolName),
+            method: "DIGITAL_DRAW",
+            updatedAt: Date.now(),
+            actorName: "🧪 จำลองจับสลากอัตโนมัติ",
+          },
+        };
+      }
+    }
+  }
+}
+
+function updateSimModeUI(summaryHtml = "", statusLine = "") {
+  const banner = document.getElementById("simModeBanner");
+  const statusEl = document.getElementById("simModeStatusText");
+  const exitBtn = document.getElementById("admSimExitBtn");
+  const diagEl = document.getElementById("simDiagnosticReport");
+  banner?.classList.toggle("hidden", !state.simMode);
+  exitBtn?.classList.toggle("hidden", !state.simMode);
+  if (statusEl && statusLine) statusEl.innerHTML = statusLine;
+  if (diagEl) {
+    if (state.simMode && summaryHtml) {
+      diagEl.innerHTML = summaryHtml;
+      diagEl.classList.remove("hidden");
+    } else if (!state.simMode) {
+      diagEl.classList.add("hidden");
+    }
+  }
+}
+
+window.runTournamentSimulation = (mode = "FULL") => {
+  if (!state.matches?.length) {
+    return showToast("ยังไม่มีข้อมูลตารางแข่งในระบบให้จำลอง", "error");
+  }
+  if (!state.simMode) {
+    state.simBackupMatches = simCloneMatches(state.matches);
+    state.simBackupTieDraws = JSON.parse(JSON.stringify(state.groupTieDraws || {}));
+    state.simMode = true;
+  }
+
+  // Always start fresh from the clean real snapshot before simulating the chosen stage
+  state.matches = simCloneMatches(state.simBackupMatches);
+  state.groupTieDraws = JSON.parse(JSON.stringify(state.simBackupTieDraws || {}));
+
+  const stageRank = (m) => {
+    const st = m.stage || "";
+    if (st.startsWith("สาย") || st.includes("คัดเลือก")) return 1;
+    if (st.includes("16")) return 2;
+    if (st.includes("8")) return 3;
+    if (st.includes("รอง")) return 4;
+    if (st.includes("อันดับ 3") || st.includes("ชิงชนะเลิศ")) return 5;
+    return 1;
+  };
+
+  let resolvedKoSlots = 0;
+  let unresolvedKoSlots = 0;
+  const unresolvedDetails = [];
+
+  if (mode === "LIVE_SAMPLE") {
+    const seenSports = new Set();
+    let liveMarked = 0;
+    let finishedMarked = 0;
+    for (const m of state.matches) {
+      const sp = getSport(m.sportId);
+      if (stageRank(m) !== 1) continue;
+      if (m.matchType === "TRACK") {
+        if (liveMarked < 10 && !seenSports.has("TRACK")) {
+          simulateTrackMatch(m, sp, true);
+          seenSports.add("TRACK");
+          liveMarked++;
+        } else if (finishedMarked < 25) {
+          simulateTrackMatch(m, sp, false);
+          finishedMarked++;
+        }
+      } else if (m.schoolAId && m.schoolBId) {
+        const spKey = `${sp.name}|${sp.category}`;
+        if (liveMarked < 10 && !seenSports.has(spKey)) {
+          simulateSingleTeamMatch(m, sp, true, true);
+          seenSports.add(spKey);
+          liveMarked++;
+        } else if (finishedMarked < 45) {
+          simulateSingleTeamMatch(m, sp, true, false);
+          finishedMarked++;
+        }
+      }
+    }
+  } else {
+    // 1) Simulate all Group Stage & Track Heats
+    for (const m of state.matches) {
+      const sp = getSport(m.sportId);
+      if (stageRank(m) !== 1) continue;
+      if (m.matchType === "TRACK") {
+        simulateTrackMatch(m, sp, false);
+      } else if (m.schoolAId && m.schoolBId) {
+        simulateSingleTeamMatch(m, sp, true, false);
+      }
+    }
+    simAutoBreakAllGroupTies();
+
+    // 2) Full Tournament Mode: iteratively resolve & simulate Knockout rounds + Track Finals
+    if (mode === "FULL") {
+      // Fill & simulate Track Finals
+      for (const m of state.matches) {
+        if (m.matchType !== "TRACK" || stageRank(m) < 5) continue;
+        const sp = getSport(m.sportId);
+        const heats = state.matches.filter((x) => x.sportId === m.sportId && x.matchType === "TRACK" && x.id !== m.id);
+        const qualifiers = [];
+        heats.forEach((h) => {
+          (h.lanes || []).forEach((l) => {
+            if (l.qualified && l.schoolId) qualifiers.push({ schoolId: l.schoolId, athleteName: l.athleteName || "" });
+          });
+        });
+        if (qualifiers.length >= 2) {
+          m.lanes = qualifiers.slice(0, 8).map((q, idx) => ({
+            lane: idx + 1,
+            schoolId: q.schoolId,
+            athleteName: q.athleteName,
+            timeStr: "",
+            rank: null,
+            dqStatus: "OK",
+            dqNote: "",
+            qualified: false,
+          }));
+        }
+        simulateTrackMatch(m, sp, false);
+      }
+
+      // Resolve & simulate Team Knockouts round by round (R16 -> R8 -> SF -> 3rd/Final)
+      for (let pass = 0; pass < 5; pass++) {
+        for (const m of state.matches) {
+          if (m.matchType === "TRACK" || stageRank(m) <= 1) continue;
+          if (m.status === "FINISHED") continue;
+          const sp = getSport(m.sportId);
+          if (!m.schoolAId && m.placeholderA) {
+            const resA = resolveKnockoutPlaceholder(m.sportId, m.placeholderA);
+            if (resA?.schoolId) {
+              m.schoolAId = resA.schoolId;
+              resolvedKoSlots++;
+            }
+          }
+          if (!m.schoolBId && m.placeholderB) {
+            const resB = resolveKnockoutPlaceholder(m.sportId, m.placeholderB);
+            if (resB?.schoolId) {
+              m.schoolBId = resB.schoolId;
+              resolvedKoSlots++;
+            }
+          }
+          if (m.schoolAId && m.schoolBId) {
+            simulateSingleTeamMatch(m, sp, false, false);
+          }
+        }
+      }
+
+      // Count any remaining unresolved KO slots for diagnostic report
+      for (const m of state.matches) {
+        if (m.matchType === "TRACK" || stageRank(m) <= 1) continue;
+        if (!m.schoolAId || !m.schoolBId) {
+          unresolvedKoSlots++;
+          const sp = getSport(m.sportId);
+          unresolvedDetails.push(`${sp.name} (${sp.category}) ${m.stage} ${m.matchTime}: ${m.placeholderA || "-"} vs ${m.placeholderB || "-"}`);
+        }
+      }
+    }
+  }
+
+  // Re-render ALL tabs immediately
+  renderLiveTab();
+  renderMedalTally();
+  populateSchedStandingsSportOptions();
+  renderScheduleTab();
+  if (state.userProfile?.role === "admin") renderAdminTables();
+  if (["referee", "admin"].includes(state.userProfile?.role)) renderRefMatchList();
+  populateCertOptions();
+
+  const finishedCnt = state.matches.filter((m) => m.status === "FINISHED").length;
+  const liveCnt = state.matches.filter((m) => m.status === "LIVE").length;
+  const upcomingCnt = state.matches.filter((m) => m.status === "UPCOMING").length;
+  const modeLabel = mode === "LIVE_SAMPLE" ? "จำลองคู่ LIVE สด" : mode === "GROUPS" ? "จำลองรอบแบ่งสาย" : "จำลองจบทัวร์นาเมนต์ 100%";
+
+  const diagHtml = `
+    <strong>📊 รายงานผลจำลอง (${modeLabel}):</strong><br />
+    • แข่งจบแล้ว: <strong>${finishedCnt}</strong> คู่ | กำลังแข่ง LIVE: <strong>${liveCnt}</strong> คู่ | รอแข่ง: <strong>${upcomingCnt}</strong> คู่ (รวม ${state.matches.length} คู่)<br />
+    ${mode === "FULL" ? `• เติมทีมรอบไขว้สายอัตโนมัติสำเร็จ: <strong>${resolvedKoSlots}</strong> ช่อง${unresolvedKoSlots ? ` | <span style="color:var(--danger);">ยังไม่ครบ: ${unresolvedKoSlots} คู่</span>` : " ✅ ครบทุกสาย"}<br />` : ""}
+    ${unresolvedDetails.length ? `<div class="muted" style="font-size:0.75rem;margin-top:4px;">รายการที่เติมไม่ได้: ${esc(unresolvedDetails.slice(0, 5).join(" • "))}</div>` : ""}
+    <span class="muted">🛡️ ข้อมูลจริงใน Firestore ไม่ถูกเปลี่ยนแปลงแม้แต่รายการเดียว</span>
+  `;
+  const statusLine = `<strong>โหมดจำลอง (${modeLabel})</strong> — จบ ${finishedCnt} • LIVE ${liveCnt} • รอแข่ง ${upcomingCnt} (ไม่บันทึกลงฐานข้อมูลจริง)`;
+  updateSimModeUI(diagHtml, statusLine);
+  showToast(`🧪 ${modeLabel} เรียบร้อย! (จบ ${finishedCnt} คู่ / LIVE ${liveCnt} คู่ — ไม่กระทบข้อมูลจริง)`, "success");
+};
+
+window.exitSimulationMode = () => {
+  if (!state.simMode) return;
+  state.simMode = false;
+  if (Array.isArray(state.simBackupMatches)) {
+    state.matches = simCloneMatches(state.simBackupMatches);
+  }
+  if (state.simBackupTieDraws) {
+    state.groupTieDraws = JSON.parse(JSON.stringify(state.simBackupTieDraws));
+  }
+  state.simBackupMatches = null;
+  state.simBackupTieDraws = null;
+  updateSimModeUI("", "");
+  renderLiveTab();
+  renderMedalTally();
+  populateSchedStandingsSportOptions();
+  renderScheduleTab();
+  if (state.userProfile?.role === "admin") renderAdminTables();
+  if (["referee", "admin"].includes(state.userProfile?.role)) renderRefMatchList();
+  populateCertOptions();
+  showToast("✅ ออกจากโหมดจำลองแล้ว — คืนข้อมูลจริงจากระบบเรียบร้อย", "info");
+};
+
+document.getElementById("admStartSimModeBtn")?.addEventListener("click", () => {
+  window.runTournamentSimulation("FULL");
+  document.querySelector('.nav-btn[data-tab="live"]')?.click();
+});
+document.getElementById("admSimLiveBtn")?.addEventListener("click", () => window.runTournamentSimulation("LIVE_SAMPLE"));
+document.getElementById("admSimGroupsBtn")?.addEventListener("click", () => window.runTournamentSimulation("GROUPS"));
+document.getElementById("admSimFullBtn")?.addEventListener("click", () => window.runTournamentSimulation("FULL"));
+document.getElementById("admSimExitBtn")?.addEventListener("click", () => window.exitSimulationMode());
+document.getElementById("simBannerLiveBtn")?.addEventListener("click", () => window.runTournamentSimulation("LIVE_SAMPLE"));
+document.getElementById("simBannerGroupsBtn")?.addEventListener("click", () => window.runTournamentSimulation("GROUPS"));
+document.getElementById("simBannerFullBtn")?.addEventListener("click", () => window.runTournamentSimulation("FULL"));
+document.getElementById("simBannerExitBtn")?.addEventListener("click", () => window.exitSimulationMode());
+
+// Optional URL shortcut (?sim=1 / ?sim=full / ?sim=live / ?sim=groups) for safe instant dry-run preview
+try {
+  const simParam = new URLSearchParams(window.location.search).get("sim");
+  if (simParam) {
+    const p = simParam.toLowerCase();
+    state._pendingAutoSimMode = p === "live" ? "LIVE_SAMPLE" : p === "groups" ? "GROUPS" : "FULL";
+  }
+} catch (_) {}
 
 // ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
 initGlobalModalA11y([
