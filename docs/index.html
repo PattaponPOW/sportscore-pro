@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261205c" />
+  <link rel="stylesheet" href="./styles.css?v=20261205d" />
 </head>
 
 <body>
@@ -2029,6 +2029,14 @@
       <div class="empty-state" style="margin:auto;font-size:0.82rem;">ยังไม่มีข้อความประสานงาน</div>
     </div>
 
+    <div id="staffChatEditBar" class="staff-chat-edit-bar hidden">
+      <div class="staff-chat-edit-info">
+        <span class="staff-chat-edit-title">✏️ กำลังแก้ไขข้อความ</span>
+        <span id="staffChatEditPreview" class="staff-chat-edit-preview"></span>
+      </div>
+      <button type="button" id="staffChatCancelEditBtn" class="staff-chat-cancel-edit-btn" title="ยกเลิกการแก้ไข" aria-label="ยกเลิกการแก้ไข">✕ ยกเลิก</button>
+    </div>
+
     <form id="staffChatForm" class="staff-chat-form">
       <input type="text" id="staffChatInput" class="text-input staff-chat-input" placeholder="พิมพ์ข้อความประสานงาน..." required />
       <button type="submit" class="btn btn-primary btn-sm" id="staffChatSendBtn" style="white-space:nowrap;">ส่ง</button>
@@ -2301,7 +2309,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261205c"></script>
+  <script type="module" src="./app.js?v=20261205d"></script>
 </body>
 
 </html>

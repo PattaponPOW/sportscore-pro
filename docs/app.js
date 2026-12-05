@@ -39,8 +39,8 @@ import {
   initGlobalErrorBoundary,
   renderSkeletonCards,
   renderSkeletonRows,
-} from "./js/utils.js?v=20261205c";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205c";
+} from "./js/utils.js?v=20261205d";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205d";
 
 // ==================== STATE ====================
 const state = {
@@ -7689,8 +7689,9 @@ function renderStaffChatMessages(messages) {
               ${isAdmin ? `<button type="button" onclick="deleteStaffChatMsg('${esc(m.id)}')" style="background:none;border:none;padding:0;font-size:0.72rem;color:#dc2626;cursor:pointer;">🗑️ ลบ</button>` : ""}
             </div>`
           : "";
+      const isBeingEdited = state.editingChatMsgId === m.id;
       return `
-    <div style="background:${conf.bg};border-left:3px solid ${conf.border};border-radius:6px;padding:8px 10px;font-size:0.84rem;box-shadow:0 1px 2px rgba(0,0,0,0.05);">
+    <div class="staff-chat-msg ${isBeingEdited ? "is-editing" : ""}" style="background:${conf.bg};border-left:3px solid ${conf.border};border-radius:6px;padding:8px 10px;font-size:0.84rem;box-shadow:0 1px 2px rgba(0,0,0,0.05);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
         <span style="font-weight:700;font-size:0.78rem;color:${conf.color};">${esc(m.senderName)} <span style="font-size:0.7rem;font-weight:400;opacity:0.85;">(${conf.badge})</span></span>
         <span class="muted" style="font-size:0.7rem;">${esc(timeStr)}</span>
@@ -7734,7 +7735,38 @@ document.getElementById("staffChatToggleBtn")?.addEventListener("click", () => {
   }
 });
 
+function cancelStaffChatEdit() {
+  state.editingChatMsgId = null;
+  document.getElementById("staffChatEditBar")?.classList.add("hidden");
+  const prevEl = document.getElementById("staffChatEditPreview");
+  if (prevEl) prevEl.textContent = "";
+  const input = document.getElementById("staffChatInput");
+  if (input) {
+    input.value = "";
+    input.placeholder = "พิมพ์ข้อความประสานงาน...";
+  }
+  const sendBtn = document.getElementById("staffChatSendBtn");
+  if (sendBtn) {
+    sendBtn.textContent = "ส่ง";
+    sendBtn.classList.remove("btn-success");
+    sendBtn.classList.add("btn-primary");
+  }
+  if (state.staffChatMessages?.length) {
+    renderStaffChatMessages(state.staffChatMessages);
+  }
+}
+
+document.getElementById("staffChatCancelEditBtn")?.addEventListener("click", cancelStaffChatEdit);
+
+document.getElementById("staffChatInput")?.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.editingChatMsgId) {
+    e.stopPropagation();
+    cancelStaffChatEdit();
+  }
+});
+
 document.getElementById("staffChatCloseBtn")?.addEventListener("click", () => {
+  if (state.editingChatMsgId) cancelStaffChatEdit();
   document.getElementById("staffChatModal")?.classList.add("hidden");
 });
 
@@ -7746,6 +7778,31 @@ document.getElementById("staffChatForm")?.addEventListener("submit", async (e) =
   const ident = getStaffIdentity();
   if (!ident) {
     return showToast("กรุณาเข้าสู่ระบบในแท็บแอดมิน, กรรมการ หรือโรงเรียนก่อนส่งข้อความ", "error");
+  }
+
+  if (state.editingChatMsgId) {
+    const editId = state.editingChatMsgId;
+    const orig = (state.staffChatMessages || []).find((x) => x.id === editId);
+    if (!orig) {
+      cancelStaffChatEdit();
+      return showToast("ไม่พบข้อความที่ต้องการแก้ไข", "error");
+    }
+    if (msg === orig.message) {
+      cancelStaffChatEdit();
+      return;
+    }
+    try {
+      await updateDoc(doc(db, "staff_chat", editId), {
+        message: msg,
+        isEdited: true,
+        editedAt: serverTimestamp(),
+      });
+      cancelStaffChatEdit();
+      showToast("แก้ไขข้อความเรียบร้อย", "success");
+    } catch (err) {
+      showToast("แก้ไขข้อความไม่สำเร็จ: " + err.message, "error");
+    }
+    return;
   }
 
   try {
@@ -7766,7 +7823,7 @@ onAuthStateChanged(auth, () => {
   updateStaffChatUI();
 });
 
-window.editStaffChatMsg = async (id) => {
+window.editStaffChatMsg = (id) => {
   const m = (state.staffChatMessages || []).find((x) => x.id === id);
   if (!m) return;
   const isOwner = state.user && m.senderId === state.user.uid;
@@ -7774,20 +7831,27 @@ window.editStaffChatMsg = async (id) => {
   if (!isOwner && !isAdmin) {
     return showToast("คุณไม่มีสิทธิ์แก้ไขข้อความนี้", "error");
   }
-  const updated = prompt("แก้ไขข้อความประสานงาน:", m.message || "");
-  if (updated === null) return;
-  const trimmed = updated.trim();
-  if (!trimmed) return showToast("ข้อความห้ามว่าง", "error");
-  if (trimmed === m.message) return;
-  try {
-    await updateDoc(doc(db, "staff_chat", id), {
-      message: trimmed,
-      isEdited: true,
-      editedAt: serverTimestamp(),
-    });
-    showToast("แก้ไขข้อความเรียบร้อย", "success");
-  } catch (err) {
-    showToast("แก้ไขข้อความไม่สำเร็จ: " + err.message, "error");
+  state.editingChatMsgId = id;
+  const editBar = document.getElementById("staffChatEditBar");
+  const prevEl = document.getElementById("staffChatEditPreview");
+  const input = document.getElementById("staffChatInput");
+  const sendBtn = document.getElementById("staffChatSendBtn");
+  if (prevEl) prevEl.textContent = m.message || "";
+  editBar?.classList.remove("hidden");
+  if (sendBtn) {
+    sendBtn.textContent = "บันทึก";
+    sendBtn.classList.remove("btn-primary");
+    sendBtn.classList.add("btn-success");
+  }
+  renderStaffChatMessages(state.staffChatMessages || []);
+  if (input) {
+    input.value = m.message || "";
+    input.placeholder = "แก้ไขข้อความ...";
+    input.focus();
+    const len = input.value.length;
+    try {
+      input.setSelectionRange(len, len);
+    } catch (_) {}
   }
 };
 
@@ -7798,6 +7862,7 @@ window.deleteStaffChatMsg = async (id) => {
   if (!confirm("🗑️ ยืนยันลบข้อความประสานงานนี้?")) return;
   try {
     await deleteDoc(doc(db, "staff_chat", id));
+    if (state.editingChatMsgId === id) cancelStaffChatEdit();
     showToast("ลบข้อความเรียบร้อย", "info");
   } catch (err) {
     showToast("ลบข้อความไม่สำเร็จ: " + err.message, "error");

@@ -2716,6 +2716,61 @@ button:disabled {
   align-items: center;
 }
 
+.staff-chat-edit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--primary-soft);
+  border-top: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+}
+
+.staff-chat-edit-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.staff-chat-edit-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--primary);
+  line-height: 1.2;
+}
+
+.staff-chat-edit-preview {
+  font-size: 0.74rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staff-chat-cancel-edit-btn {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.staff-chat-cancel-edit-btn:hover {
+  background: var(--surface-alt);
+}
+
+.staff-chat-msg.is-editing {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
 .staff-chat-input {
   flex: 1;
 }
