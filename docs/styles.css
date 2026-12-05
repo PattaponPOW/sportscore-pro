@@ -1795,13 +1795,22 @@ button:disabled {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 0.74rem;
   color: var(--muted);
   margin-bottom: 6px;
 }
 
-.bracket-node-meta .badge {
+.bracket-node-info {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bracket-node-meta .badge,
+.bracket-status-tag,
+.bracket-node-meta > span:last-child {
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -2955,7 +2964,8 @@ button:disabled {
 }
 
 @media screen and (min-width: 641px) {
-  .mobile-staff-trigger {
+  .mobile-staff-trigger,
+  .staff-menu-scrim {
     display: none !important;
   }
 }
@@ -3013,14 +3023,19 @@ button:disabled {
 @media screen and (max-width: 899px) {
   .topbar-inner {
     flex-wrap: wrap;
-    row-gap: 8px;
-    padding-top: 9px;
-    padding-bottom: 9px;
+    row-gap: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
 
   .brand {
     order: 1;
     flex: 1 1 auto;
+  }
+
+  .brand-logo {
+    width: 38px;
+    height: 38px;
   }
 
   .notif-wrapper {
@@ -3033,16 +3048,17 @@ button:disabled {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
+    padding: 3px;
   }
 
   .nav-tabs .nav-btn {
     width: 100%;
-    padding: 8px 6px;
-    font-size: 0.84rem;
+    padding: 6px 6px;
+    font-size: 0.82rem;
   }
 
   .staff-menu-popover {
-    top: 62px;
+    top: 54px;
     right: 16px;
   }
 
@@ -3114,7 +3130,14 @@ button:disabled {
   .topbar {
     position: relative;
     z-index: auto;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--surface-dark);
     padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  :root[data-theme="outdoor"] .topbar {
+    background: #000000;
   }
 
   .topbar-inner {

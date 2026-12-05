@@ -39,8 +39,8 @@ import {
   initGlobalErrorBoundary,
   renderSkeletonCards,
   renderSkeletonRows,
-} from "./js/utils.js?v=20261205b";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205b";
+} from "./js/utils.js?v=20261205c";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261205c";
 
 // ==================== STATE ====================
 const state = {
@@ -2130,14 +2130,14 @@ function renderBracketNodeHtml(m) {
   const clsB = winB ? "is-winner" : loseB ? "is-loser" : tbdB ? "is-tbd" : "";
   const nodeCls = isLive ? "is-live" : isFinished ? "is-finished" : "";
   const statusTag = isLive
-    ? `<span style="color:#dc2626;font-weight:700;">🔴 LIVE</span>`
+    ? `<span class="bracket-status-tag" style="color:var(--danger);font-weight:700;">🔴 LIVE</span>`
     : isFinished
-    ? `<span style="color:#16a34a;font-weight:700;">${m.walkover ? "🏳️ W.O." : "✅ จบ"}</span>`
-    : `<span>⏳ รอแข่ง</span>`;
+    ? `<span class="bracket-status-tag" style="color:var(--success);font-weight:700;">${m.walkover ? "🏳️ W.O." : "✅ จบ"}</span>`
+    : `<span class="bracket-status-tag">⏳ รอแข่ง</span>`;
   return `
     <div class="bracket-node ${nodeCls}">
       <div class="bracket-node-meta">
-        <span>📅 ${esc(m.matchDate)} ${esc(m.matchTime)}${m.venue ? ` • ${esc(m.venue)}` : ""}</span>
+        <span class="bracket-node-info">📅 ${esc(m.matchDate)} ${esc(m.matchTime)}${m.venue ? ` • ${esc(m.venue)}` : ""}</span>
         ${statusTag}
       </div>
       <div class="bracket-team-row ${clsA}">
