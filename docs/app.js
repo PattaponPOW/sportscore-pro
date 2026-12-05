@@ -10703,7 +10703,7 @@ document.getElementById("admLoadHandbook2569Btn")?.addEventListener("click", asy
   const btn = document.getElementById("admLoadHandbook2569Btn");
   try {
     if (btn) btn.disabled = true;
-    const resp = await fetch("./schedule-2569.json?v=20261204a");
+    const resp = await fetch("./schedule-2569.json?v=20261206a");
     if (!resp.ok) throw new Error("โหลดไฟล์ตารางสูจิบัตรไม่สำเร็จ");
     bulkSchedRawRows = await resp.json();
     populateBulkSchedSportFilterOptions();
