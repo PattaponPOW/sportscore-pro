@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261206d";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261207a";
 
 // ==================== STATE ====================
 const state = {
@@ -9597,11 +9597,14 @@ function resolveKnockoutPlaceholder(sportId, placeholderText) {
   if (pairMatch) {
     const isLoser = pairMatch[1].includes("แพ้");
     const targetNum = parseInt(pairMatch[2], 10);
-    const targetM = state.matches.find((m) => {
+    const matchesByNum = state.matches.filter((m) => {
       if (m.sportId !== sportId) return false;
       const numMatch = String(m.matchTime || "").match(/(\d+)/);
       return numMatch && parseInt(numMatch[1], 10) === targetNum;
     });
+    // Prefer knockout match if duplicate match numbers ever exist within the same sport
+    const targetM =
+      matchesByNum.find((m) => !(m.stage || "").startsWith("สาย")) || matchesByNum[0] || null;
     if (!targetM) return { error: `${sp.name}: ไม่พบคู่ที่ ${targetNum}` };
     if (targetM.status !== "FINISHED" || !targetM.winnerSchoolId) {
       return { error: `${sp.name} (คู่ที่ ${targetNum}): ยังแข่งไม่จบหรือยังไม่มีผู้ชนะ` };
@@ -9872,6 +9875,22 @@ document.getElementById("admAutoFillKnockoutBtn")?.addEventListener("click", asy
       `⚡ พบรายการพร้อมอัปเดต ${matchIds.length} คู่ และสร้างรอบไขว้ใหม่อัตโนมัติ ${finalCreatesList.length} คู่:\n\n${finalPreviewLines.slice(0, 12).join("\n")}${finalPreviewLines.length > 12 ? `\n...และอีก ${finalPreviewLines.length - 12} รายการ` : ""}${warnText}\n\nยืนยันดึงทีมเข้ารอบไขว้สายทันทีหรือไม่?`
     )
   ) {
+    return;
+  }
+
+  if (state.simMode) {
+    // Dry-run mode: apply strictly in memory, NEVER touch Firestore
+    for (const id of matchIds) {
+      const m = state.matches.find((x) => x.id === id);
+      if (m) Object.assign(m, updatesByMatch[id]);
+    }
+    finalCreatesList.forEach((payload, i) => {
+      state.matches.push({ id: `sim_ko_${Date.now()}_${i}`, ...payload });
+    });
+    renderLiveTab();
+    renderScheduleTab();
+    if (state.userProfile?.role === "admin") renderAdminTables();
+    showToast(`🧪 [Dry Run] ทดสอบดึงทีมรอบไขว้สำเร็จ (อัปเดต ${matchIds.length} / สร้างใหม่ ${finalCreatesList.length} คู่ — ไม่บันทึกจริง)`, "success");
     return;
   }
 
@@ -10457,11 +10476,43 @@ function normalizeSchoolKeyForMatch(raw) {
     .toLowerCase();
 }
 
+const SCHOOL_NAME_ALIASES = {
+  หินเหิบซับภูทอง: "หินเทิบซับภูทอง",
+  สามแยกดงสวรรค์: "สามแยกดงสรรค์",
+};
+
+function levenshteinDistance(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const dp = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = i - 1;
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j];
+      dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = tmp;
+    }
+  }
+  return dp[b.length];
+}
+
+function isKnockoutPlaceholderText(txt) {
+  const s = String(txt || "").trim();
+  if (!s) return true;
+  return /^(ที่\s*\d|อันดับ\s*\d|ผู้ชนะ|ชนะ|ผู้แพ้|แพ้|รอผลสาย|tbd|bye)/i.test(s);
+}
+
 function findSchoolByFuzzyName(rawName) {
-  const clean = normalizeSchoolKeyForMatch(rawName).replace(/[-–—_\s()]/g, "");
+  const norm = (v) => {
+    let k = normalizeSchoolKeyForMatch(v).replace(/[-–—_\s()]/g, "");
+    if (SCHOOL_NAME_ALIASES[k]) k = SCHOOL_NAME_ALIASES[k];
+    return k;
+  };
+  const clean = norm(rawName);
   if (!clean) return null;
   const schools = state.schools || [];
-  const norm = (v) => normalizeSchoolKeyForMatch(v).replace(/[-–—_\s()]/g, "");
   let hit = schools.find((s) => norm(s.shortName) === clean || norm(s.name) === clean);
   if (hit) return hit;
   hit = schools.find((s) => {
@@ -10470,6 +10521,22 @@ function findSchoolByFuzzyName(rawName) {
     return (sn && (sn.includes(clean) || clean.includes(sn))) || (fn && (fn.includes(clean) || clean.includes(fn)));
   });
   if (hit) return hit;
+  if (clean.length >= 6) {
+    let best = null;
+    let bestDist = 3; // allow up to 2-char Thai typo (e.g. หินเหิบ vs หินเทิบ, ดงสวรรค์ vs ดงสรรค์)
+    for (const s of schools) {
+      const sn = norm(s.shortName);
+      const fn = norm(s.name);
+      const d1 = sn ? levenshteinDistance(clean, sn) : 99;
+      const d2 = fn ? levenshteinDistance(clean, fn) : 99;
+      const d = Math.min(d1, d2);
+      if (d < bestDist) {
+        bestDist = d;
+        best = s;
+      }
+    }
+    if (best) return best;
+  }
   if (clean.length >= 5) {
     const prefix = clean.slice(0, 5);
     hit = schools.find((s) => norm(s.shortName).includes(prefix) || norm(s.name).includes(prefix));
@@ -10845,11 +10912,77 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
   }
 });
 
+document.getElementById("admLinkSchoolIdsBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") {
+    return showToast("เฉพาะแอดมินเท่านั้นที่ผูก schoolId ได้", "error");
+  }
+  if (state.simMode) {
+    return showToast("กรุณาออกจากโหมดจำลองก่อนซิงค์เข้าฐานข้อมูลจริง", "error");
+  }
+  const btn = document.getElementById("admLinkSchoolIdsBtn");
+  const summaryEl = document.getElementById("admBulkSchedSummary");
+  if (btn) btn.disabled = true;
+  try {
+    const updates = [];
+    const unresolved = [];
+    for (const m of state.matches || []) {
+      if (m.matchType === "TRACK") continue;
+      const patch = {};
+      if (!m.schoolAId && m.placeholderA && !isKnockoutPlaceholderText(m.placeholderA)) {
+        const scA = findSchoolByFuzzyName(m.placeholderA);
+        if (scA) {
+          patch.schoolAId = scA.id;
+          patch.placeholderA = "";
+        } else {
+          unresolved.push(m.placeholderA);
+        }
+      }
+      if (!m.schoolBId && m.placeholderB && !isKnockoutPlaceholderText(m.placeholderB)) {
+        const scB = findSchoolByFuzzyName(m.placeholderB);
+        if (scB) {
+          patch.schoolBId = scB.id;
+          patch.placeholderB = "";
+        } else {
+          unresolved.push(m.placeholderB);
+        }
+      }
+      if (Object.keys(patch).length > 0) {
+        updates.push({ id: m.id, patch });
+      }
+    }
+
+    if (!updates.length) {
+      if (summaryEl) {
+        summaryEl.innerHTML = `✅ <strong>ตรวจสอบแล้ว:</strong> ทุกคู่แข่งขันผูก <code>schoolId</code> เรียบร้อยแล้ว${unresolved.length ? ` (ไม่พบชื่อในระบบ: ${esc([...new Set(unresolved)].join(", "))})` : ""}`;
+      }
+      return showToast("✅ ทุกคู่ในระบบผูก schoolId ครบเรียบร้อยแล้ว", "success");
+    }
+
+    const ok = confirm(
+      `🔗 พบคู่แข่งขันที่ยังไม่ได้ผูก schoolId จำนวน ${updates.length} คู่ (เช่น ชื่อโรงเรียนสะกดต่างกัน)\n\nยืนยันผูก schoolId เข้ากับฐานข้อมูลโรงเรียนหลักทันทีหรือไม่? (ไม่กระทบผลคะแนนเดิม)`
+    );
+    if (!ok) return;
+
+    const batch = writeBatch(db);
+    updates.forEach((u) => batch.update(doc(db, "matches", u.id), u.patch));
+    await batch.commit();
+    logAuditEvent("LINK_SCHOOL_IDS", "matches", "batch", `ผูก schoolId อัตโนมัติสำเร็จ ${updates.length} คู่`);
+    if (summaryEl) {
+      summaryEl.innerHTML = `✅ <strong>ผูก <code>schoolId</code> เข้าฐานข้อมูลสำเร็จ ${updates.length} คู่!</strong>`;
+    }
+    showToast(`🔗 ผูก schoolId สำเร็จ ${updates.length} คู่!`, "success");
+  } catch (err) {
+    showToast("ผูก schoolId ไม่สำเร็จ: " + err.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 document.getElementById("admLoadHandbook2569Btn")?.addEventListener("click", async () => {
   const btn = document.getElementById("admLoadHandbook2569Btn");
   try {
     if (btn) btn.disabled = true;
-    const resp = await fetch("./schedule-2569.json?v=20261206a");
+    const resp = await fetch("./schedule-2569.json?v=20261207a");
     if (!resp.ok) throw new Error("โหลดไฟล์ตารางสูจิบัตรไม่สำเร็จ");
     bulkSchedRawRows = await resp.json();
     populateBulkSchedSportFilterOptions();
