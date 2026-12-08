@@ -765,13 +765,12 @@
             </form>
 
             <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
-            <h3>📥 นำเข้าหลายคนพร้อมกัน — รองรับหลายชนิดกีฬาในไฟล์เดียว (Excel / CSV)</h3>
+            <h3>📥 นำเข้าหลายคนพร้อมกัน — รองรับไฟล์แยกแท็บกีฬา (Excel / CSV)</h3>
             <p class="muted" style="margin-bottom: 10px;">
-              ใส่ข้อมูลนักกีฬา<strong>ทุกชนิดกีฬาในไฟล์ Excel เดียวได้เลย</strong> โดยใช้ 6 คอลัมน์:
-              <code>ชนิดกีฬา</code>, <code>ชื่อ-นามสกุล</code>, <code>เพศ</code>, <code>ช่วงชั้น</code>, <code>เบอร์เสื้อ</code>, <code>ตำแหน่ง</code>
+              กดดาวน์โหลดแบบฟอร์ม <strong>Excel (.xlsx)</strong> ที่มี <strong>แท็บแยกตามชนิดกีฬาและรุ่น</strong> ด้านล่างให้เลือกกรอกได้เลย (กรอกแค่ชื่อ-นามสกุล ระบบอ่านครบทุกแท็บอัตโนมัติ)
               <br />
               <span style="font-size:0.8rem;">
-                💡 พิมพ์ชื่อย่อได้ เช่น <code>ฟุตบอล</code>, <code>ตะกร้อ</code>, <code>ปิงปอง</code>, <code>ป.4</code>–<code>ป.6</code>, <code>ม.1</code>–<code>ม.3</code> (รุ่นผสม อนุบาล/ช่วงชั้นที่ 1 เว้นช่องเพศได้ • ไฟล์แบบเดิม 5 คอลัมน์ก็ยังรองรับอัตโนมัติ)
+                💡 รองรับทั้งไฟล์ <code>.xlsx</code> แยกแท็บตามกีฬา/รุ่น, ไฟล์รวม 6 คอลัมน์ (<code>ชนิดกีฬา, ชื่อ-นามสกุล, เพศ, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง</code>) และก๊อปปี้วางจาก Excel แบบ 5 คอลัมน์เดิม
               </span>
             </p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -2460,7 +2459,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261208e"></script>
+  <script type="module" src="./app.js?v=20261208f"></script>
 </body>
 
 </html>

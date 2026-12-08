@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208e";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208f";
 
 // ==================== STATE ====================
 const state = {
@@ -5711,58 +5711,253 @@ document.getElementById("bulkAthleteText")?.addEventListener("input", debounce(r
 document.getElementById("bulkAthSkipDup")?.addEventListener("change", renderBulkAthletePreview);
 document.getElementById("bulkAthAllowPartial")?.addEventListener("change", renderBulkAthletePreview);
 
+function buildSafeExcelTabName(sp, usedNames) {
+  const rawName = String(sp?.name || "กีฬา").trim();
+  const rawCat = String(sp?.category || "")
+    .trim()
+    .replace(/\s*\(\s*(ชาย|หญิง|ผสม|รวม|ชาย-หญิง)\s*\)\s*/g, " $1")
+    .replace(/ช่วงชั้นที่\s*/g, "ช.")
+    .replace(/อนุบาล/g, "อ.")
+    .replace(/\s+/g, " ")
+    .trim();
+  const forbidden = /[\\/?*[\]:]/g;
+  const cleanBase = `${rawName}${rawCat ? ` ${rawCat}` : ""}`.replace(forbidden, " ").replace(/\s+/g, " ").trim() || "กีฬา";
+
+  let candidate = cleanBase.slice(0, 31).trim();
+  if (!usedNames.has(candidate)) {
+    usedNames.add(candidate);
+    return candidate;
+  }
+  let suffixNum = 2;
+  while (true) {
+    const suf = ` (${suffixNum})`;
+    candidate = `${cleanBase.slice(0, 31 - suf.length).trim()}${suf}`;
+    if (!usedNames.has(candidate)) {
+      usedNames.add(candidate);
+      return candidate;
+    }
+    suffixNum += 1;
+  }
+}
+
+function getSortedSportsForExcelTemplate(sportsList = state.sports) {
+  const genderWeight = (sp) => {
+    if (isMixedAthleteSport(sp)) return 0;
+    if (matchesSportGender(sp, "ชาย")) return 1;
+    if (matchesSportGender(sp, "หญิง")) return 2;
+    return 3;
+  };
+  return [...(sportsList || [])].sort((a, b) => {
+    const tDiff = String(a.sportType || "TEAM").localeCompare(String(b.sportType || "TEAM"));
+    if (tDiff !== 0) return tDiff;
+    const nDiff = String(a.name || "").localeCompare(String(b.name || ""), "th", { numeric: true });
+    if (nDiff !== 0) return nDiff;
+    const lDiff = getSportLevelWeight(extractSportLevel(a.category)) - getSportLevelWeight(extractSportLevel(b.category));
+    if (lDiff !== 0) return lDiff;
+    return genderWeight(a) - genderWeight(b);
+  });
+}
+
+function buildMultiTabAthleteWorkbook(xlsxLib, sportsList = state.sports) {
+  const wb = xlsxLib.utils.book_new();
+  const sortedSports = getSortedSportsForExcelTemplate(sportsList);
+  const usedTabNames = new Set();
+
+  sortedSports.forEach((sp) => {
+    const tabName = buildSafeExcelTabName(sp, usedTabNames);
+    const isMix = isMixedAthleteSport(sp);
+    const isTrack = sp.sportType === "TRACK";
+    const expGender = getExpectedAthleteGenderForSport(sp);
+    const cols = isMix
+      ? ["ชื่อ-นามสกุล", "เพศ (เว้นว่างได้)", "เบอร์เสื้อ", "ตำแหน่ง / หมายเหตุ"]
+      : ["ชื่อ-นามสกุล", isTrack ? "เบอร์ / ลู่ (ไม่บังคับ)" : "เบอร์เสื้อ", "ตำแหน่ง / หมายเหตุ"];
+    const exName = expGender === "หญิง" ? "ด.ญ.ตัวอย่าง รักเรียน" : "ด.ช.ตัวอย่าง ใจสู้";
+    const exRow = isMix
+      ? [exName, "ชาย", isTrack ? "" : "5", "แถวตัวอย่าง (ระบบข้ามอัตโนมัติ หรือพิมพ์ทับได้เลย)"]
+      : [exName, isTrack ? "" : "10", "แถวตัวอย่าง (ระบบข้ามอัตโนมัติ หรือพิมพ์ทับได้เลย)"];
+
+    const aoa = [
+      [`${sp.name || "กีฬา"} — รุ่น ${sp.category || "-"} (ไม่ต้องกรอกชื่อกีฬา/ช่วงชั้นซ้ำ • ระบบอ่านครบทุกแท็บ)`],
+      cols,
+      exRow,
+    ];
+    for (let k = 0; k < 15; k++) aoa.push(cols.map(() => ""));
+
+    const ws = xlsxLib.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = isMix
+      ? [{ wch: 30 }, { wch: 18 }, { wch: 14 }, { wch: 38 }]
+      : [{ wch: 30 }, { wch: 20 }, { wch: 38 }];
+    ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: cols.length - 1 } }];
+    xlsxLib.utils.book_append_sheet(wb, ws, tabName);
+  });
+
+  return { wb, sheetCount: sortedSports.length };
+}
+
+function isBulkSampleTemplateRow(fullName, position) {
+  const nm = String(fullName || "").trim();
+  const pos = String(position || "").trim();
+  if (/^(ด\.?\s*ช\.?|ด\.?\s*ญ\.?|เด็กชาย|เด็กหญิง)?\s*ตัวอย่าง\b/.test(nm)) return true;
+  if (/แถวตัวอย่าง|ลบ\/พิมพ์ทับแถวนี้ได้|ระบบข้ามอัตโนมัติ/.test(pos)) return true;
+  return false;
+}
+
+function resolveSportFromSheetContext(sheetName, bannerText, sportsList = state.sports) {
+  const list = Array.isArray(sportsList) ? sportsList : [];
+  if (!list.length) return null;
+
+  // 1) Try matching banner text: "<sportName> — รุ่น <category> (...)"
+  const banner = String(bannerText || "").trim();
+  const m = banner.match(/^(.+?)\s*—\s*รุ่น\s*([^(]+?(?:\(\s*(?:ชาย|หญิง|ผสม|รวม|ชาย-หญิง)\s*\))?)(?:\s*\(|$)/);
+  if (m) {
+    const bName = m[1].trim();
+    const bCat = m[2].trim();
+    const exactBanner = list.find(
+      (sp) =>
+        cleanSportMatchText(sp.name) === cleanSportMatchText(bName) &&
+        cleanSportMatchText(sp.category) === cleanSportMatchText(bCat)
+    );
+    if (exactBanner) return exactBanner;
+    const byLabel = findSportCandidatesByName(`${bName} ${bCat}`, list);
+    if (byLabel.exactSport) return byLabel.exactSport;
+  }
+
+  // 2) Try reverse-matching generated safe Excel tab names
+  const used = new Set();
+  for (const sp of getSortedSportsForExcelTemplate(list)) {
+    const genTab = buildSafeExcelTabName(sp, used);
+    if (genTab === String(sheetName || "").trim()) return sp;
+  }
+
+  // 3) Fallback: parse sheetName tokens (e.g. "ฟุตบอล 7 คน ช.2 ชาย")
+  const normTab = normalizeThaiDigits(sheetName)
+    .replace(/ช\.(\d)/g, "ช่วงชั้นที่ $1")
+    .replace(/(?:^|\s)อ\.(?:\s|$)/g, " อนุบาล ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const tabCand = findSportCandidatesByName(normTab, list);
+  if (tabCand.exactSport) return tabCand.exactSport;
+  return null;
+}
+
+function extractAthleteTextFromWorkbook(wb, xlsxLib, sportsList = state.sports) {
+  const sheetNames = Array.isArray(wb?.SheetNames) ? wb.SheetNames : [];
+  if (!sheetNames.length) return "";
+
+  const multiSportLines = [];
+  const legacySingleLines = [];
+
+  for (const sheetName of sheetNames) {
+    if (/^(รายการกีฬาในระบบ|คำแนะนำ|คู่มือ)/i.test(String(sheetName || "").trim())) continue;
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
+
+    const aoa = xlsxLib.utils.sheet_to_json(ws, { header: 1, defval: "" });
+    const nonEmptyRows = aoa
+      .map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? "").trim()) : []))
+      .filter((r) => r.some((c) => c !== ""));
+    if (!nonEmptyRows.length) continue;
+
+    // Locate explicit column header row if present in top 3 rows
+    let headerIdx = -1;
+    for (let i = 0; i < Math.min(3, nonEmptyRows.length); i++) {
+      const c0 = (nonEmptyRows[i][0] || "").toLowerCase();
+      if (/^(ชนิดกีฬา|ประเภทกีฬา|รายการกีฬา|ชื่อ|ชื่อ-สกุล|ชื่อ-นามสกุล|full\s*name)/.test(c0)) {
+        headerIdx = i;
+        break;
+      }
+    }
+
+    const bannerRowText = headerIdx > 0 ? nonEmptyRows[0][0] || "" : "";
+    const headerCols = headerIdx >= 0 ? nonEmptyRows[headerIdx] : [];
+    const h0 = (headerCols[0] || "").toLowerCase();
+
+    // Case A: Explicit 6-column Multi-Sport sheet
+    if (/^(ชนิดกีฬา|ประเภทกีฬา|รายการกีฬา)/.test(h0)) {
+      for (let i = headerIdx + 1; i < nonEmptyRows.length; i++) {
+        const r = nonEmptyRows[i];
+        if (isBulkSampleTemplateRow(r[1], r[5])) continue;
+        multiSportLines.push([r[0] || "", r[1] || "", r[2] || "", r[3] || "", r[4] || "", r[5] || ""].join("\t"));
+      }
+      continue;
+    }
+
+    // Case B: Dedicated per-sport/division sheet (Mode 2)
+    const sheetSport = resolveSportFromSheetContext(sheetName, bannerRowText, sportsList);
+    if (sheetSport) {
+      const hasGenderCol = headerCols.some((c) => /เพศ/.test(c));
+      const hasGradeCol = headerCols.some((c) => /ช่วงชั้น|รุ่น/.test(c));
+      const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
+      const spLabel = `${sheetSport.name}${sheetSport.category ? ` (${sheetSport.category})` : ""}`;
+      const spLevel = extractSportLevel(sheetSport.category) || sheetSport.category || "";
+      const expGender = getExpectedAthleteGenderForSport(sheetSport);
+
+      for (let i = startRow; i < nonEmptyRows.length; i++) {
+        const r = nonEmptyRows[i];
+        let fullName = "";
+        let rawGender = "";
+        let rawGrade = spLevel;
+        let jersey = "";
+        let position = "";
+
+        if (hasGenderCol && hasGradeCol) {
+          // 5-col sheet inside sport tab
+          fullName = r[0] || "";
+          rawGender = r[1] || "";
+          rawGrade = r[2] || spLevel;
+          jersey = r[3] || "";
+          position = r[4] || "";
+        } else if (hasGenderCol || isMixedAthleteSport(sheetSport)) {
+          // 4-col Mixed Mode 2 format: ชื่อ-นามสกุล | เพศ (เว้นว่างได้) | เบอร์เสื้อ | ตำแหน่ง
+          fullName = r[0] || "";
+          rawGender = r[1] || "";
+          jersey = r[2] || "";
+          position = r[3] || "";
+        } else {
+          // 3-col Gendered Mode 2 format: ชื่อ-นามสกุล | เบอร์เสื้อ | ตำแหน่ง
+          fullName = r[0] || "";
+          rawGender = expGender;
+          jersey = r[1] || "";
+          position = r[2] || "";
+        }
+
+        if (!fullName || isBulkSampleTemplateRow(fullName, position)) continue;
+        multiSportLines.push([spLabel, fullName, rawGender, rawGrade, jersey, position].join("\t"));
+      }
+      continue;
+    }
+
+    // Case C: Legacy single-sport 5-column sheet or raw first sheet fallback
+    if (sheetNames.length === 1 || /^(ชื่อ|ชื่อ-สกุล|ชื่อ-นามสกุล|full\s*name)/.test(h0)) {
+      const startRow = headerIdx >= 0 ? headerIdx + 1 : 0;
+      for (let i = startRow; i < nonEmptyRows.length; i++) {
+        const r = nonEmptyRows[i];
+        if (!r[0] || isBulkSampleTemplateRow(r[0], r[4])) continue;
+        legacySingleLines.push([r[0] || "", r[1] || "", r[2] || "", r[3] || "", r[4] || ""].join("\t"));
+      }
+    }
+  }
+
+  if (multiSportLines.length) {
+    return ["ชนิดกีฬา\tชื่อ-นามสกุล\tเพศ\tช่วงชั้น\tเบอร์เสื้อ\tตำแหน่ง", ...multiSportLines].join("\n");
+  }
+  if (legacySingleLines.length) {
+    return ["ชื่อ-นามสกุล\tเพศ\tช่วงชั้น\tเบอร์เสื้อ\tตำแหน่ง", ...legacySingleLines].join("\n");
+  }
+  return "";
+}
+
 document.getElementById("downloadXlsxTplBtn")?.addEventListener("click", async () => {
   const btn = document.getElementById("downloadXlsxTplBtn");
   await withButtonLoading(btn, "⏳ กำลังสร้างไฟล์ Excel...", async () => {
     try {
       const xlsxLib = await ensureXlsxLoaded();
-      const wb = xlsxLib.utils.book_new();
-
-      // Sheet 1: Athlete input template (Multi-sport 6 columns)
-      const sheet1Rows = [
-        ["ชนิดกีฬา", "ชื่อ-นามสกุล", "เพศ", "ช่วงชั้น", "เบอร์เสื้อ", "ตำแหน่ง"],
-        ["ฟุตบอล 7 คน", "ด.ช.สมชาย ใจสู้", "ชาย", "ช่วงชั้นที่ 2", "10", "กองหน้า"],
-        ["วอลเลย์บอล", "ด.ญ.สมหญิง รักเรียน", "หญิง", "ช่วงชั้นที่ 2", "7", "ตัวตบ"],
-        ["วิ่ง 60 เมตร", "ด.ช.กล้าหาญ วิ่งไว", "ชาย", "ช่วงชั้นที่ 1", "", ""],
-        ["ฟุตบอล 7 คน", "ด.ญ.มานี ยิ้มสวย", "", "อนุบาล", "5", "รุ่นผสมเว้นเพศได้"],
-      ];
-      const ws1 = xlsxLib.utils.aoa_to_sheet(sheet1Rows);
-      ws1["!cols"] = [{ wch: 24 }, { wch: 28 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 22 }];
-      xlsxLib.utils.book_append_sheet(wb, ws1, "รายชื่อนักกีฬา");
-
-      // Sheet 2: Live reference list of all sports in system + guide
-      const sortedSports = [...(state.sports || [])].sort((a, b) => {
-        const tDiff = String(a.sportType || "TEAM").localeCompare(String(b.sportType || "TEAM"));
-        if (tDiff !== 0) return tDiff;
-        const nDiff = String(a.name || "").localeCompare(String(b.name || ""), "th", { numeric: true });
-        if (nDiff !== 0) return nDiff;
-        return getSportLevelWeight(extractSportLevel(a.category)) - getSportLevelWeight(extractSportLevel(b.category));
-      });
-      const sheet2Rows = [
-        ["ประเภท", "ชื่อกีฬา (ก๊อปปี้ช่องนี้ไปวางในคอลัมน์ ชนิดกีฬา)", "ช่วงชั้นที่เปิดรับ", "เพศที่เปิดรับ", "ชื่อเต็มในระบบ"],
-        ...sortedSports.map((sp) => {
-          const typeLabel = sp.sportType === "TRACK" ? "กรีฑา/ลู่ลาน" : "กีฬาทีม";
-          const level = extractSportLevel(sp.category) || "-";
-          const genderOpen = isMixedAthleteSport(sp)
-            ? "ผสม (เว้นเพศได้)"
-            : matchesSportGender(sp, "ชาย")
-              ? "ชาย"
-              : matchesSportGender(sp, "หญิง")
-                ? "หญิง"
-                : "-";
-          return [typeLabel, sp.name || "", level, genderOpen, `${sp.name || ""} (${sp.category || ""})`];
-        }),
-        [],
-        ["คำแนะนำการกรอกข้อมูล", "ค่าที่ระบบรองรับ", "", "", ""],
-        ["คอลัมน์ ช่วงชั้น", "อนุบาล / ช่วงชั้นที่ 1 / ช่วงชั้นที่ 2 / ช่วงชั้นที่ 3", "พิมพ์ย่อได้: อ.1-อ.3, ป.1-ป.3, ป.4-ป.6, ม.1-ม.3", "", ""],
-        ["คอลัมน์ เพศ", "ชาย / หญิง", "รุ่นผสม (อนุบาล/ช่วงชั้นที่ 1 กีฬาทีม) เว้นว่างได้ และหากมี ด.ช./ด.ญ. ระบบเดาให้", "", ""],
-      ];
-      const ws2 = xlsxLib.utils.aoa_to_sheet(sheet2Rows);
-      ws2["!cols"] = [{ wch: 16 }, { wch: 36 }, { wch: 24 }, { wch: 18 }, { wch: 38 }];
-      xlsxLib.utils.book_append_sheet(wb, ws2, "รายการกีฬาในระบบ");
-
-      xlsxLib.writeFile(wb, "athlete_template_multi_sport.xlsx");
-      showToast("ดาวน์โหลดแบบฟอร์ม Excel (.xlsx) พร้อมชีตรายการกีฬาเรียบร้อย!", "success");
+      const { wb, sheetCount } = buildMultiTabAthleteWorkbook(xlsxLib, state.sports);
+      if (!sheetCount) {
+        return showToast("ยังไม่มีรายการชนิดกีฬาในระบบ", "error");
+      }
+      xlsxLib.writeFile(wb, "athlete_template_by_sport.xlsx", { compression: true });
+      showToast(`ดาวน์โหลดแบบฟอร์ม Excel แยก ${sheetCount} แท็บตามกีฬาและรุ่นเรียบร้อย!`, "success");
     } catch (err) {
       showToast("สร้างไฟล์ Excel ไม่สำเร็จ: " + (err?.message || err), "error");
     }
@@ -5793,9 +5988,8 @@ function readSpreadsheetFileToText(file, onDone) {
         if (!window.XLSX) showToast("⏳ กำลังโหลดตัวอ่านไฟล์ Excel...", "info");
         const xlsxLib = await ensureXlsxLoaded();
         const wb = xlsxLib.read(new Uint8Array(ev.target.result), { type: "array" });
-        const firstSheet = wb.Sheets[wb.SheetNames[0]];
-        const tsv = xlsxLib.utils.sheet_to_csv(firstSheet, { FS: "\t" });
-        onDone(tsv);
+        const text = extractAthleteTextFromWorkbook(wb, xlsxLib, state.sports);
+        onDone(text);
       } catch (err) {
         showToast("อ่านไฟล์ Excel ไม่สำเร็จ: " + err.message, "error");
       }
@@ -5813,7 +6007,11 @@ document.getElementById("csvAthleteFile")?.addEventListener("change", (e) => {
   readSpreadsheetFileToText(file, (text) => {
     document.getElementById("bulkAthleteText").value = text;
     renderBulkAthletePreview();
-    showToast("โหลดข้อมูลจากไฟล์แล้ว กรุณาตรวจสอบตารางพรีวิวด้านล่างก่อนกดนำเข้า", "info");
+    if (!text.trim()) {
+      showToast("ไม่พบรายชื่อนักกีฬาที่กรอกเพิ่มในไฟล์ (แถวตัวอย่างจะถูกข้ามอัตโนมัติ)", "info");
+    } else {
+      showToast("โหลดข้อมูลจากทุกแท็บในไฟล์แล้ว กรุณาตรวจสอบตารางพรีวิวด้านล่างก่อนกดนำเข้า", "info");
+    }
   });
   e.target.value = "";
 });
