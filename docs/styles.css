@@ -4165,7 +4165,7 @@ button:disabled {
   padding: 12px;
   border-radius: var(--radius-md, 12px);
   border: 1px solid var(--border);
-  background: var(--surface-muted, #f8fafc);
+  background: var(--surface-subtle, #f8fafc);
 }
 
 .bulk-ath-preview-header {
@@ -4275,7 +4275,8 @@ button:disabled {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--surface-muted, #f1f5f9);
+  background: var(--surface-alt, #f1f5f9);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -4312,7 +4313,7 @@ button:disabled {
   padding: 10px 12px;
   border-radius: var(--radius-md, 12px);
   border: 1px solid var(--border);
-  background: var(--surface-muted, #f8fafc);
+  background: var(--surface-subtle, #f8fafc);
 }
 
 [data-theme="dark"] .school-sched-filter-bar {
@@ -4454,11 +4455,12 @@ button:disabled {
 .daily-rep-controls {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 8px;
   padding: 10px 12px;
   border-radius: var(--radius-md, 12px);
   border: 1px solid var(--border);
-  background: var(--surface-muted, #f8fafc);
+  background: var(--surface-subtle, #f8fafc);
   margin-bottom: 10px;
 }
 
@@ -4487,6 +4489,7 @@ button:disabled {
 .daily-rep-stats-bar {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 6px;
   margin-bottom: 10px;
 }
@@ -4494,14 +4497,18 @@ button:disabled {
 .daily-rep-actions {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 8px;
   margin-bottom: 10px;
 }
 
+#dailyRepPreviewModeTabs {
+  flex-shrink: 0;
+}
+
 .daily-rep-preview-area {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 220px;
-  max-height: 46vh;
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -4534,6 +4541,7 @@ button:disabled {
 
 .daily-rep-preview-area .pr-board-sport-block {
   margin-bottom: 12px;
+  overflow-x: auto;
 }
 
 .daily-rep-preview-area .pr-board-sport-title {
@@ -4556,10 +4564,13 @@ button:disabled {
   border: 1px solid var(--border);
   padding: 6px 8px;
   text-align: left;
+  color: var(--text);
 }
 
 .daily-rep-preview-area .pr-board-table th {
-  background: var(--surface-muted, #f1f5f9);
+  background: var(--surface-alt, #f1f5f9);
+  color: var(--text);
+  font-weight: 700;
 }
 
 .pr-board-win {
@@ -4576,7 +4587,8 @@ button:disabled {
   padding: 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--surface-muted, #f8fafc);
+  background: var(--surface-subtle, #f8fafc);
+  overflow-x: auto;
 }
 
 [data-theme="dark"] .daily-rep-top5-box {
