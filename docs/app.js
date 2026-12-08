@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208c";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208d";
 
 // ==================== STATE ====================
 const state = {
@@ -10078,6 +10078,754 @@ document.getElementById("admExportExcelBtn")?.addEventListener("click", exportOf
 document.getElementById("printOfficialReportBtn")?.addEventListener("click", printOfficialReport);
 document.getElementById("admPrintReportBtn")?.addEventListener("click", printOfficialReport);
 
+// ==================== DAILY RESULT SUMMARY REPORT ====================
+let dailyRepPreviewMode = "board";
+
+function formatFullThaiDate(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr || "-";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("th-TH", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function getDailyTrackRankingRows(m, getSchoolFn = getSchool) {
+  return (m.lanes || [])
+    .filter((l) => l.schoolId || l.athleteName)
+    .map((l) => {
+      const sc = l.schoolId ? getSchoolFn(l.schoolId) : null;
+      const dq = l.dqStatus || "OK";
+      return {
+        lane: l.lane,
+        schoolId: l.schoolId || "",
+        schoolName: sc ? sc.shortName || sc.name : "ไม่ระบุโรงเรียน",
+        athleteName: l.athleteName || "",
+        timeStr: l.timeStr || "",
+        rank: dq === "OK" && l.rank ? Number(l.rank) : null,
+        dqStatus: dq,
+        qualified: dq === "OK" && Boolean(l.qualified),
+      };
+    })
+    .sort((a, b) => {
+      const ra = a.rank || 999;
+      const rb = b.rank || 999;
+      if (ra !== rb) return ra - rb;
+      return (Number(a.lane) || 99) - (Number(b.lane) || 99);
+    });
+}
+
+function buildDailyReportData(matches, sports, schools, options = {}) {
+  const allMatches = Array.isArray(matches) ? matches : [];
+  const sportMap = new Map((sports || []).map((s) => [s.id, s]));
+  const schoolMap = new Map((schools || []).map((s) => [s.id, s]));
+  const getSp = (id) => sportMap.get(id) || { id, name: "ไม่ระบุกีฬา", category: "", icon: "🏅", sportType: "TEAM", scoreUnit: "คะแนน" };
+  const getSc = (id) => schoolMap.get(id) || null;
+  const labelSide = (m, side) => {
+    if (side === "A") {
+      const sc = m.schoolAId ? getSc(m.schoolAId) : null;
+      return sc ? sc.shortName || sc.name : m.placeholderA || "รอผลสาย";
+    }
+    const sc = m.schoolBId ? getSc(m.schoolBId) : null;
+    return sc ? sc.shortName || sc.name : m.placeholderB || "รอผลสาย";
+  };
+
+  const allDates = [...new Set(allMatches.map((m) => (m.matchDate || "").trim()).filter(Boolean))].sort();
+  const selectedDate = options.selectedDate && allDates.includes(options.selectedDate) ? options.selectedDate : allDates[0] || "";
+  const sportFilter = options.sportFilter || "ALL";
+  const onlyFinished = options.onlyFinished !== undefined ? Boolean(options.onlyFinished) : true;
+  const includeExtras = options.includeExtras !== undefined ? Boolean(options.includeExtras) : true;
+
+  const dayMatches = allMatches.filter((m) => (m.matchDate || "").trim() === selectedDate);
+  const daySportFiltered = dayMatches.filter((m) => {
+    if (sportFilter === "ALL") return true;
+    return (getSp(m.sportId).name || "") === sportFilter;
+  });
+
+  const counts = {
+    total: daySportFiltered.length,
+    finished: daySportFiltered.filter((m) => m.status === "FINISHED").length,
+    live: daySportFiltered.filter((m) => m.status === "LIVE").length,
+    upcoming: daySportFiltered.filter((m) => m.status === "UPCOMING").length,
+  };
+
+  const reportMatches = daySportFiltered
+    .filter((m) => !onlyFinished || m.status === "FINISHED")
+    .slice()
+    .sort((a, b) => String(a.matchTime || "").localeCompare(String(b.matchTime || ""), "th", { numeric: true }));
+
+  const groupsMap = new Map();
+  reportMatches.forEach((m) => {
+    const sp = getSp(m.sportId);
+    const key = sp.name || "ไม่ระบุกีฬา";
+    if (!groupsMap.has(key)) {
+      groupsMap.set(key, {
+        sportName: key,
+        icon: sp.icon || "🏅",
+        teamMatches: [],
+        trackMatches: [],
+      });
+    }
+    const grp = groupsMap.get(key);
+    if (m.matchType === "TRACK") {
+      const lanesRanked = getDailyTrackRankingRows(m, getSc);
+      const isFinal = (m.stage || "").includes("ชิงชนะเลิศ");
+      const podium = lanesRanked.filter((l) => l.dqStatus === "OK" && l.rank >= 1 && l.rank <= 3);
+      const qualified = lanesRanked.filter((l) => l.qualified);
+      grp.trackMatches.push({
+        match: m,
+        sport: sp,
+        lanesRanked,
+        podium,
+        qualified,
+        isFinal,
+      });
+    } else {
+      const teamA = labelSide(m, "A");
+      const teamB = labelSide(m, "B");
+      const winA = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolAId;
+      const winB = m.status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolBId;
+      const winnerName = winA ? teamA : winB ? teamB : m.status === "FINISHED" ? "เสมอ / รอตัดสิน" : "-";
+      const scoreDisplay =
+        m.status === "UPCOMING"
+          ? "รอแข่ง"
+          : `${m.scoreA ?? 0} - ${m.scoreB ?? 0}${m.walkover ? " (W.O.)" : ""}`;
+      grp.teamMatches.push({
+        match: m,
+        sport: sp,
+        teamA,
+        teamB,
+        winA,
+        winB,
+        winnerName,
+        scoreDisplay,
+      });
+    }
+  });
+
+  const sportGroups = [...groupsMap.values()].sort((a, b) =>
+    a.sportName.localeCompare(b.sportName, "th", { numeric: true })
+  );
+
+  // Daily medals earned strictly on selectedDate
+  const dailyMedalEvents = [];
+  dayMatches.forEach((m) => {
+    if (m.status !== "FINISHED") return;
+    const sp = getSp(m.sportId);
+    const stage = (m.stage || "").trim();
+    if (m.matchType === "TRACK") {
+      if (!stage.includes("ชิงชนะเลิศ")) return;
+      const ranked = getDailyTrackRankingRows(m, getSc);
+      const p1 = ranked.find((l) => l.rank === 1 && l.dqStatus === "OK");
+      const p2 = ranked.find((l) => l.rank === 2 && l.dqStatus === "OK");
+      const p3 = ranked.find((l) => l.rank === 3 && l.dqStatus === "OK");
+      if (p1 || p2 || p3) {
+        dailyMedalEvents.push({
+          sportLabel: `${sp.name}${sp.category ? ` (${sp.category})` : ""}`,
+          stage: m.stage || "ชิงชนะเลิศ",
+          gold: p1 ? `${p1.schoolName}${p1.athleteName ? ` (${p1.athleteName})` : ""}` : "-",
+          silver: p2 ? `${p2.schoolName}${p2.athleteName ? ` (${p2.athleteName})` : ""}` : "-",
+          bronze: p3 ? `${p3.schoolName}${p3.athleteName ? ` (${p3.athleteName})` : ""}` : "-",
+        });
+      }
+      return;
+    }
+    if (stage.includes("ชิงชนะเลิศ") && !stage.includes("อันดับ 3") && !stage.includes("ที่ 3") && m.winnerSchoolId) {
+      const wName = getSc(m.winnerSchoolId)?.shortName || getSc(m.winnerSchoolId)?.name || labelSide(m, "A");
+      const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
+      const lName = loseId ? getSc(loseId)?.shortName || getSc(loseId)?.name || "-" : "-";
+      dailyMedalEvents.push({
+        sportLabel: `${sp.name}${sp.category ? ` (${sp.category})` : ""}`,
+        stage: m.stage,
+        gold: wName,
+        silver: lName,
+        bronze: "-",
+      });
+    } else if ((stage.includes("อันดับ 3") || stage.includes("ที่ 3")) && m.winnerSchoolId) {
+      const bName = getSc(m.winnerSchoolId)?.shortName || getSc(m.winnerSchoolId)?.name || "-";
+      dailyMedalEvents.push({
+        sportLabel: `${sp.name}${sp.category ? ` (${sp.category})` : ""}`,
+        stage: m.stage,
+        gold: "-",
+        silver: "-",
+        bronze: bName,
+      });
+    }
+  });
+
+  // Overall top 5 medal standings (accumulated up to now)
+  const overallCounts = {};
+  const ensureOverall = (id) => {
+    if (!id) return null;
+    if (!overallCounts[id]) {
+      const sc = getSc(id);
+      overallCounts[id] = { id, name: sc?.shortName || sc?.name || "ไม่ระบุ", gold: 0, silver: 0, bronze: 0 };
+    }
+    return overallCounts[id];
+  };
+  allMatches.forEach((m) => {
+    if (m.status !== "FINISHED") return;
+    const stage = (m.stage || "").trim();
+    if (m.matchType === "TRACK") {
+      if (stage.includes("ชิงชนะเลิศ")) {
+        (m.lanes || []).forEach((l) => {
+          if ((l.dqStatus || "OK") !== "OK" || !l.schoolId) return;
+          const sc = ensureOverall(l.schoolId);
+          if (!sc) return;
+          if (l.rank === 1) sc.gold += 1;
+          else if (l.rank === 2) sc.silver += 1;
+          else if (l.rank === 3) sc.bronze += 1;
+        });
+      }
+      return;
+    }
+    if (stage.includes("ชิงชนะเลิศ") && !stage.includes("อันดับ 3") && !stage.includes("ที่ 3") && m.winnerSchoolId) {
+      const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
+      const w = ensureOverall(m.winnerSchoolId);
+      const l = ensureOverall(loseId);
+      if (w) w.gold += 1;
+      if (l) l.silver += 1;
+    } else if ((stage.includes("อันดับ 3") || stage.includes("ที่ 3")) && m.winnerSchoolId) {
+      const w = ensureOverall(m.winnerSchoolId);
+      if (w) w.bronze += 1;
+    }
+  });
+  const topOverallMedals = Object.values(overallCounts)
+    .filter((r) => r.gold + r.silver + r.bronze > 0)
+    .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze || a.name.localeCompare(b.name, "th"))
+    .slice(0, 5)
+    .map((r, i) => ({ ...r, rank: i + 1, total: r.gold + r.silver + r.bronze }));
+
+  // Next scheduled competition date & its matches
+  const dateIdx = allDates.indexOf(selectedDate);
+  const nextDate = dateIdx >= 0 && dateIdx + 1 < allDates.length ? allDates[dateIdx + 1] : "";
+  const nextDayMatches = nextDate
+    ? allMatches
+        .filter((m) => (m.matchDate || "").trim() === nextDate)
+        .filter((m) => sportFilter === "ALL" || (getSp(m.sportId).name || "") === sportFilter)
+        .slice()
+        .sort((a, b) => String(a.matchTime || "").localeCompare(String(b.matchTime || ""), "th", { numeric: true }))
+        .map((m) => {
+          const sp = getSp(m.sportId);
+          return {
+            match: m,
+            sport: sp,
+            pairLabel:
+              m.matchType === "TRACK"
+                ? `🏃‍♂️ วิ่ง ${(m.lanes || []).filter((l) => l.schoolId || l.athleteName).length} ลู่วิ่ง`
+                : `${labelSide(m, "A")} vs ${labelSide(m, "B")}`,
+          };
+        })
+    : [];
+
+  return {
+    allDates,
+    selectedDate,
+    sportFilter,
+    onlyFinished,
+    includeExtras,
+    counts,
+    reportMatches,
+    sportGroups,
+    dailyMedalEvents,
+    topOverallMedals,
+    nextDate,
+    nextDayMatches,
+  };
+}
+
+function formatDailyLineSummary(data) {
+  const dateThai = formatFullThaiDate(data.selectedDate);
+  const lines = [
+    `📢 สรุปผลการแข่งขันประจำวันที่ ${dateThai}`,
+    `📊 สถานะวันนี้: แข่งจบแล้ว ${data.counts.finished}/${data.counts.total} คู่${data.counts.live ? ` (🔴 กำลังแข่ง ${data.counts.live})` : ""}${data.counts.upcoming ? ` (⏳ รอแข่ง ${data.counts.upcoming})` : ""}`,
+  ];
+  if (data.sportFilter !== "ALL") lines.push(`🏅 เฉพาะกีฬา: ${data.sportFilter}`);
+
+  if (!data.sportGroups.length) {
+    lines.push("", data.onlyFinished ? "⏳ ยังไม่มีคู่ที่แข่งขันจบในวันที่เลือก" : "ไม่มีรายการแข่งขันในวันที่เลือก");
+  } else {
+    data.sportGroups.forEach((grp) => {
+      lines.push("", `━━ ${grp.icon} ${grp.sportName} ━━`);
+      grp.teamMatches.forEach((tm) => {
+        const m = tm.match;
+        const cat = tm.sport.category ? ` (${tm.sport.category})` : "";
+        if (m.status === "FINISHED") {
+          const winTag = tm.winA ? ` [🏆 ${tm.teamA}]` : tm.winB ? ` [🏆 ${tm.teamB}]` : "";
+          lines.push(`• ${m.matchTime}${cat} ${m.stage}: ${tm.teamA} ${tm.scoreDisplay} ${tm.teamB}${winTag}`);
+        } else {
+          lines.push(`• ${m.matchTime}${cat} ${m.stage}: ${tm.teamA} vs ${tm.teamB} (${m.status === "LIVE" ? "🔴 LIVE" : "⏳ รอแข่ง"})`);
+        }
+      });
+      grp.trackMatches.forEach((tr) => {
+        const m = tr.match;
+        const cat = tr.sport.category ? ` (${tr.sport.category})` : "";
+        if (tr.podium.length) {
+          const medIcons = { 1: "🥇", 2: "🥈", 3: "🥉" };
+          const pTxt = tr.podium
+            .map((p) => `${medIcons[p.rank] || ""} ${p.schoolName}${p.timeStr ? ` (${p.timeStr} วิ)` : ""}`)
+            .join(" | ");
+          lines.push(`• ${m.matchTime}${cat} ${m.stage}: ${pTxt}`);
+        } else if (tr.qualified.length) {
+          lines.push(`• ${m.matchTime}${cat} ${m.stage}: เข้ารอบ ${tr.qualified.map((q) => q.schoolName).join(", ")}`);
+        } else {
+          lines.push(`• ${m.matchTime}${cat} ${m.stage}: ${m.status === "FINISHED" ? "✅ แข่งจบแล้ว" : m.status === "LIVE" ? "🔴 กำลังแข่ง" : "⏳ รอแข่ง"}`);
+        }
+      });
+    });
+  }
+
+  if (data.includeExtras && data.topOverallMedals.length) {
+    lines.push("", "🏆 สรุปเหรียญรวมล่าสุด (Top 5):");
+    data.topOverallMedals.forEach((r) => {
+      lines.push(`${r.rank}. ${r.name} — 🥇${r.gold} 🥈${r.silver} 🥉${r.bronze} (รวม ${r.total})`);
+    });
+  }
+
+  if (data.includeExtras && data.nextDate && data.nextDayMatches.length) {
+    lines.push("", `📅 โปรแกรมวันถัดไป (${formatFullThaiDate(data.nextDate)}): มีทั้งหมด ${data.nextDayMatches.length} คู่`);
+  }
+
+  return lines.join("\n");
+}
+
+function renderDailyBoardHtml(data, isPrint = false) {
+  const cfg = state.certConfig || {};
+  const ev = cfg.event_name || "การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล";
+  const dateThai = formatFullThaiDate(data.selectedDate);
+  const subParts = [
+    ev,
+    `ประจำวันที่ ${dateThai}`,
+    data.sportFilter === "ALL" ? "ทุกชนิดกีฬา" : `เฉพาะ ${data.sportFilter}`,
+    `แข่งจบแล้ว ${data.counts.finished}/${data.counts.total} คู่`,
+  ];
+
+  let bodyHtml = "";
+  if (!data.sportGroups.length) {
+    bodyHtml = `<div class="empty-state" style="padding:24px;">${data.onlyFinished ? "⏳ ยังไม่มีคู่ที่แข่งขันจบในวันที่เลือก (ลองติ๊กออก 'เฉพาะคู่ที่แข่งจบแล้ว' เพื่อดูทุกคู่)" : "ไม่พบรายการแข่งขันในวันที่เลือก"}</div>`;
+  } else {
+    bodyHtml = data.sportGroups
+      .map((grp) => {
+        const teamRows = grp.teamMatches
+          .map((tm) => {
+            const m = tm.match;
+            const aHtml = tm.winA ? `<span class="pr-board-win">🏆 ${esc(tm.teamA)}</span>` : esc(tm.teamA);
+            const bHtml = tm.winB ? `<span class="pr-board-win">🏆 ${esc(tm.teamB)}</span>` : esc(tm.teamB);
+            return `
+            <tr>
+              <td style="white-space:nowrap;">${esc(m.matchTime)}${m.approxTime ? `<br><span class="muted" style="font-size:11px;">${esc(m.approxTime)}</span>` : ""}</td>
+              <td>${esc(tm.sport.category || "-")}<br><span class="muted" style="font-size:11px;">${esc(m.stage)}</span></td>
+              <td>${aHtml} &nbsp;<strong>${esc(tm.scoreDisplay)}</strong>&nbsp; ${bHtml}</td>
+              <td>${tm.winnerName !== "-" ? `<span class="pr-board-win">${esc(tm.winnerName)}</span>` : (m.status === "LIVE" ? "🔴 กำลังแข่ง" : "⏳ รอแข่ง")}</td>
+            </tr>`;
+          })
+          .join("");
+
+        const trackRows = grp.trackMatches
+          .map((tr) => {
+            const m = tr.match;
+            const medIcons = { 1: "🥇", 2: "🥈", 3: "🥉" };
+            let resHtml = "";
+            if (tr.podium.length) {
+              resHtml = tr.podium
+                .map((p) => `${medIcons[p.rank] || ""} <strong>${esc(p.schoolName)}</strong>${p.athleteName ? ` (${esc(p.athleteName)})` : ""}${p.timeStr ? ` — ${esc(p.timeStr)} วิ` : ""}`)
+                .join("<br>");
+            } else if (tr.qualified.length) {
+              resHtml = `ผ่านเข้ารอบ: ${tr.qualified.map((q) => `<strong>${esc(q.schoolName)}</strong>`).join(", ")}`;
+            } else {
+              resHtml = m.status === "FINISHED" ? "✅ แข่งจบแล้ว" : m.status === "LIVE" ? "🔴 กำลังแข่ง" : "⏳ รอแข่ง";
+            }
+            return `
+            <tr>
+              <td style="white-space:nowrap;">${esc(m.matchTime)}${m.approxTime ? `<br><span class="muted" style="font-size:11px;">${esc(m.approxTime)}</span>` : ""}</td>
+              <td>${esc(tr.sport.category || "-")}<br><span class="muted" style="font-size:11px;">${esc(m.stage)}</span></td>
+              <td colspan="2">${resHtml}</td>
+            </tr>`;
+          })
+          .join("");
+
+        return `
+        <div class="pr-board-sport-block">
+          <div class="pr-board-sport-title">${esc(grp.icon)} ${esc(grp.sportName)} (${grp.teamMatches.length + grp.trackMatches.length} รายการ)</div>
+          <table class="pr-board-table">
+            <thead>
+              <tr>
+                <th style="width:95px;">คู่ / เวลา</th>
+                <th style="width:155px;">รุ่น / รอบ</th>
+                <th>ผลการแข่งขัน</th>
+                <th style="width:165px;">ผู้ชนะ / สรุปผล</th>
+              </tr>
+            </thead>
+            <tbody>${teamRows}${trackRows}</tbody>
+          </table>
+        </div>`;
+      })
+      .join("");
+  }
+
+  let extrasHtml = "";
+  if (data.includeExtras && data.topOverallMedals.length) {
+    extrasHtml += `
+    <div class="daily-rep-top5-box">
+      <h3 style="margin:0 0 8px;font-size:${isPrint ? "15px" : "0.94rem"};">🏆 ตารางเหรียญรางวัลรวมล่าสุด (5 อันดับแรก)</h3>
+      <table class="pr-board-table">
+        <thead><tr><th>อันดับ</th><th>โรงเรียน</th><th>🥇 ทอง</th><th>🥈 เงิน</th><th>🥉 ทองแดง</th><th>รวม</th></tr></thead>
+        <tbody>
+          ${data.topOverallMedals.map((r) => `<tr><td>${r.rank}</td><td><strong>${esc(r.name)}</strong></td><td>${r.gold}</td><td>${r.silver}</td><td>${r.bronze}</td><td><strong>${r.total}</strong></td></tr>`).join("")}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  if (data.includeExtras && data.nextDate && data.nextDayMatches.length) {
+    const shownNext = isPrint ? data.nextDayMatches : data.nextDayMatches.slice(0, 25);
+    extrasHtml += `
+    <div class="${isPrint ? "pr-board-nextday-break" : "daily-rep-top5-box"}">
+      <h3 style="margin:0 0 8px;font-size:${isPrint ? "15px" : "0.94rem"};">📅 โปรแกรมแข่งขันวันถัดไป (${esc(formatFullThaiDate(data.nextDate))}) — ${data.nextDayMatches.length} คู่</h3>
+      <table class="pr-board-table">
+        <thead><tr><th>คู่ / เวลา</th><th>กีฬา / รุ่น</th><th>รอบ / สาย</th><th>คู่แข่งขัน</th><th>สนาม</th></tr></thead>
+        <tbody>
+          ${shownNext.map((n) => `<tr><td>${esc(n.match.matchTime)}${n.match.approxTime ? ` (${esc(n.match.approxTime)})` : ""}</td><td>${esc(n.sport.name)} (${esc(n.sport.category || "")})</td><td>${esc(n.match.stage)}</td><td>${esc(n.pairLabel)}</td><td>${esc(n.match.venue || "-")}</td></tr>`).join("")}
+          ${!isPrint && data.nextDayMatches.length > 25 ? `<tr><td colspan="5" class="muted" style="text-align:center;">... และอีก ${data.nextDayMatches.length - 25} คู่ (พิมพ์หรือดาวน์โหลด Excel เพื่อดูทั้งหมด)</td></tr>` : ""}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  return `
+    <div class="pr-board-header">
+      <h1>📰 ประกาศสรุปผลการแข่งขันประจำวัน (บอร์ดประชาสัมพันธ์)</h1>
+      <div style="font-size:${isPrint ? "13px" : "0.82rem"};color:${isPrint ? "#334155" : "var(--muted)"};">${esc(subParts.join(" • "))}</div>
+    </div>
+    ${bodyHtml}
+    ${extrasHtml}
+  `;
+}
+
+function renderDailyOfficialHtml(data) {
+  const cfg = state.certConfig || {};
+  const ev = cfg.event_name || "การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล";
+  const sg = cfg.signer_name || "ประธานคณะกรรมการจัดการแข่งขัน";
+  const dateThai = formatFullThaiDate(data.selectedDate);
+
+  const rowsHtml = data.reportMatches.length
+    ? data.reportMatches
+        .map((m, idx) => {
+          const sp = getSport(m.sportId);
+          let matchDesc = "";
+          let resDesc = "";
+          if (m.matchType === "TRACK") {
+            const ranked = getDailyTrackRankingRows(m);
+            matchDesc = `กรีฑา ${ranked.length} ลู่วิ่ง`;
+            const top3 = ranked.filter((l) => l.dqStatus === "OK" && l.rank >= 1 && l.rank <= 3);
+            resDesc = top3.length
+              ? top3.map((l) => `ที่ ${l.rank}: ${l.schoolName}${l.timeStr ? ` (${l.timeStr})` : ""}`).join(" / ")
+              : m.status === "FINISHED" ? "แข่งจบแล้ว" : m.status === "LIVE" ? "กำลังแข่ง" : "รอแข่ง";
+          } else {
+            const a = teamLabel(m, "A");
+            const b = teamLabel(m, "B");
+            matchDesc = `${a} vs ${b}`;
+            resDesc =
+              m.status === "UPCOMING"
+                ? "รอแข่ง"
+                : `${m.scoreA ?? 0} - ${m.scoreB ?? 0}${m.walkover ? " (W.O.)" : ""}${
+                    m.winnerSchoolId ? ` (ชนะ: ${m.winnerSchoolId === m.schoolAId ? a : b})` : ""
+                  }`;
+          }
+          return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td>${esc(m.matchTime)}${m.approxTime ? ` (${esc(m.approxTime)})` : ""}</td>
+            <td>${esc(sp.name)} (${esc(sp.category || "-")})</td>
+            <td>${esc(m.stage)}</td>
+            <td>${esc(matchDesc)}</td>
+            <td>${esc(resDesc)}</td>
+            <td>${esc(m.venue || "-")}</td>
+          </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="7" style="text-align:center;">ไม่มีรายการแข่งขันตามเงื่อนไขที่เลือก</td></tr>`;
+
+  const medalSectionHtml = data.dailyMedalEvents.length
+    ? `
+      <h3>2. สรุปเหรียญรางวัลที่ตัดสินในวันที่ ${esc(dateThai)}</h3>
+      <table>
+        <thead><tr><th>ชนิดกีฬา / รุ่น</th><th>รอบ</th><th>🥇 ชนะเลิศ</th><th>🥈 รองฯ อันดับ 1</th><th>🥉 รองฯ อันดับ 2</th></tr></thead>
+        <tbody>
+          ${data.dailyMedalEvents.map((e) => `<tr><td>${esc(e.sportLabel)}</td><td>${esc(e.stage)}</td><td>${esc(e.gold)}</td><td>${esc(e.silver)}</td><td>${esc(e.bronze)}</td></tr>`).join("")}
+        </tbody>
+      </table>`
+    : "";
+
+  return `
+    <div style="text-align:center;margin-bottom:14px;">
+      <h2 style="margin:0;">รายงานผลการแข่งขันประจำวันอย่างเป็นทางการ</h2>
+      <p style="margin:4px 0;">${esc(ev)}</p>
+      <p style="margin:0;font-size:12px;">ประจำวันที่ ${esc(dateThai)} • แข่งจบแล้ว ${data.counts.finished}/${data.counts.total} คู่ • พิมพ์เมื่อ ${new Date().toLocaleDateString("th-TH")}</p>
+    </div>
+    <h3>1. รายละเอียดผลการแข่งขัน (${data.reportMatches.length} รายการ)</h3>
+    <table>
+      <thead><tr><th>#</th><th>ลำดับ / เวลา</th><th>ชนิดกีฬา / รุ่น</th><th>รอบ / สาย</th><th>คู่แข่งขัน</th><th>ผลคะแนน / สรุปผล</th><th>สนาม</th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    ${medalSectionHtml}
+    <div style="margin-top:34px;display:flex;justify-content:space-around;text-align:center;">
+      <div>
+        <p>ลงชื่อ.......................................................</p>
+        <p>(ผู้รายงานผลประจำวัน / ฝ่ายประมวลผล)</p>
+      </div>
+      <div>
+        <p>ลงชื่อ.......................................................</p>
+        <p>(${esc(sg)})</p>
+      </div>
+    </div>
+  `;
+}
+
+async function exportDailyExcelReport(data) {
+  let xlsxLib = window.XLSX;
+  if (!xlsxLib) {
+    showToast("⏳ กำลังโหลดไลบรารี Excel...", "info");
+    try {
+      xlsxLib = await ensureXlsxLoaded();
+    } catch (err) {
+      return showToast(err.message, "error");
+    }
+  }
+  const wb = xlsxLib.utils.book_new();
+  const dateThai = formatFullThaiDate(data.selectedDate);
+
+  // Sheet 1: Daily overview by sport
+  const overviewMap = new Map();
+  state.matches
+    .filter((m) => (m.matchDate || "").trim() === data.selectedDate)
+    .filter((m) => data.sportFilter === "ALL" || getSport(m.sportId).name === data.sportFilter)
+    .forEach((m) => {
+      const sp = getSport(m.sportId);
+      const k = sp.name || "ไม่ระบุกีฬา";
+      if (!overviewMap.has(k)) overviewMap.set(k, { name: k, total: 0, fin: 0, live: 0, up: 0 });
+      const o = overviewMap.get(k);
+      o.total += 1;
+      if (m.status === "FINISHED") o.fin += 1;
+      else if (m.status === "LIVE") o.live += 1;
+      else o.up += 1;
+    });
+  const ws1 = xlsxLib.utils.aoa_to_sheet([
+    [`รายงานสรุปผลการแข่งขันประจำวันที่ ${dateThai}`],
+    ["ชนิดกีฬา", "ทั้งหมด (คู่)", "แข่งจบแล้ว", "กำลังแข่ง", "รอแข่ง"],
+    ...[...overviewMap.values()].map((o) => [o.name, o.total, o.fin, o.live, o.up]),
+    ["รวมทั้งหมด", data.counts.total, data.counts.finished, data.counts.live, data.counts.upcoming],
+  ]);
+  ws1["!cols"] = [{ wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 12 }];
+  xlsxLib.utils.book_append_sheet(wb, ws1, "สรุปภาพรวมวัน");
+
+  // Sheet 2: Team matches
+  const teamRows = [];
+  const trackRows = [];
+  data.sportGroups.forEach((grp) => {
+    grp.teamMatches.forEach((tm) => {
+      const m = tm.match;
+      teamRows.push([
+        m.matchDate || "",
+        m.matchTime || "",
+        m.approxTime || "-",
+        tm.sport.name || "",
+        tm.sport.category || "",
+        m.stage || "",
+        tm.teamA,
+        m.status === "UPCOMING" ? "-" : m.scoreA ?? 0,
+        m.status === "UPCOMING" ? "-" : m.scoreB ?? 0,
+        tm.teamB,
+        tm.winnerName,
+        m.venue || "-",
+        m.status,
+      ]);
+    });
+    grp.trackMatches.forEach((tr) => {
+      const m = tr.match;
+      tr.lanesRanked.forEach((l) => {
+        trackRows.push([
+          m.matchDate || "",
+          m.matchTime || "",
+          tr.sport.name || "",
+          tr.sport.category || "",
+          m.stage || "",
+          l.lane,
+          l.schoolName,
+          l.athleteName || "-",
+          l.timeStr || "-",
+          l.rank || "-",
+          l.dqStatus || "OK",
+          m.venue || "-",
+        ]);
+      });
+    });
+  });
+
+  const ws2 = xlsxLib.utils.aoa_to_sheet([
+    ["วันที่", "คู่ที่", "เวลา", "ชนิดกีฬา", "รุ่น / ช่วงชั้น", "รอบ / สาย", "ทีม A", "คะแนน A", "คะแนน B", "ทีม B", "ผู้ชนะ", "สนาม", "สถานะ"],
+    ...(teamRows.length ? teamRows : [["ไม่มีรายการกีฬาทีมในเงื่อนไขที่เลือก"]]),
+  ]);
+  ws2["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 18 }, { wch: 20 }, { wch: 18 }, { wch: 24 }, { wch: 10 }, { wch: 10 }, { wch: 24 }, { wch: 24 }, { wch: 22 }, { wch: 12 }];
+  xlsxLib.utils.book_append_sheet(wb, ws2, "ผลกีฬาทีมรายคู่");
+
+  const ws3 = xlsxLib.utils.aoa_to_sheet([
+    ["วันที่", "รายการที่", "ชนิดกีฬา", "รุ่น / ช่วงชั้น", "รอบ", "ลู่ที่", "โรงเรียน", "ชื่อนักกีฬา", "เวลา/สถิติ", "อันดับ", "สถานะลู่", "สนาม"],
+    ...(trackRows.length ? trackRows : [["ไม่มีรายการกรีฑาในเงื่อนไขที่เลือก"]]),
+  ]);
+  ws3["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 18 }, { wch: 20 }, { wch: 14 }, { wch: 8 }, { wch: 24 }, { wch: 24 }, { wch: 12 }, { wch: 8 }, { wch: 10 }, { wch: 22 }];
+  xlsxLib.utils.book_append_sheet(wb, ws3, "ผลกรีฑารายลู่");
+
+  xlsxLib.writeFile(wb, `รายงานผลประจำวัน_${data.selectedDate || new Date().toISOString().slice(0, 10)}.xlsx`);
+  showToast(`📊 ดาวน์โหลดรายงานประจำวัน ${dateThai} เรียบร้อย!`, "success");
+}
+
+function getCurrentDailyReportOptions() {
+  return {
+    selectedDate: document.getElementById("dailyRepDateSelect")?.value || "",
+    sportFilter: document.getElementById("dailyRepSportSelect")?.value || "ALL",
+    onlyFinished: document.getElementById("dailyRepOnlyFinished")?.checked ?? true,
+    includeExtras: document.getElementById("dailyRepIncludeExtras")?.checked ?? true,
+  };
+}
+
+function populateDailyReportModalOptions(preserveSelection = true) {
+  const dateSel = document.getElementById("dailyRepDateSelect");
+  const sportSel = document.getElementById("dailyRepSportSelect");
+  if (!dateSel || !sportSel) return;
+
+  const prevDate = preserveSelection ? dateSel.value : "";
+  const prevSport = preserveSelection ? sportSel.value : "ALL";
+
+  const allDates = [...new Set((state.matches || []).map((m) => (m.matchDate || "").trim()).filter(Boolean))].sort();
+  if (!allDates.length) {
+    dateSel.innerHTML = `<option value="">ยังไม่มีวันแข่งขัน</option>`;
+  } else {
+    dateSel.innerHTML = allDates
+      .map((d) => {
+        const dayMs = state.matches.filter((m) => (m.matchDate || "").trim() === d);
+        const finCnt = dayMs.filter((m) => m.status === "FINISHED").length;
+        return `<option value="${esc(d)}">📅 ${esc(formatFullThaiDate(d))} (${dayMs.length} คู่ • จบ ${finCnt})</option>`;
+      })
+      .join("");
+
+    if (prevDate && allDates.includes(prevDate)) {
+      dateSel.value = prevDate;
+    } else {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const datesWithFinished = allDates.filter((d) =>
+        state.matches.some((m) => (m.matchDate || "").trim() === d && m.status === "FINISHED")
+      );
+      if (allDates.includes(todayStr)) dateSel.value = todayStr;
+      else if (datesWithFinished.length) dateSel.value = datesWithFinished[datesWithFinished.length - 1];
+      else dateSel.value = allDates[0];
+    }
+  }
+
+  const sportNames = [...new Set((state.sports || []).map((s) => s.name).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, "th", { numeric: true })
+  );
+  sportSel.innerHTML =
+    `<option value="ALL">🏅 ทุกชนิดกีฬา (${sportNames.length})</option>` +
+    sportNames.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  sportSel.value = prevSport && (prevSport === "ALL" || sportNames.includes(prevSport)) ? prevSport : "ALL";
+}
+
+function renderDailyReportModalPreview() {
+  const area = document.getElementById("dailyRepPreviewArea");
+  const statsEl = document.getElementById("dailyRepStatsBar");
+  if (!area) return;
+
+  const data = buildDailyReportData(state.matches, state.sports, state.schools, getCurrentDailyReportOptions());
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <span class="bulk-ath-pill bulk-ath-pill-ok">✅ แข่งจบแล้ว ${data.counts.finished} / ${data.counts.total} คู่</span>
+      ${data.counts.live ? `<span class="bulk-ath-pill bulk-ath-pill-err">🔴 กำลังแข่ง ${data.counts.live} คู่</span>` : ""}
+      ${data.counts.upcoming ? `<span class="bulk-ath-pill bulk-ath-pill-dup">⏳ รอแข่ง ${data.counts.upcoming} คู่</span>` : ""}
+      <span class="badge badge-info">🏅 แสดง ${data.sportGroups.length} ชนิดกีฬา</span>
+    `;
+  }
+
+  if (dailyRepPreviewMode === "line") {
+    area.innerHTML = `<pre class="daily-rep-line-pre">${esc(formatDailyLineSummary(data))}</pre>`;
+  } else {
+    area.innerHTML = renderDailyBoardHtml(data, false);
+  }
+}
+
+function openDailyReportModal() {
+  const modal = document.getElementById("dailyReportModal");
+  if (!modal) return;
+  populateDailyReportModalOptions(false);
+  renderDailyReportModalPreview();
+  modal.classList.remove("hidden");
+}
+
+document.getElementById("openDailyReportBtn")?.addEventListener("click", openDailyReportModal);
+document.getElementById("admDailyReportBtn")?.addEventListener("click", openDailyReportModal);
+document.getElementById("dailyReportCloseBtn")?.addEventListener("click", () => {
+  document.getElementById("dailyReportModal")?.classList.add("hidden");
+});
+
+["dailyRepDateSelect", "dailyRepSportSelect", "dailyRepOnlyFinished", "dailyRepIncludeExtras"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", renderDailyReportModalPreview);
+});
+
+document.getElementById("dailyRepPreviewModeTabs")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mode]");
+  if (!btn) return;
+  dailyRepPreviewMode = btn.dataset.mode || "board";
+  document.querySelectorAll("#dailyRepPreviewModeTabs .pill-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mode === dailyRepPreviewMode);
+  });
+  renderDailyReportModalPreview();
+});
+
+document.getElementById("dailyRepPrintBoardBtn")?.addEventListener("click", () => {
+  const area = document.getElementById("officialReportPrintArea");
+  if (!area) return;
+  const data = buildDailyReportData(state.matches, state.sports, state.schools, getCurrentDailyReportOptions());
+  area.innerHTML = renderDailyBoardHtml(data, true);
+  document.body.classList.add("printing-official-report");
+  window.print();
+});
+
+document.getElementById("dailyRepPrintOfficialBtn")?.addEventListener("click", () => {
+  const area = document.getElementById("officialReportPrintArea");
+  if (!area) return;
+  const data = buildDailyReportData(state.matches, state.sports, state.schools, getCurrentDailyReportOptions());
+  area.innerHTML = renderDailyOfficialHtml(data);
+  document.body.classList.add("printing-official-report");
+  window.print();
+});
+
+document.getElementById("dailyRepCopyLineBtn")?.addEventListener("click", async () => {
+  const data = buildDailyReportData(state.matches, state.sports, state.schools, getCurrentDailyReportOptions());
+  const txt = formatDailyLineSummary(data);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(txt);
+    } else {
+      throw new Error("no-clipboard");
+    }
+    showToast("📋 คัดลอกสรุปผลประจำวันสำหรับส่ง LINE แล้ว!", "success");
+  } catch (_) {
+    dailyRepPreviewMode = "line";
+    document.querySelectorAll("#dailyRepPreviewModeTabs .pill-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === "line");
+    });
+    renderDailyReportModalPreview();
+    showToast("แสดงข้อความ LINE ในหน้าต่างแล้ว (คัดลอกข้อความด้านล่างได้เลย)", "info");
+  }
+});
+
+document.getElementById("dailyRepExportExcelBtn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("dailyRepExportExcelBtn");
+  const data = buildDailyReportData(state.matches, state.sports, state.schools, getCurrentDailyReportOptions());
+  await withButtonLoading(btn, "⏳ กำลังสร้าง Excel...", () => exportDailyExcelReport(data));
+});
+
 // ==================== AUDIT LOG & BACKUP / RESTORE ====================
 async function logAuditEvent(action, targetType, targetId, detail) {
   try {
@@ -12574,6 +13322,7 @@ initGlobalModalA11y([
   "subAthleteModal",
   "athSportPickerModal",
   "admBulkScheduleModal",
+  "dailyReportModal",
 ]);
 initGlobalErrorBoundary((msg) => showToast(msg, "error"));
 registerPwaServiceWorker();

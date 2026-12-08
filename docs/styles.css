@@ -4111,6 +4111,52 @@ button:disabled {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  .pr-board-header {
+    text-align: center;
+    border-bottom: 3px solid #1e3a8a;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .pr-board-header h1 {
+    margin: 0 0 4px;
+    font-size: 22px;
+    color: #0f172a;
+  }
+
+  .pr-board-sport-block {
+    margin-bottom: 14px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pr-board-sport-title {
+    background: #1e3a8a !important;
+    color: #ffffff !important;
+    padding: 6px 10px;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 6px 6px 0 0;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .pr-board-table th {
+    font-size: 13px;
+  }
+
+  .pr-board-table td {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+
+  .pr-board-nextday-break {
+    page-break-before: auto;
+    margin-top: 18px;
+    border-top: 2px dashed #94a3b8;
+    padding-top: 12px;
+  }
 }
 
 /* ==================== BULK ATHLETE MULTI-SPORT PREVIEW ==================== */
@@ -4402,6 +4448,139 @@ button:disabled {
 [data-theme="dark"] .school-sched-cat-badge {
   background: rgba(96, 165, 250, 0.2);
   color: #93c5fd;
+}
+
+/* ==================== DAILY SUMMARY REPORT MODAL ==================== */
+.daily-rep-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 12px);
+  border: 1px solid var(--border);
+  background: var(--surface-muted, #f8fafc);
+  margin-bottom: 10px;
+}
+
+[data-theme="dark"] .daily-rep-controls {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.daily-rep-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.daily-rep-selects .select-input {
+  flex: 1 1 200px;
+  min-width: 170px;
+}
+
+.daily-rep-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 0.82rem;
+}
+
+.daily-rep-stats-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.daily-rep-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.daily-rep-preview-area {
+  flex: 1;
+  min-height: 220px;
+  max-height: 46vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--surface, #ffffff);
+  color: var(--text);
+}
+
+.daily-rep-line-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.daily-rep-preview-area .pr-board-header {
+  text-align: center;
+  border-bottom: 2px solid var(--primary, #2563eb);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.daily-rep-preview-area .pr-board-header h1 {
+  font-size: 1.08rem;
+  margin: 0 0 3px;
+}
+
+.daily-rep-preview-area .pr-board-sport-block {
+  margin-bottom: 12px;
+}
+
+.daily-rep-preview-area .pr-board-sport-title {
+  background: var(--primary, #1e3a8a);
+  color: #ffffff;
+  padding: 6px 10px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  border-radius: 8px 8px 0 0;
+}
+
+.daily-rep-preview-area .pr-board-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.daily-rep-preview-area .pr-board-table th,
+.daily-rep-preview-area .pr-board-table td {
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.daily-rep-preview-area .pr-board-table th {
+  background: var(--surface-muted, #f1f5f9);
+}
+
+.pr-board-win {
+  font-weight: 700;
+  color: #047857;
+}
+
+[data-theme="dark"] .pr-board-win {
+  color: #34d399;
+}
+
+.daily-rep-top5-box {
+  margin-top: 12px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted, #f8fafc);
+}
+
+[data-theme="dark"] .daily-rep-top5-box {
+  background: rgba(15, 23, 42, 0.55);
 }
 
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */

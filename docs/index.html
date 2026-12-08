@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261208c" />
+  <link rel="stylesheet" href="./styles.css?v=20261208d" />
 </head>
 
 <body>
@@ -231,6 +231,7 @@
           <p class="muted">อัปเดตอัตโนมัติจากผลการแข่งขันรอบชิงชนะเลิศ &amp; ชิงอันดับ 3 (ทั้งกรีฑาและกีฬาประเภททีม)</p>
         </div>
         <div class="section-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="openDailyReportBtn">📰 สรุปผลประจำวัน</button>
           <button type="button" class="btn btn-outline btn-sm" id="printOfficialReportBtn">🖨️ พิมพ์เล่มสรุปผล (PDF)</button>
           <button type="button" class="btn btn-success btn-sm" id="exportFullReportExcelBtn">📊 ดาวน์โหลดรายงาน Excel</button>
         </div>
@@ -1202,6 +1203,7 @@
                   <button type="button" class="btn btn-outline btn-sm" id="admCleanupOrphanBtn" title="ลบคู่แข่ง/นักกีฬาที่ชนิดกีฬาถูกลบไปแล้ว">🧹 ล้างรายการกีฬาถูกลบ</button>
                   <button type="button" class="btn btn-primary btn-sm" id="admAutoCreateTrackFinalBtn" style="background:linear-gradient(135deg,#0284c7,#0369a1);">🏃‍♂️ สร้างรอบชิงฯ กรีฑาอัตโนมัติ</button>
                   <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 CSV</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="admDailyReportBtn" style="background:linear-gradient(135deg,#0f766e,#0d9488);">📰 สรุปผลประจำวัน</button>
                   <button type="button" class="btn btn-success btn-sm" id="admExportExcelBtn">📊 รายงาน Excel</button>
                   <button type="button" class="btn btn-primary btn-sm" id="admPrintReportBtn">🖨️ พิมพ์สรุปผล</button>
                 </div>
@@ -2418,7 +2420,47 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261208c"></script>
+  <!-- Daily Result Summary Modal (PR Board / Official Print / LINE / Excel) -->
+  <div id="dailyReportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="รายงานสรุปผลการแข่งขันประจำวัน">
+    <div class="card modal-dialog modal-lg modal-flex-shell">
+      <div class="modal-header">
+        <h3>📰 สรุปผลการแข่งขันประจำวัน (บอร์ดประชาสัมพันธ์ / LINE / Excel)</h3>
+        <button type="button" class="modal-close-btn" id="dailyReportCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div class="daily-rep-controls">
+        <div class="daily-rep-selects">
+          <select id="dailyRepDateSelect" class="select-input" aria-label="เลือกวันที่แข่งขัน"></select>
+          <select id="dailyRepSportSelect" class="select-input" aria-label="กรองตามชนิดกีฬา">
+            <option value="ALL">🏅 ทุกชนิดกีฬา</option>
+          </select>
+        </div>
+        <div class="daily-rep-checks">
+          <label class="bulk-ath-check">
+            <input type="checkbox" id="dailyRepOnlyFinished" checked />
+            <span>เฉพาะคู่ที่แข่งจบแล้ว</span>
+          </label>
+          <label class="bulk-ath-check">
+            <input type="checkbox" id="dailyRepIncludeExtras" checked />
+            <span>แนบ Top 5 เหรียญรวม &amp; โปรแกรมวันถัดไป</span>
+          </label>
+        </div>
+      </div>
+      <div id="dailyRepStatsBar" class="daily-rep-stats-bar"></div>
+      <div class="daily-rep-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="dailyRepPrintBoardBtn">📰 พิมพ์ใบติดบอร์ดประชาสัมพันธ์ (A4)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="dailyRepPrintOfficialBtn">📄 พิมพ์ฉบับทางการ (เซ็นรับรอง)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="dailyRepCopyLineBtn">📋 คัดลอกสรุปส่ง LINE</button>
+        <button type="button" class="btn btn-success btn-sm" id="dailyRepExportExcelBtn">📊 ดาวน์โหลด Excel รายวัน (.xlsx)</button>
+      </div>
+      <div id="dailyRepPreviewModeTabs" class="pill-tabs quick-filter-pills" style="margin-bottom:8px;">
+        <button type="button" class="pill-btn active" data-mode="board">📰 มุมมองบอร์ดประชาสัมพันธ์</button>
+        <button type="button" class="pill-btn" data-mode="line">💬 ตัวอย่างข้อความส่ง LINE</button>
+      </div>
+      <div id="dailyRepPreviewArea" class="daily-rep-preview-area"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261208d"></script>
 </body>
 
 </html>
