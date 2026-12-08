@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261208b" />
+  <link rel="stylesheet" href="./styles.css?v=20261208c" />
 </head>
 
 <body>
@@ -682,7 +682,25 @@
               <h3>📅 คิวแข่งขันของโรงเรียน <span id="schoolMyScheduleCount" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
               <span class="muted" style="font-size:0.78rem;">อัปเดตสดอัตโนมัติ (ช่วยให้ครูพานักกีฬาไปรายงานตัวทันเวลา)</span>
             </div>
-            <div id="schoolMyScheduleList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;"></div>
+            <div id="schoolSchedFilterBar" class="school-sched-filter-bar hidden">
+              <div id="schoolSchedSportPills" class="school-sched-sport-pills" role="group" aria-label="กรองคิวแข่งตามชนิดกีฬา"></div>
+              <div class="school-sched-subfilters">
+                <select id="schoolSchedCategoryFilter" class="select-input" aria-label="กรองตามรุ่นช่วงชั้น">
+                  <option value="ALL">🎓 ทุกรุ่น / ช่วงชั้น</option>
+                </select>
+                <select id="schoolSchedDateFilter" class="select-input" aria-label="กรองตามวันที่แข่ง">
+                  <option value="ALL">📅 ทุกวันแข่ง</option>
+                </select>
+                <select id="schoolSchedStatusFilter" class="select-input" aria-label="กรองตามสถานะการแข่ง">
+                  <option value="ALL">📋 ทุกสถานะ</option>
+                  <option value="LIVE">🔴 กำลังแข่ง</option>
+                  <option value="UPCOMING">⏳ รอแข่ง</option>
+                  <option value="FINISHED">✅ จบแล้ว</option>
+                </select>
+                <button type="button" id="schoolSchedResetBtn" class="btn btn-outline btn-sm hidden">↺ ล้างตัวกรอง</button>
+              </div>
+            </div>
+            <div id="schoolMyScheduleList" class="school-sched-grid"></div>
           </div>
         </div>
 
@@ -2400,7 +2418,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261208b"></script>
+  <script type="module" src="./app.js?v=20261208c"></script>
 </body>
 
 </html>

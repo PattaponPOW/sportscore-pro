@@ -4260,6 +4260,150 @@ button:disabled {
 [data-theme="dark"] .bulk-ath-status-dup { color: #fbbf24; }
 [data-theme="dark"] .bulk-ath-status-err { color: #f87171; }
 
+/* ==================== SCHOOL SCHEDULE FILTER & CARDS ==================== */
+.school-sched-filter-bar {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 12px);
+  border: 1px solid var(--border);
+  background: var(--surface-muted, #f8fafc);
+}
+
+[data-theme="dark"] .school-sched-filter-bar {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+[data-theme="outdoor"] .school-sched-filter-bar {
+  background: #ffffff;
+  border: 2px solid #0f172a;
+}
+
+.school-sched-sport-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.school-sched-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  min-height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface, #ffffff);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.school-sched-pill:hover {
+  border-color: var(--primary, #2563eb);
+  color: var(--primary, #2563eb);
+}
+
+.school-sched-pill.active {
+  background: var(--primary, #2563eb);
+  border-color: var(--primary, #2563eb);
+  color: #ffffff;
+}
+
+.school-sched-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(148, 163, 184, 0.22);
+  color: inherit;
+}
+
+.school-sched-pill.active .school-sched-pill-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.school-sched-subfilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.school-sched-subfilters .select-input {
+  flex: 1 1 150px;
+  min-width: 140px;
+  font-size: 0.84rem;
+}
+
+.school-sched-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.school-sched-card {
+  border: 1px solid var(--border);
+  background: var(--surface, #ffffff);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.school-sched-card.is-live {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.06);
+}
+
+[data-theme="dark"] .school-sched-card.is-live {
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.school-sched-card.is-finished {
+  border-color: rgba(22, 163, 74, 0.55);
+}
+
+[data-theme="outdoor"] .school-sched-card {
+  border-width: 2px;
+  border-color: #0f172a;
+}
+
+.school-sched-sport-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 4px;
+}
+
+.school-sched-cat-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--primary, #1d4ed8);
+}
+
+[data-theme="dark"] .school-sched-cat-badge {
+  background: rgba(96, 165, 250, 0.2);
+  color: #93c5fd;
+}
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,

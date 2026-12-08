@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208b";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208c";
 
 // ==================== STATE ====================
 const state = {
@@ -4621,15 +4621,97 @@ document.getElementById("admToggleRegLockBtn")?.addEventListener("click", async 
 });
 
 // ==================== 4. SCHOOL ATHLETES (ISOLATED) ====================
+const schoolSchedFilterState = {
+  lastSchoolId: null,
+  sportName: "ALL",
+  category: "ALL",
+  date: "ALL",
+  status: "ALL",
+};
+
+function resetSchoolSchedFilters() {
+  schoolSchedFilterState.sportName = "ALL";
+  schoolSchedFilterState.category = "ALL";
+  schoolSchedFilterState.date = "ALL";
+  schoolSchedFilterState.status = "ALL";
+}
+
+function filterSchoolScheduleMatches(schoolMatches, filterState, getSportFn = getSport) {
+  const sportCounts = new Map();
+  schoolMatches.forEach((m) => {
+    const sp = getSportFn(m.sportId);
+    const name = sp?.name || "ไม่ระบุกีฬา";
+    const cur = sportCounts.get(name) || { name, icon: sp?.icon || "🏅", count: 0 };
+    cur.count += 1;
+    sportCounts.set(name, cur);
+  });
+
+  // Auto-reset stale filters if selected sport/date no longer exists for active school
+  if (filterState.sportName !== "ALL" && !sportCounts.has(filterState.sportName)) {
+    filterState.sportName = "ALL";
+    filterState.category = "ALL";
+  }
+
+  const sportFiltered = schoolMatches.filter((m) => {
+    if (filterState.sportName === "ALL") return true;
+    const sp = getSportFn(m.sportId);
+    return (sp?.name || "ไม่ระบุกีฬา") === filterState.sportName;
+  });
+
+  const categoryCounts = new Map();
+  sportFiltered.forEach((m) => {
+    const sp = getSportFn(m.sportId);
+    const cat = (sp?.category || "").trim();
+    if (!cat) return;
+    categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
+  });
+  if (filterState.category !== "ALL" && !categoryCounts.has(filterState.category)) {
+    filterState.category = "ALL";
+  }
+
+  const dateCounts = new Map();
+  schoolMatches.forEach((m) => {
+    const d = (m.matchDate || "").trim();
+    if (!d) return;
+    dateCounts.set(d, (dateCounts.get(d) || 0) + 1);
+  });
+  if (filterState.date !== "ALL" && !dateCounts.has(filterState.date)) {
+    filterState.date = "ALL";
+  }
+
+  const filtered = sportFiltered.filter((m) => {
+    const sp = getSportFn(m.sportId);
+    if (filterState.category !== "ALL" && (sp?.category || "").trim() !== filterState.category) return false;
+    if (filterState.date !== "ALL" && (m.matchDate || "").trim() !== filterState.date) return false;
+    if (filterState.status !== "ALL" && m.status !== filterState.status) return false;
+    return true;
+  });
+
+  return { filtered, sportCounts, categoryCounts, dateCounts };
+}
+
 function renderSchoolMatchesSchedule(schoolId) {
   const listEl = document.getElementById("schoolMyScheduleList");
   const countEl = document.getElementById("schoolMyScheduleCount");
+  const filterBarEl = document.getElementById("schoolSchedFilterBar");
+  const pillsEl = document.getElementById("schoolSchedSportPills");
+  const catSelEl = document.getElementById("schoolSchedCategoryFilter");
+  const dateSelEl = document.getElementById("schoolSchedDateFilter");
+  const statusSelEl = document.getElementById("schoolSchedStatusFilter");
+  const resetBtnEl = document.getElementById("schoolSchedResetBtn");
   if (!listEl) return;
+
   if (!schoolId) {
-    listEl.innerHTML = `<div class="empty-state">กรุณาเลือกโรงเรียนก่อน</div>`;
+    if (filterBarEl) filterBarEl.classList.add("hidden");
+    listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">กรุณาเลือกโรงเรียนก่อน</div>`;
     if (countEl) countEl.textContent = "";
     return;
   }
+
+  if (schoolSchedFilterState.lastSchoolId !== schoolId) {
+    schoolSchedFilterState.lastSchoolId = schoolId;
+  }
+
   const schoolMatches = state.matches.filter((m) => {
     if (m.schoolAId === schoolId || m.schoolBId === schoolId) return true;
     if (m.matchType === "TRACK") {
@@ -4645,17 +4727,99 @@ function renderSchoolMatchesSchedule(schoolId) {
     return `${a.matchDate || ""} ${a.matchTime || ""}`.localeCompare(`${b.matchDate || ""} ${b.matchTime || ""}`, undefined, { numeric: true });
   });
 
-  if (countEl) countEl.textContent = `(${schoolMatches.length} รายการ)`;
   if (!schoolMatches.length) {
+    if (filterBarEl) filterBarEl.classList.add("hidden");
+    if (countEl) countEl.textContent = "(0 รายการ)";
     listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">ยังไม่มีตารางแข่งขันของโรงเรียนในขณะนี้</div>`;
     return;
   }
 
-  listEl.innerHTML = schoolMatches
+  const { filtered, sportCounts, categoryCounts, dateCounts } = filterSchoolScheduleMatches(
+    schoolMatches,
+    schoolSchedFilterState,
+    getSport
+  );
+
+  const isFiltered =
+    schoolSchedFilterState.sportName !== "ALL" ||
+    schoolSchedFilterState.category !== "ALL" ||
+    schoolSchedFilterState.date !== "ALL" ||
+    schoolSchedFilterState.status !== "ALL";
+
+  if (filterBarEl) filterBarEl.classList.remove("hidden");
+  if (resetBtnEl) resetBtnEl.classList.toggle("hidden", !isFiltered);
+
+  // Render sport pills dynamically for sports this school actually plays
+  if (pillsEl) {
+    const sortedSports = [...sportCounts.values()].sort((a, b) =>
+      a.name.localeCompare(b.name, "th", { numeric: true })
+    );
+    pillsEl.innerHTML =
+      `<button type="button" class="school-sched-pill${schoolSchedFilterState.sportName === "ALL" ? " active" : ""}" data-sport-name="ALL" aria-pressed="${schoolSchedFilterState.sportName === "ALL"}">🏅 ทั้งหมด <span class="school-sched-pill-count">${schoolMatches.length}</span></button>` +
+      sortedSports
+        .map((s) => {
+          const isAct = schoolSchedFilterState.sportName === s.name;
+          return `<button type="button" class="school-sched-pill${isAct ? " active" : ""}" data-sport-name="${esc(s.name)}" aria-pressed="${isAct}">${esc(s.icon)} ${esc(s.name)} <span class="school-sched-pill-count">${s.count}</span></button>`;
+        })
+        .join("");
+  }
+
+  // Populate category/division select
+  if (catSelEl) {
+    const sortedCats = [...categoryCounts.entries()].sort((a, b) => {
+      const wDiff = getSportLevelWeight(extractSportLevel(a[0])) - getSportLevelWeight(extractSportLevel(b[0]));
+      return wDiff !== 0 ? wDiff : a[0].localeCompare(b[0], "th", { numeric: true });
+    });
+    catSelEl.innerHTML =
+      `<option value="ALL">🎓 ทุกรุ่น / ช่วงชั้น (${sortedCats.length})</option>` +
+      sortedCats.map(([cat, cnt]) => `<option value="${esc(cat)}">${esc(cat)} (${cnt})</option>`).join("");
+    catSelEl.value = schoolSchedFilterState.category;
+  }
+
+  // Populate match date select
+  if (dateSelEl) {
+    const sortedDates = [...dateCounts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    dateSelEl.innerHTML =
+      `<option value="ALL">📅 ทุกวันแข่ง (${sortedDates.length} วัน)</option>` +
+      sortedDates.map(([d, cnt]) => `<option value="${esc(d)}">📅 ${esc(d)} (${cnt})</option>`).join("");
+    dateSelEl.value = schoolSchedFilterState.date;
+  }
+
+  // Update status select counts
+  if (statusSelEl) {
+    const liveCnt = schoolMatches.filter((m) => m.status === "LIVE").length;
+    const upCnt = schoolMatches.filter((m) => m.status === "UPCOMING").length;
+    const finCnt = schoolMatches.filter((m) => m.status === "FINISHED").length;
+    statusSelEl.innerHTML = `
+      <option value="ALL">📋 ทุกสถานะ (${schoolMatches.length})</option>
+      <option value="LIVE">🔴 กำลังแข่ง (${liveCnt})</option>
+      <option value="UPCOMING">⏳ รอแข่ง (${upCnt})</option>
+      <option value="FINISHED">✅ จบแล้ว (${finCnt})</option>
+    `;
+    statusSelEl.value = schoolSchedFilterState.status;
+  }
+
+  if (countEl) {
+    countEl.textContent = isFiltered
+      ? `(แสดง ${filtered.length} / ${schoolMatches.length} รายการ)`
+      : `(${schoolMatches.length} รายการ)`;
+  }
+
+  if (!filtered.length) {
+    listEl.innerHTML = `
+      <div class="empty-state" style="grid-column:1/-1;">
+        ไม่พบคิวแข่งขันตามตัวกรองที่เลือก
+        <div style="margin-top:8px;">
+          <button type="button" class="btn btn-outline btn-sm" data-action="reset-school-sched">↺ แสดงคิวแข่งทั้งหมด</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
     .map((m) => {
       const sp = getSport(m.sportId);
-      const borderCol = m.status === "LIVE" ? "#ef4444" : m.status === "FINISHED" ? "#16a34a" : "#cbd5e1";
-      const bgCol = m.status === "LIVE" ? "#fef2f2" : "#ffffff";
+      const cardCls = `school-sched-card${m.status === "LIVE" ? " is-live" : m.status === "FINISHED" ? " is-finished" : ""}`;
       let detailHtml = "";
       if (m.matchType === "TRACK") {
         const myLanes = (m.lanes || []).filter((l) => l.schoolId === schoolId);
@@ -4667,18 +4831,60 @@ function renderSchoolMatchesSchedule(schoolId) {
         detailHtml = `<strong>${esc(teamLabel(m, "A"))}</strong> ${scorePart} <strong>${esc(teamLabel(m, "B"))}</strong>`;
       }
       return `
-      <div style="border:1px solid ${borderCol};background:${bgCol};border-radius:10px;padding:10px 12px;">
+      <div class="${cardCls}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
           ${matchOrderBadge(m)}
           ${statusBadge(m.status)}
         </div>
-        <div style="font-size:0.82rem;font-weight:700;color:var(--primary);margin-bottom:3px;">${esc(sp.icon)} ${esc(sp.name)} • ${esc(m.stage)}</div>
+        <div class="school-sched-sport-row">
+          <span>${esc(sp.icon)} ${esc(sp.name)}</span>
+          ${sp.category ? `<span class="school-sched-cat-badge">${esc(sp.category)}</span>` : ""}
+          ${m.stage ? `<span class="muted" style="font-weight:500;">• ${esc(m.stage)}</span>` : ""}
+        </div>
         <div style="font-size:0.86rem;margin-bottom:4px;">${detailHtml}</div>
         <div class="muted" style="font-size:0.76rem;">📅 ${esc(m.matchDate)}${m.venue ? ` • 📍 ${esc(m.venue)}` : ""}</div>
       </div>`;
     })
     .join("");
 }
+
+document.getElementById("schoolSchedSportPills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".school-sched-pill");
+  if (!btn) return;
+  const nextSport = btn.dataset.sportName || "ALL";
+  if (schoolSchedFilterState.sportName !== nextSport) {
+    schoolSchedFilterState.sportName = nextSport;
+    schoolSchedFilterState.category = "ALL";
+  }
+  renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
+});
+
+document.getElementById("schoolSchedCategoryFilter")?.addEventListener("change", (e) => {
+  schoolSchedFilterState.category = e.target.value || "ALL";
+  renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
+});
+
+document.getElementById("schoolSchedDateFilter")?.addEventListener("change", (e) => {
+  schoolSchedFilterState.date = e.target.value || "ALL";
+  renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
+});
+
+document.getElementById("schoolSchedStatusFilter")?.addEventListener("change", (e) => {
+  schoolSchedFilterState.status = e.target.value || "ALL";
+  renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
+});
+
+document.getElementById("schoolSchedResetBtn")?.addEventListener("click", () => {
+  resetSchoolSchedFilters();
+  renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
+});
+
+document.getElementById("schoolMyScheduleList")?.addEventListener("click", (e) => {
+  if (e.target.closest('[data-action="reset-school-sched"]')) {
+    resetSchoolSchedFilters();
+    renderSchoolMatchesSchedule(getActiveSchoolIdForPortal());
+  }
+});
 
 function renderOwnAthletes() {
   const activeScId = getActiveSchoolIdForPortal();
