@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261207a";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208a";
 
 // ==================== STATE ====================
 const state = {
@@ -4782,6 +4782,7 @@ function renderOwnAthletes() {
   document.getElementById("ownAthletesBody").innerHTML = htmlRows;
   updateAthSelectedSportDisplay(true);
   populateCertOptions();
+  if (typeof renderBulkAthletePreview === "function") renderBulkAthletePreview();
 }
 
 ["ownAthSearch", "ownAthSportFilter"].forEach((id) => {
@@ -4804,12 +4805,99 @@ function getExpectedAthleteGenderForSport(sport) {
   return "";
 }
 
+function normalizeThaiDigits(str) {
+  return String(str || "").replace(/[๐-๙]/g, (ch) => String(ch.charCodeAt(0) - 0x0e50));
+}
+
 function normalizeAthleteGenderInput(raw) {
   const v = String(raw || "").trim();
   if (!v || v === "-") return "";
-  if (v === "ชาย" || v === "ช" || v === "ด.ช." || v === "นาย") return "ชาย";
-  if (v === "หญิง" || v === "ญ" || v === "ด.ญ." || v === "น.ส.") return "หญิง";
+  const lower = v.toLowerCase();
+  if (
+    v === "ชาย" ||
+    v === "ช" ||
+    v === "ช." ||
+    v === "ด.ช." ||
+    v === "ด.ช" ||
+    v === "เด็กชาย" ||
+    v === "นาย" ||
+    v === "ชายล้วน" ||
+    lower === "m" ||
+    lower === "male" ||
+    lower === "boy"
+  ) {
+    return "ชาย";
+  }
+  if (
+    v === "หญิง" ||
+    v === "ญ" ||
+    v === "ญ." ||
+    v === "ด.ญ." ||
+    v === "ด.ญ" ||
+    v === "เด็กหญิง" ||
+    v === "น.ส." ||
+    v === "น.ส" ||
+    v === "นางสาว" ||
+    v === "นาง" ||
+    v === "หญิงล้วน" ||
+    lower === "f" ||
+    lower === "female" ||
+    lower === "girl"
+  ) {
+    return "หญิง";
+  }
   return v;
+}
+
+function inferGenderFromThaiName(fullName) {
+  const v = String(fullName || "").trim();
+  if (!v) return "";
+  if (/^(ด\.?\s*ช\.?|เด็กชาย|นาย)/.test(v)) return "ชาย";
+  if (/^(ด\.?\s*ญ\.?|เด็กหญิง|น\.?\s*ส\.?|นางสาว)/.test(v)) return "หญิง";
+  return "";
+}
+
+function normalizeAthleteGradeInput(raw) {
+  const v = normalizeThaiDigits(raw).trim().replace(/\s+/g, " ");
+  if (!v || v === "-") return "";
+  const compact = v.replace(/\s+/g, "");
+  if (
+    v === "อนุบาล" ||
+    /^ระดับอนุบาล$/.test(compact) ||
+    /^ปฐมวัย$/.test(compact) ||
+    /^อนุบาล[1-3](?:-[1-3])?$/.test(compact) ||
+    /^อ\.?[1-3](?:-(?:อ\.?)?[1-3])?$/.test(compact)
+  ) {
+    return "อนุบาล";
+  }
+  if (
+    v === "ช่วงชั้นที่ 1" ||
+    /^ช่วงชั้น(?:ที่)?1$/.test(compact) ||
+    /^ช\.?1$/.test(compact) ||
+    /^ประถม(?:ศึกษา)?[1-3](?:-[1-3])?$/.test(compact) ||
+    /^ป\.?[1-3](?:-(?:ป\.?)?[1-3])?$/.test(compact)
+  ) {
+    return "ช่วงชั้นที่ 1";
+  }
+  if (
+    v === "ช่วงชั้นที่ 2" ||
+    /^ช่วงชั้น(?:ที่)?2$/.test(compact) ||
+    /^ช\.?2$/.test(compact) ||
+    /^ประถม(?:ศึกษา)?[4-6](?:-[4-6])?$/.test(compact) ||
+    /^ป\.?[4-6](?:-(?:ป\.?)?[4-6])?$/.test(compact)
+  ) {
+    return "ช่วงชั้นที่ 2";
+  }
+  if (
+    v === "ช่วงชั้นที่ 3" ||
+    /^ช่วงชั้น(?:ที่)?3$/.test(compact) ||
+    /^ช\.?3$/.test(compact) ||
+    /^มัธยม(?:ศึกษา)?(?:ตอนต้น|ต้น|[1-3](?:-[1-3])?)$/.test(compact) ||
+    /^ม\.?[1-3](?:-(?:ม\.?)?[1-3])?$/.test(compact)
+  ) {
+    return "ช่วงชั้นที่ 3";
+  }
+  return "";
 }
 
 function syncAthGenderRequirement(sportId, genderElId, reqTagElId, hintElId, preserveCurrent = false) {
@@ -4831,6 +4919,7 @@ function syncAthGenderRequirement(sportId, genderElId, reqTagElId, hintElId, pre
 
 document.getElementById("athSport")?.addEventListener("change", (e) => {
   syncAthGenderRequirement(e.target.value, "athGender", "athGenderReqTag", "athSportMixedHint");
+  renderBulkAthletePreview();
 });
 
 document.getElementById("athName")?.addEventListener("input", (e) => {
@@ -4888,61 +4977,583 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
 
 const VALID_ATHLETE_GRADES = new Set(["อนุบาล", "ช่วงชั้นที่ 1", "ช่วงชั้นที่ 2", "ช่วงชั้นที่ 3"]);
 
-function parseBulkAthletes(rawText, sport) {
-  const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const items = [];
-  const invalidGradeRows = [];
-  const invalidGenderRows = [];
-  const mismatchGenderRows = [];
-  const isMixed = isMixedAthleteSport(sport);
-  const expectedGender = getExpectedAthleteGenderForSport(sport);
-
-  for (const line of lines) {
-    const cols = (line.includes("\t") ? line.split("\t") : line.split(",")).map((c) => c.trim().replace(/^"|"$/g, ""));
-    if (!cols[0] || cols[0].startsWith("ชื่อ")) continue;
-    const fullName = cols[0];
-    const rawGender = cols[1] || "";
-    const gender = normalizeAthleteGenderInput(rawGender);
-    const grade = cols[2] || "";
-
-    let hasErr = false;
-    if (!isMixed) {
-      if (gender !== "ชาย" && gender !== "หญิง") {
-        invalidGenderRows.push(`${fullName} (${rawGender || "ไม่ระบุเพศ"})`);
-        hasErr = true;
-      } else if (expectedGender && gender !== expectedGender) {
-        mismatchGenderRows.push(`${fullName} (ระบุ ${gender} แต่กีฬาเป็น ${expectedGender})`);
-        hasErr = true;
-      }
-    } else if (gender && gender !== "ชาย" && gender !== "หญิง") {
-      invalidGenderRows.push(`${fullName} (${rawGender})`);
-      hasErr = true;
-    }
-
-    if (!VALID_ATHLETE_GRADES.has(grade)) {
-      invalidGradeRows.push(`${fullName} (${grade || "ไม่ระบุช่วงชั้น"})`);
-      hasErr = true;
-    }
-    if (hasErr) continue;
-
-    items.push({
-      fullName,
-      gender: gender || "",
-      grade,
-      jerseyNo: cols[3] || "",
-      position: cols[4] || "",
-    });
-  }
-  return { items, invalidGradeRows, invalidGenderRows, mismatchGenderRows };
+function normalizeAthleteNameKey(fullName) {
+  return String(fullName || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/^(ด\.ช\.|ด\.ญ\.|น\.ส\.)\s+/, "$1")
+    .toLowerCase();
 }
 
+function splitBulkSpreadsheetLine(line) {
+  const raw = String(line || "").replace(/\r$/, "");
+  if (raw.includes("\t")) {
+    return raw.split("\t").map((c) => {
+      let t = c.trim();
+      if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
+        t = t.slice(1, -1).replace(/""/g, '"').trim();
+      }
+      return t;
+    });
+  }
+  // Lightweight RFC-4180 CSV parser preserving empty columns & quoted commas
+  const cols = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (raw[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      cols.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+function cleanSportMatchText(str) {
+  return normalizeThaiDigits(str)
+    .toLowerCase()
+    .replace(/[^\u0E00-\u0E7Fa-z0-9x×]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractNumbersList(str) {
+  return (normalizeThaiDigits(str).match(/\d+/g) || []).map((n) => String(Number(n)));
+}
+
+function findSportCandidatesByName(rawSport, sportsList = state.sports) {
+  const list = Array.isArray(sportsList) ? sportsList : [];
+  const trimmed = normalizeThaiDigits(rawSport).trim();
+  if (!trimmed || !list.length) return { exactSport: null, candidates: [] };
+
+  const cleanedInput = cleanSportMatchText(trimmed);
+  const compactInput = cleanedInput.replace(/\s+/g, "");
+
+  // 1) Exact match against full sport label (e.g. "ฟุตบอล 7 คน (ช่วงชั้นที่ 2 ชาย)")
+  for (const sp of list) {
+    const full1 = cleanSportMatchText(`${sp.name || ""} ${sp.category || ""}`);
+    if (full1 && (full1 === cleanedInput || full1.replace(/\s+/g, "") === compactInput)) {
+      return { exactSport: sp, candidates: [sp] };
+    }
+  }
+
+  // Strip trailing parenthetical category if user pasted partial label
+  const baseRaw = trimmed.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  const baseClean = cleanSportMatchText(baseRaw);
+  const baseCompact = baseClean.replace(/\s+/g, "");
+
+  // 2) Exact sp.name match
+  const exactName = list.filter((sp) => {
+    const n = cleanSportMatchText(sp.name || "");
+    return n === baseClean || n.replace(/\s+/g, "") === baseCompact;
+  });
+  if (exactName.length) return { exactSport: null, candidates: exactName };
+
+  // 3) Track & Relay exact distance matching (prevents 60 matching 600 or 50 matching 150)
+  const isRelayQuery = /ผลัด|4\s*[x×]\s*\d+/i.test(baseRaw);
+  if (isRelayQuery) {
+    const relayMatch = baseRaw.match(/4\s*[x×]\s*(\d+)/i);
+    const dist = relayMatch ? String(Number(relayMatch[1])) : null;
+    const relayCands = list.filter((sp) => {
+      const nm = normalizeThaiDigits(sp.name || "");
+      if (!/ผลัด|4\s*[x×]/i.test(nm)) return false;
+      if (!dist) return true;
+      const m = nm.match(/4\s*[x×]\s*(\d+)/i);
+      return m && String(Number(m[1])) === dist;
+    });
+    if (relayCands.length) return { exactSport: null, candidates: relayCands };
+  }
+
+  if (/วิ่ง/.test(baseRaw) && !isRelayQuery) {
+    const nums = extractNumbersList(baseRaw);
+    const runCands = list.filter((sp) => {
+      const nm = normalizeThaiDigits(sp.name || "");
+      if (!/วิ่ง/.test(nm) || /ผลัด|4\s*[x×]/i.test(nm)) return false;
+      if (!nums.length) return true;
+      const spNums = extractNumbersList(nm);
+      return spNums.length > 0 && nums.every((n) => spNums.includes(n));
+    });
+    if (runCands.length) return { exactSport: null, candidates: runCands };
+  }
+
+  // 4) Common Thai teacher sport aliases
+  const ALIAS_GROUPS = [
+    { match: /^(ฟุตบอล|ฟุตบอล7คน|ฟุตบอล7|บอล|บอล7คน|ฟุตบอลทีมผสม|ฟุตบอลทีมผสม7คน|football|soccer)$/, target: "ฟุตบอล" },
+    { match: /^(วอลเลย์|วอลเลย์บอล|วอลเล่ย์|วอลเล่ย์บอล|วอลเลย์ฯ|volleyball)$/, target: "วอลเลย์" },
+    { match: /^(ตะกร้อ|เซปักตะกร้อ|เซปัก|takraw|sepaktakraw)$/, target: "ตะกร้อ" },
+    { match: /^(ปิงปอง|เทเบิลเทนนิส|เทเบิ้ลเทนนิส|เทเบิล|tabletennis|pingpong)$/, target: "เทเบิลเทนนิส" },
+    { match: /^(เปตอง|เปตองทีม|petanque)$/, target: "เปตอง" },
+    { match: /^(แชร์บอล|chairball)$/, target: "แชร์บอล" },
+    { match: /^(ชักเย่อ|ชักกะเย่อ|tugofwar)$/, target: "ชักเย่อ" },
+    { match: /^(กระโดดไกล|longjump)$/, target: "กระโดดไกล" },
+    { match: /^(ทุ่มน้ำหนัก|shotput)$/, target: "ทุ่มน้ำหนัก" },
+  ];
+  for (const ag of ALIAS_GROUPS) {
+    if (ag.match.test(baseCompact)) {
+      const aliasCands = list.filter((sp) => {
+        const nc = cleanSportMatchText(sp.name || "").replace(/\s+/g, "");
+        return nc.includes(ag.target) || (ag.target === "เทเบิลเทนนิส" && nc.includes("ปิงปอง"));
+      });
+      if (aliasCands.length) return { exactSport: null, candidates: aliasCands };
+    }
+  }
+
+  // 5) Safe substring fallback (reject numeric mismatches like 60 vs 100)
+  const qNums = extractNumbersList(baseRaw);
+  const subCands = list.filter((sp) => {
+    const nc = cleanSportMatchText(sp.name || "").replace(/\s+/g, "");
+    if (!nc || !baseCompact) return false;
+    const textMatch = nc.includes(baseCompact) || baseCompact.includes(nc);
+    if (!textMatch) return false;
+    if (qNums.length) {
+      const spNums = extractNumbersList(sp.name || "");
+      return qNums.every((n) => spNums.includes(n));
+    }
+    return true;
+  });
+  return { exactSport: null, candidates: subCands };
+}
+
+function resolveAthleteSportFromRow(rawSport, grade, gender, sportsList = state.sports) {
+  const { exactSport, candidates } = findSportCandidatesByName(rawSport, sportsList);
+  if (exactSport) {
+    return { sport: exactSport, error: "" };
+  }
+  if (!candidates.length) {
+    return { sport: null, error: `ไม่พบชนิดกีฬา "${rawSport}" ในระบบ` };
+  }
+  if (!grade) {
+    return { sport: null, error: "ไม่สามารถจับคู่รุ่นกีฬาได้เพราะยังไม่ระบุช่วงชั้นที่ถูกต้อง" };
+  }
+
+  const levelMatches = candidates.filter((sp) => extractSportLevel(sp.category) === grade);
+  if (!levelMatches.length) {
+    const availLevels = [...new Set(candidates.map((s) => extractSportLevel(s.category)).filter(Boolean))].join(", ");
+    return {
+      sport: null,
+      error: `กีฬา "${rawSport}" ไม่มีรุ่น ${grade}${availLevels ? ` (เปิดรับ: ${availLevels})` : ""}`,
+    };
+  }
+
+  // Mixed-only category for this level (e.g. ฟุตบอล 7 คน อนุบาล ผสม / ช่วงชั้นที่ 1 ผสม)
+  const mixedMatches = levelMatches.filter((sp) => isMixedAthleteSport(sp));
+  const genderedMatches = levelMatches.filter((sp) => !isMixedAthleteSport(sp));
+
+  if (mixedMatches.length === 1 && !genderedMatches.length) {
+    return { sport: mixedMatches[0], error: "" };
+  }
+
+  if (gender === "ชาย" || gender === "หญิง") {
+    const gMatches = genderedMatches.filter((sp) => matchesSportGender(sp, gender));
+    if (gMatches.length === 1) return { sport: gMatches[0], error: "" };
+    if (gMatches.length > 1) {
+      // Exact base name tie-breaker
+      const exactTie = gMatches.find((sp) => cleanSportMatchText(sp.name) === cleanSportMatchText(rawSport));
+      if (exactTie) return { sport: exactTie, error: "" };
+      return {
+        sport: null,
+        error: `ชื่อกีฬา "${rawSport}" ตรงกับหลายรายการ (${gMatches.map((s) => s.name).join(" / ")}) กรุณาระบุชื่อเต็ม`,
+      };
+    }
+    if (mixedMatches.length === 1) return { sport: mixedMatches[0], error: "" };
+    return { sport: null, error: `กีฬา "${rawSport}" รุ่น ${grade} ไม่ได้เปิดรับเพศ ${gender}` };
+  }
+
+  // Gender is blank: only valid if a mixed sport exists uniquely
+  if (!gender) {
+    if (mixedMatches.length === 1 && !genderedMatches.length) {
+      return { sport: mixedMatches[0], error: "" };
+    }
+    return { sport: null, error: `กรุณาระบุเพศ (ชาย/หญิง) เพื่อจับคู่รุ่นกีฬา "${rawSport}"` };
+  }
+
+  return { sport: null, error: `เพศ "${gender}" ไม่ถูกต้อง (ต้องระบุ ชาย หรือ หญิง)` };
+}
+
+function detectBulkAthleteFormat(parsedLines, sportsList = state.sports) {
+  if (!parsedLines.length) return { format: "multi", startIdx: 0 };
+  const first = parsedLines[0];
+  const c0 = (first[0] || "").trim().toLowerCase();
+
+  // Header row check
+  if (/^(ชนิดกีฬา|ประเภทกีฬา|รายการกีฬา|กีฬา|sport)/.test(c0)) {
+    return { format: "multi", startIdx: 1 };
+  }
+  if (/^(ชื่อ|ชื่อ-สกุล|ชื่อ-นามสกุล|นักกีฬา|name|full\s*name)/.test(c0)) {
+    return { format: "single", startIdx: 1 };
+  }
+
+  // No header row: inspect first data row smartly
+  const looksLikePerson = (s) => /^(ด\.?\s*ช\.?|ด\.?\s*ญ\.?|เด็กชาย|เด็กหญิง|นาย|นางสาว|น\.?\s*ส\.?)/.test(String(s || "").trim());
+  const gradeAt2 = Boolean(normalizeAthleteGradeInput(first[2] || ""));
+  const gradeAt3 = Boolean(normalizeAthleteGradeInput(first[3] || ""));
+
+  if (gradeAt3 && !gradeAt2) return { format: "multi", startIdx: 0 };
+  if (gradeAt2 && !gradeAt3) return { format: "single", startIdx: 0 };
+  if (looksLikePerson(first[1]) && !looksLikePerson(first[0])) return { format: "multi", startIdx: 0 };
+  if (looksLikePerson(first[0])) return { format: "single", startIdx: 0 };
+  if (first[0] && first[1] && findSportCandidatesByName(first[0], sportsList).candidates.length > 0) {
+    return { format: "multi", startIdx: 0 };
+  }
+  return { format: first.length >= 6 ? "multi" : "single", startIdx: 0 };
+}
+
+function parseBulkAthletesSmart(rawText, fallbackSportObj, existingAthletes = [], sportsList = state.sports) {
+  const cleanedRaw = String(rawText || "").replace(/^\uFEFF/, "");
+  const rawLines = cleanedRaw.split(/\r?\n/);
+  const nonEmptyLines = [];
+  rawLines.forEach((ln, idx) => {
+    const cols = splitBulkSpreadsheetLine(ln);
+    if (cols.some((c) => c !== "")) {
+      nonEmptyLines.push({ lineNo: idx + 1, cols });
+    }
+  });
+
+  if (!nonEmptyLines.length) {
+    return { detectedFormat: "multi", rows: [], validItems: [], dupRows: [], errRows: [] };
+  }
+
+  const { format, startIdx } = detectBulkAthleteFormat(
+    nonEmptyLines.map((x) => x.cols),
+    sportsList
+  );
+
+  // Build existing duplicate lookup set: sportId::normalizedName
+  const existingKeys = new Set();
+  (existingAthletes || []).forEach((a) => {
+    if (a?.sportId && a?.fullName) {
+      existingKeys.add(`${a.sportId}::${normalizeAthleteNameKey(a.fullName)}`);
+    }
+  });
+  const seenInFileKeys = new Set();
+
+  const rows = [];
+  const validItems = [];
+  const dupRows = [];
+  const errRows = [];
+
+  for (let i = startIdx; i < nonEmptyLines.length; i++) {
+    const { lineNo, cols } = nonEmptyLines[i];
+    // Skip repeated header rows pasted mid-file
+    const firstCellLower = (cols[0] || "").trim().toLowerCase();
+    if (
+      /^(ชนิดกีฬา|ประเภทกีฬา|รายการกีฬา|sport)$/.test(firstCellLower) ||
+      /^(ชื่อ|ชื่อ-สกุล|ชื่อ-นามสกุล|full\s*name)$/.test(firstCellLower)
+    ) {
+      continue;
+    }
+
+    const isMulti = format === "multi";
+    const rawSport = isMulti ? cols[0] || "" : "";
+    const fullName = (isMulti ? cols[1] : cols[0]) || "";
+    const rawGender = (isMulti ? cols[2] : cols[1]) || "";
+    const rawGrade = (isMulti ? cols[3] : cols[2]) || "";
+    const jerseyNo = (isMulti ? cols[4] : cols[3]) || "";
+    const position = (isMulti ? cols[5] : cols[4]) || "";
+
+    const errors = [];
+    if (!fullName) errors.push("ไม่ระบุชื่อ-นามสกุล");
+
+    // Gender normalization + auto-inference from Thai prefix when blank
+    let gender = normalizeAthleteGenderInput(rawGender);
+    let genderAutoInferred = false;
+    if (!gender && fullName) {
+      const inferred = inferGenderFromThaiName(fullName);
+      if (inferred) {
+        gender = inferred;
+        genderAutoInferred = true;
+      }
+    }
+    if (gender && gender !== "ชาย" && gender !== "หญิง") {
+      errors.push(`เพศไม่ถูกต้อง ("${rawGender}")`);
+    }
+
+    // Grade normalization
+    const grade = normalizeAthleteGradeInput(rawGrade);
+    if (!grade || !VALID_ATHLETE_GRADES.has(grade)) {
+      errors.push(`ช่วงชั้นไม่ถูกต้อง ("${rawGrade || "ว่าง"}")`);
+    }
+
+    // Sport resolution
+    let sportObj = null;
+    if (isMulti) {
+      if (!rawSport) {
+        errors.push("ไม่ระบุชนิดกีฬา");
+      } else {
+        const res = resolveAthleteSportFromRow(rawSport, grade, gender, sportsList);
+        if (res.sport) {
+          sportObj = res.sport;
+        } else if (res.error) {
+          errors.push(res.error);
+        }
+      }
+    } else {
+      sportObj = fallbackSportObj || null;
+      if (!sportObj) {
+        errors.push("ยังไม่ได้เลือกชนิดกีฬาด้านบน");
+      }
+    }
+
+    // Validate gender & grade consistency against resolved sportObj
+    if (sportObj) {
+      const isMixed = isMixedAthleteSport(sportObj);
+      const expectedGender = getExpectedAthleteGenderForSport(sportObj);
+      if (!isMixed) {
+        if (!gender) {
+          errors.push("กรุณาระบุเพศ (ชาย/หญิง)");
+        } else if ((gender === "ชาย" || gender === "หญิง") && expectedGender && gender !== expectedGender) {
+          errors.push(`เพศ (${gender}) ไม่ตรงกับรุ่นกีฬา (${expectedGender})`);
+        }
+      }
+      const spLevel = extractSportLevel(sportObj.category);
+      if (grade && spLevel && VALID_ATHLETE_GRADES.has(spLevel) && spLevel !== grade) {
+        errors.push(`ช่วงชั้น (${grade}) ไม่ตรงกับรุ่นกีฬา (${spLevel})`);
+      }
+    }
+
+    let status = "OK";
+    let statusText = "พร้อมนำเข้า";
+    if (errors.length) {
+      status = "ERR";
+      statusText = errors.join(" • ");
+    } else {
+      const dupKey = `${sportObj.id}::${normalizeAthleteNameKey(fullName)}`;
+      if (existingKeys.has(dupKey)) {
+        status = "DUP_DB";
+        statusText = "ซ้ำกับรายชื่อในระบบแล้ว";
+      } else if (seenInFileKeys.has(dupKey)) {
+        status = "DUP_FILE";
+        statusText = "ซ้ำกันภายในไฟล์นี้";
+      } else {
+        seenInFileKeys.add(dupKey);
+      }
+    }
+
+    const rowObj = {
+      rowNum: rows.length + 1,
+      lineNo,
+      rawSport,
+      sportId: sportObj?.id || "",
+      sportObj,
+      fullName,
+      gender: gender === "ชาย" || gender === "หญิง" ? gender : "",
+      rawGender,
+      genderAutoInferred,
+      grade,
+      rawGrade,
+      jerseyNo,
+      position,
+      status,
+      statusText,
+      errors,
+    };
+
+    rows.push(rowObj);
+    if (status === "OK") validItems.push(rowObj);
+    else if (status === "DUP_DB" || status === "DUP_FILE") dupRows.push(rowObj);
+    else errRows.push(rowObj);
+  }
+
+  return { detectedFormat: format, rows, validItems, dupRows, errRows };
+}
+
+function getBulkImportEffectiveItems(parsed) {
+  const skipDup = document.getElementById("bulkAthSkipDup")?.checked ?? true;
+  if (skipDup) return parsed.validItems;
+  return [...parsed.validItems, ...parsed.dupRows];
+}
+
+function renderBulkAthletePreview() {
+  const textEl = document.getElementById("bulkAthleteText");
+  const boxEl = document.getElementById("bulkAthPreviewBox");
+  const badgeEl = document.getElementById("bulkAthFormatBadge");
+  const summaryEl = document.getElementById("bulkAthPreviewSummary");
+  const tbodyEl = document.getElementById("bulkAthPreviewBody");
+  const btnEl = document.getElementById("bulkImportBtn");
+  if (!textEl || !boxEl || !tbodyEl) return;
+
+  const raw = textEl.value || "";
+  if (!raw.trim()) {
+    boxEl.classList.add("hidden");
+    tbodyEl.innerHTML = "";
+    if (btnEl && btnEl.dataset.busy !== "1") btnEl.textContent = "📥 นำเข้าข้อมูลทั้งหมด";
+    return;
+  }
+
+  const fallbackSport = getSport(document.getElementById("athSport")?.value || "");
+  const existing = getActiveSchoolAthletesForPortal();
+  const parsed = parseBulkAthletesSmart(raw, fallbackSport, existing, state.sports);
+
+  if (!parsed.rows.length) {
+    boxEl.classList.add("hidden");
+    tbodyEl.innerHTML = "";
+    if (btnEl && btnEl.dataset.busy !== "1") btnEl.textContent = "📥 นำเข้าข้อมูลทั้งหมด";
+    return;
+  }
+
+  boxEl.classList.remove("hidden");
+  const skipDup = document.getElementById("bulkAthSkipDup")?.checked ?? true;
+  const effectiveItems = getBulkImportEffectiveItems(parsed);
+  const uniqueSportsCount = new Set(effectiveItems.map((it) => it.sportId).filter(Boolean)).size;
+
+  if (badgeEl) {
+    badgeEl.textContent =
+      parsed.detectedFormat === "multi"
+        ? "📊 โหมดหลายชนิดกีฬา (6 คอลัมน์)"
+        : `🎯 โหมดกีฬาเดี่ยว (5 คอลัมน์ — ${fallbackSport?.name || "ตามช่องด้านบน"})`;
+  }
+
+  if (summaryEl) {
+    const pills = [
+      `<span class="bulk-ath-pill bulk-ath-pill-ok">🟢 พร้อมนำเข้า ${effectiveItems.length} คน (${uniqueSportsCount} รุ่นกีฬา)</span>`,
+    ];
+    if (parsed.dupRows.length) {
+      pills.push(
+        `<span class="bulk-ath-pill bulk-ath-pill-dup">🟡 ซ้ำ ${parsed.dupRows.length} รายการ${skipDup ? " (จะข้าม)" : " (รวมนำเข้า)"}</span>`
+      );
+    }
+    if (parsed.errRows.length) {
+      pills.push(`<span class="bulk-ath-pill bulk-ath-pill-err">🔴 ข้อผิดพลาด ${parsed.errRows.length} แถว</span>`);
+    }
+    summaryEl.innerHTML = pills.join("");
+  }
+
+  // Sort errors & duplicates first or keep original order (original order with clear highlight is easiest for teachers to match Excel row numbers)
+  const MAX_PREVIEW_ROWS = 200;
+  const shownRows = parsed.rows.slice(0, MAX_PREVIEW_ROWS);
+  let html = shownRows
+    .map((r) => {
+      const rowCls = r.status === "ERR" ? "bulk-ath-row-err" : r.status !== "OK" ? "bulk-ath-row-dup" : "";
+      const sportCell = r.sportObj
+        ? `<strong>${esc(r.sportObj.icon || "🏅")} ${esc(r.sportObj.name)}</strong><br><span class="muted" style="font-size:0.74rem;">${esc(r.sportObj.category || "")}</span>`
+        : `<span class="bulk-ath-status-err">${esc(r.rawSport || "-")}</span>`;
+      const genderLabel = r.gender
+        ? `${r.gender === "ชาย" ? "👦" : "👧"} ${esc(r.gender)}${r.genderAutoInferred ? " <span class='muted' title='เดาอัตโนมัติจากคำนำหน้าชื่อ'>(อัตโนมัติ)</span>" : ""}`
+        : r.sportObj && isMixedAthleteSport(r.sportObj)
+          ? `<span class="muted">ผสม</span>`
+          : `<span class="bulk-ath-status-err">${esc(r.rawGender || "ไม่ระบุ")}</span>`;
+      const gradeLabel = r.grade ? esc(r.grade) : `<span class="bulk-ath-status-err">${esc(r.rawGrade || "ไม่ระบุ")}</span>`;
+      const extraMeta = [r.jerseyNo ? `#${esc(r.jerseyNo)}` : "", r.position ? esc(r.position) : ""].filter(Boolean).join(" • ");
+      const statusHtml =
+        r.status === "OK"
+          ? `<span class="bulk-ath-status-ok">✅ พร้อมนำเข้า</span>`
+          : r.status === "ERR"
+            ? `<span class="bulk-ath-status-err">❌ ${esc(r.statusText)}</span>`
+            : `<span class="bulk-ath-status-dup">⚠️ ${esc(r.statusText)}${skipDup ? " (ข้าม)" : ""}</span>`;
+      return `
+        <tr class="${rowCls}">
+          <td class="muted">${r.rowNum}</td>
+          <td>${sportCell}</td>
+          <td><strong>${esc(r.fullName || "-")}</strong>${extraMeta ? `<br><span class="muted" style="font-size:0.74rem;">${extraMeta}</span>` : ""}</td>
+          <td>${genderLabel}<br><span class="muted" style="font-size:0.74rem;">${gradeLabel}</span></td>
+          <td>${statusHtml}</td>
+        </tr>`;
+    })
+    .join("");
+
+  if (parsed.rows.length > MAX_PREVIEW_ROWS) {
+    html += `<tr><td colspan="5" class="muted" style="text-align:center;padding:8px;">... และอีก ${parsed.rows.length - MAX_PREVIEW_ROWS} แถว (จะถูกตรวจสอบและนำเข้าทั้งหมด)</td></tr>`;
+  }
+  tbodyEl.innerHTML = html;
+
+  if (btnEl && btnEl.dataset.busy !== "1") {
+    btnEl.textContent =
+      effectiveItems.length > 0
+        ? `📥 นำเข้านักกีฬาที่พร้อม (${effectiveItems.length} คน • ${uniqueSportsCount} รุ่นกีฬา)`
+        : "📥 นำเข้าข้อมูลทั้งหมด";
+  }
+}
+
+document.getElementById("bulkAthleteText")?.addEventListener("input", debounce(renderBulkAthletePreview, 180));
+document.getElementById("bulkAthSkipDup")?.addEventListener("change", renderBulkAthletePreview);
+document.getElementById("bulkAthAllowPartial")?.addEventListener("change", renderBulkAthletePreview);
+
+document.getElementById("downloadXlsxTplBtn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("downloadXlsxTplBtn");
+  await withButtonLoading(btn, "⏳ กำลังสร้างไฟล์ Excel...", async () => {
+    try {
+      const xlsxLib = await ensureXlsxLoaded();
+      const wb = xlsxLib.utils.book_new();
+
+      // Sheet 1: Athlete input template (Multi-sport 6 columns)
+      const sheet1Rows = [
+        ["ชนิดกีฬา", "ชื่อ-นามสกุล", "เพศ", "ช่วงชั้น", "เบอร์เสื้อ", "ตำแหน่ง"],
+        ["ฟุตบอล 7 คน", "ด.ช.สมชาย ใจสู้", "ชาย", "ช่วงชั้นที่ 2", "10", "กองหน้า"],
+        ["วอลเลย์บอล", "ด.ญ.สมหญิง รักเรียน", "หญิง", "ช่วงชั้นที่ 2", "7", "ตัวตบ"],
+        ["วิ่ง 60 เมตร", "ด.ช.กล้าหาญ วิ่งไว", "ชาย", "ช่วงชั้นที่ 1", "", ""],
+        ["ฟุตบอล 7 คน", "ด.ญ.มานี ยิ้มสวย", "", "อนุบาล", "5", "รุ่นผสมเว้นเพศได้"],
+      ];
+      const ws1 = xlsxLib.utils.aoa_to_sheet(sheet1Rows);
+      ws1["!cols"] = [{ wch: 24 }, { wch: 28 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 22 }];
+      xlsxLib.utils.book_append_sheet(wb, ws1, "รายชื่อนักกีฬา");
+
+      // Sheet 2: Live reference list of all sports in system + guide
+      const sortedSports = [...(state.sports || [])].sort((a, b) => {
+        const tDiff = String(a.sportType || "TEAM").localeCompare(String(b.sportType || "TEAM"));
+        if (tDiff !== 0) return tDiff;
+        const nDiff = String(a.name || "").localeCompare(String(b.name || ""), "th", { numeric: true });
+        if (nDiff !== 0) return nDiff;
+        return getSportLevelWeight(extractSportLevel(a.category)) - getSportLevelWeight(extractSportLevel(b.category));
+      });
+      const sheet2Rows = [
+        ["ประเภท", "ชื่อกีฬา (ก๊อปปี้ช่องนี้ไปวางในคอลัมน์ ชนิดกีฬา)", "ช่วงชั้นที่เปิดรับ", "เพศที่เปิดรับ", "ชื่อเต็มในระบบ"],
+        ...sortedSports.map((sp) => {
+          const typeLabel = sp.sportType === "TRACK" ? "กรีฑา/ลู่ลาน" : "กีฬาทีม";
+          const level = extractSportLevel(sp.category) || "-";
+          const genderOpen = isMixedAthleteSport(sp)
+            ? "ผสม (เว้นเพศได้)"
+            : matchesSportGender(sp, "ชาย")
+              ? "ชาย"
+              : matchesSportGender(sp, "หญิง")
+                ? "หญิง"
+                : "-";
+          return [typeLabel, sp.name || "", level, genderOpen, `${sp.name || ""} (${sp.category || ""})`];
+        }),
+        [],
+        ["คำแนะนำการกรอกข้อมูล", "ค่าที่ระบบรองรับ", "", "", ""],
+        ["คอลัมน์ ช่วงชั้น", "อนุบาล / ช่วงชั้นที่ 1 / ช่วงชั้นที่ 2 / ช่วงชั้นที่ 3", "พิมพ์ย่อได้: อ.1-อ.3, ป.1-ป.3, ป.4-ป.6, ม.1-ม.3", "", ""],
+        ["คอลัมน์ เพศ", "ชาย / หญิง", "รุ่นผสม (อนุบาล/ช่วงชั้นที่ 1 กีฬาทีม) เว้นว่างได้ และหากมี ด.ช./ด.ญ. ระบบเดาให้", "", ""],
+      ];
+      const ws2 = xlsxLib.utils.aoa_to_sheet(sheet2Rows);
+      ws2["!cols"] = [{ wch: 16 }, { wch: 36 }, { wch: 24 }, { wch: 18 }, { wch: 38 }];
+      xlsxLib.utils.book_append_sheet(wb, ws2, "รายการกีฬาในระบบ");
+
+      xlsxLib.writeFile(wb, "athlete_template_multi_sport.xlsx");
+      showToast("ดาวน์โหลดแบบฟอร์ม Excel (.xlsx) พร้อมชีตรายการกีฬาเรียบร้อย!", "success");
+    } catch (err) {
+      showToast("สร้างไฟล์ Excel ไม่สำเร็จ: " + (err?.message || err), "error");
+    }
+  });
+});
+
 document.getElementById("downloadCsvTplBtn")?.addEventListener("click", () => {
-  const csv = "\uFEFFชื่อ-นามสกุล,เพศ,ช่วงชั้น,เบอร์เสื้อ,ตำแหน่ง\nด.ช.สมชาย ใจสู้,ชาย,ช่วงชั้นที่ 2,10,กองหน้า\nด.ญ.สมหญิง รักเรียน,หญิง,ช่วงชั้นที่ 2,7,กองกลาง\n";
+  const csv =
+    "\uFEFFชนิดกีฬา,ชื่อ-นามสกุล,เพศ,ช่วงชั้น,เบอร์เสื้อ,ตำแหน่ง\n" +
+    "ฟุตบอล 7 คน,ด.ช.สมชาย ใจสู้,ชาย,ช่วงชั้นที่ 2,10,กองหน้า\n" +
+    "วอลเลย์บอล,ด.ญ.สมหญิง รักเรียน,หญิง,ช่วงชั้นที่ 2,7,ตัวตบ\n" +
+    "วิ่ง 60 เมตร,ด.ช.กล้าหาญ วิ่งไว,ชาย,ช่วงชั้นที่ 1,,\n";
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "athlete_template.csv";
+  a.download = "athlete_template_multi_sport.csv";
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -4975,57 +5586,104 @@ document.getElementById("csvAthleteFile")?.addEventListener("change", (e) => {
   if (!file) return;
   readSpreadsheetFileToText(file, (text) => {
     document.getElementById("bulkAthleteText").value = text;
-    showToast("โหลดข้อมูลจากไฟล์แล้ว กรุณากด 'นำเข้าข้อมูลทั้งหมด'", "info");
+    renderBulkAthletePreview();
+    showToast("โหลดข้อมูลจากไฟล์แล้ว กรุณาตรวจสอบตารางพรีวิวด้านล่างก่อนกดนำเข้า", "info");
   });
   e.target.value = "";
 });
 
 document.getElementById("bulkImportBtn")?.addEventListener("click", async () => {
   if (!state.user) return;
+  if (state.simMode) {
+    return showToast("🧪 อยู่ในโหมดจำลอง (Dry Run) — ไม่อนุญาตให้บันทึกข้อมูลนักกีฬาลงฐานข้อมูลจริง", "info");
+  }
   if (state.userProfile?.role === "school" && state.registrationLocked) {
     return showToast("ปิดรับสมัครแล้ว ไม่สามารถนำเข้ารายชื่อได้", "error");
   }
-  const sportId = document.getElementById("athSport").value;
-  const sportObj = getSport(sportId);
-  const { items, invalidGradeRows, invalidGenderRows, mismatchGenderRows } = parseBulkAthletes(
-    document.getElementById("bulkAthleteText").value,
-    sportObj
-  );
-  if (invalidGenderRows.length || mismatchGenderRows.length || invalidGradeRows.length) {
-    const msgs = [];
-    if (invalidGenderRows.length) {
-      const preview = invalidGenderRows.slice(0, 5).join(", ") + (invalidGenderRows.length > 5 ? ` และอีก ${invalidGenderRows.length - 5} รายการ` : "");
-      msgs.push(`• ยังไม่ระบุเพศหรือระบุไม่ถูกต้อง (${invalidGenderRows.length} รายการ): ${preview}\n  (คอลัมน์ที่ 2 ต้องระบุ "ชาย" หรือ "หญิง" — ยกเว้นรุ่นผสม อนุบาล/ช่วงชั้นที่ 1 ที่เว้นว่างได้)`);
-    }
-    if (mismatchGenderRows.length) {
-      const preview = mismatchGenderRows.slice(0, 5).join(", ") + (mismatchGenderRows.length > 5 ? ` และอีก ${mismatchGenderRows.length - 5} รายการ` : "");
-      msgs.push(`• เพศนักกีฬาไม่ตรงกับชนิดกีฬาที่เลือก (${mismatchGenderRows.length} รายการ): ${preview}`);
-    }
-    if (invalidGradeRows.length) {
-      const preview = invalidGradeRows.slice(0, 5).join(", ") + (invalidGradeRows.length > 5 ? ` และอีก ${invalidGradeRows.length - 5} รายการ` : "");
-      msgs.push(`• ช่วงชั้นไม่ถูกต้อง (${invalidGradeRows.length} รายการ): ${preview}\n  (คอลัมน์ที่ 3 ต้องเป็น: อนุบาล, ช่วงชั้นที่ 1, ช่วงชั้นที่ 2, ช่วงชั้นที่ 3)`);
-    }
-    alert(`❌ ไม่อนุญาตให้นำเข้าข้อมูล!\n\n${msgs.join("\n\n")}\n\nรูปแบบคอลัมน์ที่ถูกต้อง:\nชื่อ-นามสกุล, เพศ, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง`);
-    return showToast("พบข้อมูลเพศหรือช่วงชั้นไม่ถูกต้อง — ไม่อนุญาตให้นำเข้า", "error");
-  }
-  if (!items.length) return showToast("กรุณาวางรายชื่อนักกีฬาหรือเลือกไฟล์ Excel/CSV ก่อน", "error");
   const targetSchoolId = getActiveSchoolIdForPortal();
   if (!targetSchoolId) return showToast("กรุณาเลือกโรงเรียนก่อน", "error");
-  try {
-    await Promise.all(
-      items.map((it) =>
-        addDoc(collection(db, "athletes"), {
-          schoolId: targetSchoolId,
-          sportId,
-          ...it,
-          createdAt: serverTimestamp(),
-        })
-      )
+
+  const rawText = document.getElementById("bulkAthleteText")?.value || "";
+  if (!rawText.trim()) {
+    return showToast("กรุณาวางรายชื่อนักกีฬาหรือเลือกไฟล์ Excel/CSV ก่อน", "error");
+  }
+
+  const fallbackSport = getSport(document.getElementById("athSport")?.value || "");
+  const existingAthletes = getActiveSchoolAthletesForPortal();
+  const parsed = parseBulkAthletesSmart(rawText, fallbackSport, existingAthletes, state.sports);
+  renderBulkAthletePreview();
+
+  const skipDup = document.getElementById("bulkAthSkipDup")?.checked ?? true;
+  const allowPartial = document.getElementById("bulkAthAllowPartial")?.checked ?? false;
+
+  if (parsed.errRows.length && !allowPartial) {
+    const previewErrs = parsed.errRows
+      .slice(0, 6)
+      .map((r) => `• แถวที่ ${r.rowNum} (${r.fullName || r.rawSport || "ว่าง"}): ${r.statusText}`)
+      .join("\n");
+    const more = parsed.errRows.length > 6 ? `\n... และอีก ${parsed.errRows.length - 6} แถว (ดูทั้งหมดในตารางพรีวิว)` : "";
+    alert(
+      `❌ พบข้อผิดพลาด ${parsed.errRows.length} แถว — ยังไม่อนุญาตให้นำเข้า!\n\n${previewErrs}${more}\n\nกรุณาแก้ไขข้อมูล หรือติ๊กช่อง "อนุญาตนำเข้าเฉพาะแถวที่ผ่าน" หากต้องการข้ามแถวที่ผิด`
     );
+    return showToast(`พบข้อมูลไม่ถูกต้อง ${parsed.errRows.length} แถว กรุณาตรวจสอบในตารางพรีวิว`, "error");
+  }
+
+  const toImport = getBulkImportEffectiveItems(parsed);
+  if (!toImport.length) {
+    if (parsed.dupRows.length && skipDup) {
+      return showToast(`รายชื่อทั้งหมด ${parsed.dupRows.length} รายการซ้ำกับข้อมูลที่มีอยู่แล้ว (ไม่มีรายการใหม่ให้เพิ่ม)`, "info");
+    }
+    return showToast("ไม่มีแถวที่พร้อมนำเข้า กรุณาตรวจสอบข้อมูลในตารางพรีวิว", "error");
+  }
+
+  const btn = document.getElementById("bulkImportBtn");
+  let importedOk = false;
+  await withButtonLoading(btn, `⏳ กำลังนำเข้า ${toImport.length} คน...`, async () => {
+    try {
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < toImport.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        const chunk = toImport.slice(i, i + CHUNK_SIZE);
+        for (const it of chunk) {
+          const ref = doc(collection(db, "athletes"));
+          batch.set(ref, {
+            schoolId: targetSchoolId,
+            sportId: it.sportId,
+            fullName: it.fullName,
+            gender: it.gender || "",
+            grade: it.grade,
+            jerseyNo: it.jerseyNo || "",
+            position: it.position || "",
+            createdAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+      const uniqueSports = new Set(toImport.map((it) => it.sportId)).size;
+      const skippedDupCount = skipDup ? parsed.dupRows.length : 0;
+      const skippedErrCount = allowPartial ? parsed.errRows.length : 0;
+      await logAuditEvent(
+        "BULK_IMPORT_ATHLETES",
+        "athletes",
+        targetSchoolId,
+        `นำเข้า ${toImport.length} คน (${uniqueSports} รุ่นกีฬา, โหมด ${parsed.detectedFormat}, ข้ามซ้ำ ${skippedDupCount}, ข้ามผิด ${skippedErrCount})`
+      );
+      importedOk = true;
+      const notes = [];
+      if (skippedDupCount) notes.push(`ข้ามซ้ำ ${skippedDupCount}`);
+      if (skippedErrCount) notes.push(`ข้ามข้อผิดพลาด ${skippedErrCount}`);
+      showToast(
+        `นำเข้านักกีฬาสำเร็จ ${toImport.length} คน (${uniqueSports} รุ่นกีฬา)${notes.length ? ` • ${notes.join(", ")}` : ""}!`,
+        "success"
+      );
+    } catch (err) {
+      showToast("นำเข้าไม่สำเร็จ: " + (err?.message || err), "error");
+    }
+  });
+
+  if (importedOk) {
     document.getElementById("bulkAthleteText").value = "";
-    showToast(`นำเข้านักกีฬาสำเร็จ ${items.length} คน!`, "success");
-  } catch (err) {
-    showToast("นำเข้าไม่สำเร็จ: " + err.message, "error");
+    renderBulkAthletePreview();
   }
 });
 

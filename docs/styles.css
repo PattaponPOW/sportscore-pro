@@ -4113,6 +4113,153 @@ button:disabled {
   }
 }
 
+/* ==================== BULK ATHLETE MULTI-SPORT PREVIEW ==================== */
+.bulk-ath-preview-box {
+  margin: 0 0 12px;
+  padding: 12px;
+  border-radius: var(--radius-md, 12px);
+  border: 1px solid var(--border);
+  background: var(--surface-muted, #f8fafc);
+}
+
+.bulk-ath-preview-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bulk-ath-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulk-ath-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.bulk-ath-pill-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.bulk-ath-pill-dup {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+}
+
+.bulk-ath-pill-err {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+[data-theme="dark"] .bulk-ath-preview-box {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+[data-theme="dark"] .bulk-ath-pill-ok {
+  color: #34d399;
+}
+
+[data-theme="dark"] .bulk-ath-pill-dup {
+  color: #fbbf24;
+}
+
+[data-theme="dark"] .bulk-ath-pill-err {
+  color: #f87171;
+}
+
+[data-theme="outdoor"] .bulk-ath-preview-box {
+  background: #ffffff;
+  border: 2px solid #0f172a;
+}
+
+.bulk-ath-preview-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+  font-size: 0.82rem;
+}
+
+.bulk-ath-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text);
+}
+
+.bulk-ath-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary, #2563eb);
+  cursor: pointer;
+}
+
+.bulk-ath-table-wrap {
+  max-height: 250px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface, #ffffff);
+}
+
+.bulk-ath-preview-table {
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.bulk-ath-preview-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-muted, #f1f5f9);
+  white-space: nowrap;
+}
+
+.bulk-ath-row-dup {
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.bulk-ath-row-err {
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.bulk-ath-status-ok {
+  color: #047857;
+  font-weight: 600;
+}
+
+.bulk-ath-status-dup {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.bulk-ath-status-err {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .bulk-ath-status-ok { color: #34d399; }
+[data-theme="dark"] .bulk-ath-status-dup { color: #fbbf24; }
+[data-theme="dark"] .bulk-ath-status-err { color: #f87171; }
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,

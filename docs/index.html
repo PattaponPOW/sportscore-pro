@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261206c" />
+  <link rel="stylesheet" href="./styles.css?v=20261208a" />
 </head>
 
 <body>
@@ -746,22 +746,56 @@
             </form>
 
             <hr style="margin: 20px 0; border: none; border-top: 1px dashed var(--border);" />
-            <h3>📥 นำเข้าหลายคนพร้อมกัน (Excel / CSV)</h3>
+            <h3>📥 นำเข้าหลายคนพร้อมกัน — รองรับหลายชนิดกีฬาในไฟล์เดียว (Excel / CSV)</h3>
             <p class="muted" style="margin-bottom: 10px;">
-              เลือก <strong>ชนิดกีฬา / ช่วงชั้น</strong> ด้านบนไว้ก่อน แล้วอัปโหลดไฟล์ <code>.xlsx / .csv</code> หรือก๊อปปี้จาก Excel มาวาง
-              (คอลัมน์: <code>ชื่อ-นามสกุล</code>, <code>เพศ (ชาย/หญิง)</code>, <code>ช่วงชั้น</code>, <code>เบอร์เสื้อ</code>, <code>ตำแหน่ง</code> — <em>รุ่นผสม อนุบาล/ช่วงชั้นที่ 1 เว้นช่องเพศได้</em>)
+              ใส่ข้อมูลนักกีฬา<strong>ทุกชนิดกีฬาในไฟล์ Excel เดียวได้เลย</strong> โดยใช้ 6 คอลัมน์:
+              <code>ชนิดกีฬา</code>, <code>ชื่อ-นามสกุล</code>, <code>เพศ</code>, <code>ช่วงชั้น</code>, <code>เบอร์เสื้อ</code>, <code>ตำแหน่ง</code>
+              <br />
+              <span style="font-size:0.8rem;">
+                💡 พิมพ์ชื่อย่อได้ เช่น <code>ฟุตบอล</code>, <code>ตะกร้อ</code>, <code>ปิงปอง</code>, <code>ป.4</code>–<code>ป.6</code>, <code>ม.1</code>–<code>ม.3</code> (รุ่นผสม อนุบาล/ช่วงชั้นที่ 1 เว้นช่องเพศได้ • ไฟล์แบบเดิม 5 คอลัมน์ก็ยังรองรับอัตโนมัติ)
+              </span>
             </p>
             <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-              <button type="button" class="btn btn-outline btn-sm" id="downloadCsvTplBtn">📄 ดาวน์โหลดไฟล์ตัวอย่าง
-                (.csv)</button>
+              <button type="button" class="btn btn-primary btn-sm" id="downloadXlsxTplBtn">📗 ดาวน์โหลดแบบฟอร์ม Excel (.xlsx)</button>
+              <button type="button" class="btn btn-outline btn-sm" id="downloadCsvTplBtn">📄 ตัวอย่าง .csv</button>
               <label class="btn btn-outline btn-sm" style="cursor:pointer;">
                 📂 เลือกไฟล์ Excel / .csv
                 <input type="file" id="csvAthleteFile" accept=".csv,.txt,.xlsx,.xls" style="display:none;" />
               </label>
             </div>
             <div class="form-group">
-              <textarea id="bulkAthleteText" class="text-input" rows="4"
-                placeholder="ก๊อปปี้จาก Excel มาวางที่นี่ (คอลัมน์: ชื่อ-นามสกุล, เพศ, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง)&#10;เช่น:&#10;ด.ช.สมชาย ใจสู้	ชาย	ช่วงชั้นที่ 2	10	กองหน้า&#10;ด.ช.สมศักดิ์ รักเรียน	ชาย	ช่วงชั้นที่ 2	7	กองกลาง"></textarea>
+              <textarea id="bulkAthleteText" class="text-input" rows="5"
+                placeholder="เลือกไฟล์ .xlsx / .csv หรือก๊อปปี้จาก Excel มาวางที่นี่ (6 คอลัมน์: ชนิดกีฬา, ชื่อ-นามสกุล, เพศ, ช่วงชั้น, เบอร์เสื้อ, ตำแหน่ง)&#10;ตัวอย่าง:&#10;ฟุตบอล 7 คน	ด.ช.สมชาย ใจสู้	ชาย	ช่วงชั้นที่ 2	10	กองหน้า&#10;วอลเลย์บอล	ด.ญ.สมหญิง รักเรียน	หญิง	ป.5	7	ตัวตบ&#10;วิ่ง 60 เมตร	ด.ช.กล้าหาญ วิ่งไว	ชาย	ช่วงชั้นที่ 1		"></textarea>
+            </div>
+            <div id="bulkAthPreviewBox" class="bulk-ath-preview-box hidden">
+              <div class="bulk-ath-preview-header">
+                <span id="bulkAthFormatBadge" class="badge badge-info"></span>
+                <div id="bulkAthPreviewSummary" class="bulk-ath-summary-bar"></div>
+              </div>
+              <div class="bulk-ath-preview-options">
+                <label class="bulk-ath-check">
+                  <input type="checkbox" id="bulkAthSkipDup" checked />
+                  <span>ข้ามรายชื่อที่ซ้ำในกีฬาเดียวกันอัตโนมัติ</span>
+                </label>
+                <label class="bulk-ath-check">
+                  <input type="checkbox" id="bulkAthAllowPartial" />
+                  <span>อนุญาตนำเข้าเฉพาะแถวที่ผ่าน (ข้ามแถวที่มีข้อผิดพลาด)</span>
+                </label>
+              </div>
+              <div class="table-wrap bulk-ath-table-wrap">
+                <table class="data-table bulk-ath-preview-table">
+                  <thead>
+                    <tr>
+                      <th style="width:42px;">#</th>
+                      <th>ชนิดกีฬา / รุ่น</th>
+                      <th>ชื่อ-นามสกุล</th>
+                      <th>เพศ / ช่วงชั้น</th>
+                      <th>สถานะตรวจสอบ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bulkAthPreviewBody"></tbody>
+                </table>
+              </div>
             </div>
             <button type="button" class="btn btn-success full-width" id="bulkImportBtn">📥 นำเข้าข้อมูลทั้งหมด</button>
           </div>
@@ -2366,7 +2400,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261207a"></script>
+  <script type="module" src="./app.js?v=20261208a"></script>
 </body>
 
 </html>
