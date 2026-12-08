@@ -40,7 +40,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208a";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261208b";
 
 // ==================== STATE ====================
 const state = {
@@ -5131,6 +5131,25 @@ function findSportCandidatesByName(rawSport, sportsList = state.sports) {
   return { exactSport: null, candidates: subCands };
 }
 
+function pickPreferredSportCandidate(list, rawSport) {
+  if (!list || !list.length) return null;
+  if (list.length === 1) return list[0];
+  const targetClean = cleanSportMatchText(rawSport);
+  const exactTie = list.find((sp) => cleanSportMatchText(sp.name) === targetClean);
+  if (exactTie) return exactTie;
+  // Prefer the sport that actually has scheduled matches in live tournament state
+  if (typeof state !== "undefined" && Array.isArray(state.matches) && state.matches.length) {
+    const counts = list.map((sp) => ({
+      sp,
+      cnt: state.matches.filter((m) => m.sportId === sp.id).length,
+    }));
+    counts.sort((a, b) => b.cnt - a.cnt);
+    if (counts[0].cnt > counts[1].cnt) return counts[0].sp;
+  }
+  // Fallback: shortest canonical name (e.g. "ฟุตบอล 7 คน" over "ฟุตบอลทีมผสม 7 คน")
+  return [...list].sort((a, b) => String(a.name || "").length - String(b.name || "").length)[0];
+}
+
 function resolveAthleteSportFromRow(rawSport, grade, gender, sportsList = state.sports) {
   const { exactSport, candidates } = findSportCandidatesByName(rawSport, sportsList);
   if (exactSport) {
@@ -5156,15 +5175,14 @@ function resolveAthleteSportFromRow(rawSport, grade, gender, sportsList = state.
   const mixedMatches = levelMatches.filter((sp) => isMixedAthleteSport(sp));
   const genderedMatches = levelMatches.filter((sp) => !isMixedAthleteSport(sp));
 
-  if (mixedMatches.length === 1 && !genderedMatches.length) {
-    return { sport: mixedMatches[0], error: "" };
+  if (mixedMatches.length >= 1 && !genderedMatches.length) {
+    return { sport: pickPreferredSportCandidate(mixedMatches, rawSport), error: "" };
   }
 
   if (gender === "ชาย" || gender === "หญิง") {
     const gMatches = genderedMatches.filter((sp) => matchesSportGender(sp, gender));
     if (gMatches.length === 1) return { sport: gMatches[0], error: "" };
     if (gMatches.length > 1) {
-      // Exact base name tie-breaker
       const exactTie = gMatches.find((sp) => cleanSportMatchText(sp.name) === cleanSportMatchText(rawSport));
       if (exactTie) return { sport: exactTie, error: "" };
       return {
@@ -5172,14 +5190,16 @@ function resolveAthleteSportFromRow(rawSport, grade, gender, sportsList = state.
         error: `ชื่อกีฬา "${rawSport}" ตรงกับหลายรายการ (${gMatches.map((s) => s.name).join(" / ")}) กรุณาระบุชื่อเต็ม`,
       };
     }
-    if (mixedMatches.length === 1) return { sport: mixedMatches[0], error: "" };
+    if (mixedMatches.length >= 1) {
+      return { sport: pickPreferredSportCandidate(mixedMatches, rawSport), error: "" };
+    }
     return { sport: null, error: `กีฬา "${rawSport}" รุ่น ${grade} ไม่ได้เปิดรับเพศ ${gender}` };
   }
 
-  // Gender is blank: only valid if a mixed sport exists uniquely
+  // Gender is blank: only valid if mixed sport(s) exist without gendered alternatives
   if (!gender) {
-    if (mixedMatches.length === 1 && !genderedMatches.length) {
-      return { sport: mixedMatches[0], error: "" };
+    if (mixedMatches.length >= 1 && !genderedMatches.length) {
+      return { sport: pickPreferredSportCandidate(mixedMatches, rawSport), error: "" };
     }
     return { sport: null, error: `กรุณาระบุเพศ (ชาย/หญิง) เพื่อจับคู่รุ่นกีฬา "${rawSport}"` };
   }
