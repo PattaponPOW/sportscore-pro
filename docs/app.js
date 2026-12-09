@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209c";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209d";
 
 // ==================== STATE ====================
 const state = {
@@ -12810,6 +12810,14 @@ document.getElementById("admLinkSchoolIdsBtn")?.addEventListener("click", async 
   } finally {
     if (btn) btn.disabled = false;
   }
+});
+
+document.getElementById("admReplacePetanqueL2TopBtn")?.addEventListener("click", () => {
+  document.getElementById("admReplacePetanqueL2Btn")?.click();
+});
+
+document.getElementById("admFixHandbook21TopBtn")?.addEventListener("click", () => {
+  document.getElementById("admFixHandbook21Btn")?.click();
 });
 
 document.getElementById("admReplacePetanqueL2Btn")?.addEventListener("click", async () => {
