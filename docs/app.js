@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209b";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209c";
 
 // ==================== STATE ====================
 const state = {
@@ -11062,6 +11062,7 @@ function renderAdminAuditLogs() {
     ANNOUNCEMENT: { label: "📢 ประกาศด่วน", bg: "#e0f2fe", color: "#075985" },
     BACKUP_RESTORE: { label: "♻️ สำรอง/กู้คืน", bg: "#ede9fe", color: "#5b21b6" },
     CHANGE_ADMIN_PASSWORD: { label: "🔑 เปลี่ยนรหัสแอดมิน", bg: "#e0f2fe", color: "#075985" },
+    REPLACE_PETANQUE_L2: { label: "🟡 แทนที่เปตอง ช.2", bg: "#fef3c7", color: "#92400e" },
   };
 
   const rows = (state.auditLogs || []).filter((log) => {
@@ -12811,11 +12812,107 @@ document.getElementById("admLinkSchoolIdsBtn")?.addEventListener("click", async 
   }
 });
 
+document.getElementById("admReplacePetanqueL2Btn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") {
+    return showToast("เฉพาะแอดมินเท่านั้นที่ล้างและแทนที่ตารางแข่งได้", "error");
+  }
+  if (state.simMode) {
+    return showToast("กรุณาออกจากโหมดจำลองก่อนซิงค์เข้าฐานข้อมูลจริง", "error");
+  }
+  const btn = document.getElementById("admReplacePetanqueL2Btn");
+  const summaryEl = document.getElementById("admBulkSchedSummary");
+  if (btn) btn.disabled = true;
+  try {
+    const resp = await fetch("./schedule-2569.json?v=20261209c");
+    if (!resp.ok) throw new Error("โหลดไฟล์ตารางสูจิบัตรไม่สำเร็จ");
+    const allRows = await resp.json();
+    const l2Rows = allRows.filter(
+      (r) =>
+        r.sportName === "เปตอง" &&
+        (r.sportCategory === "ช่วงชั้นที่ 2 ชาย" || r.sportCategory === "ช่วงชั้นที่ 2 หญิง")
+    );
+    if (l2Rows.length !== 94) {
+      throw new Error(`จำนวนคู่เปตอง ช.2 ในไฟล์ไม่ตรงที่คาด (${l2Rows.length} คู่)`);
+    }
+
+    const spBoy = findSportByNameAndCat("เปตอง", "ช่วงชั้นที่ 2 ชาย", "TEAM");
+    const spGirl = findSportByNameAndCat("เปตอง", "ช่วงชั้นที่ 2 หญิง", "TEAM");
+    if (!spBoy || !spGirl) {
+      throw new Error("ไม่พบชนิดกีฬา เปตอง ช่วงชั้นที่ 2 (ชาย/หญิง) ในฐานข้อมูล");
+    }
+
+    const targetSportIds = new Set([spBoy.id, spGirl.id]);
+    const oldMatches = (state.matches || []).filter((m) => targetSportIds.has(m.sportId));
+    const startedCount = oldMatches.filter((m) => m.status && m.status !== "UPCOMING").length;
+    const warnLine = startedCount > 0 ? `\n⚠️ มีคู่ที่เริ่มแข่ง/จบแล้ว ${startedCount} คู่ (จะถูกล้างด้วย)` : "";
+
+    const ok = confirm(
+      `🟡 ยืนยันล้างตาราง "เปตอง ช่วงชั้นที่ 2 (ชาย และ หญิง)" เดิมจำนวน ${oldMatches.length} คู่ แล้วแทนที่ด้วยชุดใหม่ทั้งหมด ${l2Rows.length} คู่ (ชาย 47 + หญิง 47) หรือไม่?${warnLine}\n\n(ไม่กระทบกีฬาอื่นและเปตองช่วงชั้นที่ 3)`
+    );
+    if (!ok) return;
+
+    const toCreate = l2Rows.map((r) => {
+      const sportId = r.sportCategory === "ช่วงชั้นที่ 2 ชาย" ? spBoy.id : spGirl.id;
+      const scA = r.teamA ? findSchoolByFuzzyName(r.teamA) : null;
+      const scB = r.teamB ? findSchoolByFuzzyName(r.teamB) : null;
+      return {
+        sportId,
+        matchType: "TEAM",
+        matchDate: r.date,
+        matchTime: r.time,
+        approxTime: r.approxTime || "",
+        venue: r.venue || "",
+        stage: r.stage || "",
+        refereeId: null,
+        scoreA: 0,
+        scoreB: 0,
+        periodInfo: "",
+        notes: "",
+        status: "UPCOMING",
+        winnerSchoolId: null,
+        schoolAId: scA ? scA.id : null,
+        schoolBId: scB ? scB.id : null,
+        placeholderA: r.placeholderA || (!scA && r.teamA ? r.teamA : ""),
+        placeholderB: r.placeholderB || (!scB && r.teamB ? r.teamB : ""),
+      };
+    });
+
+    const ops = [
+      ...oldMatches.map((m) => ({ type: "delete", ref: doc(db, "matches", m.id) })),
+      ...toCreate.map((payload) => ({ type: "set", ref: doc(collection(db, "matches")), payload })),
+    ];
+    const CHUNK = 350;
+    for (let i = 0; i < ops.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + CHUNK).forEach((op) => {
+        if (op.type === "delete") batch.delete(op.ref);
+        else batch.set(op.ref, op.payload);
+      });
+      await batch.commit();
+    }
+
+    logAuditEvent(
+      "REPLACE_PETANQUE_L2",
+      "matches",
+      "batch",
+      `ล้างเปตอง ช.2 เดิม ${oldMatches.length} คู่ และแทนที่ชุดใหม่ ${toCreate.length} คู่`
+    );
+    if (summaryEl) {
+      summaryEl.innerHTML = `✅ <strong>ล้างเปตอง ช.2 เดิม (${oldMatches.length} คู่) และนำเข้าชุดใหม่สำเร็จ ${toCreate.length} คู่!</strong>`;
+    }
+    showToast(`✅ แทนที่ตารางเปตอง ช.2 สำเร็จ (${toCreate.length} คู่)!`, "success");
+  } catch (err) {
+    showToast("แทนที่ตารางเปตอง ช.2 ไม่สำเร็จ: " + err.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 document.getElementById("admLoadHandbook2569Btn")?.addEventListener("click", async () => {
   const btn = document.getElementById("admLoadHandbook2569Btn");
   try {
     if (btn) btn.disabled = true;
-    const resp = await fetch("./schedule-2569.json?v=20261207a");
+    const resp = await fetch("./schedule-2569.json?v=20261209c");
     if (!resp.ok) throw new Error("โหลดไฟล์ตารางสูจิบัตรไม่สำเร็จ");
     bulkSchedRawRows = await resp.json();
     populateBulkSchedSportFilterOptions();
