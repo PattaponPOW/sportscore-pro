@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209f";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209g";
 
 // ==================== STATE ====================
 const state = {
@@ -12840,7 +12840,7 @@ document.getElementById("admReplacePetanqueL2Btn")?.addEventListener("click", as
   const summaryEl = document.getElementById("admBulkSchedSummary");
   if (btn) btn.disabled = true;
   try {
-    const resp = await fetch("./schedule-2569.json?v=20261209c");
+    const resp = await fetch("./schedule-2569.json?v=20261209g");
     if (!resp.ok) throw new Error("โหลดไฟล์ตารางสูจิบัตรไม่สำเร็จ");
     const allRows = await resp.json();
     const l2Rows = allRows.filter(
@@ -13026,7 +13026,7 @@ document.getElementById("admLoadHandbook2569Btn")?.addEventListener("click", asy
   const btn = document.getElementById("admLoadHandbook2569Btn");
   try {
     if (btn) btn.disabled = true;
-    const resp = await fetch("./schedule-2569.json?v=20261209c");
+    const resp = await fetch("./schedule-2569.json?v=20261209g");
     if (!resp.ok) throw new Error("โหลดไฟล์ตารางสูจิบัตรไม่สำเร็จ");
     bulkSchedRawRows = await resp.json();
     populateBulkSchedSportFilterOptions();
