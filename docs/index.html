@@ -988,7 +988,8 @@
             <button class="pill-btn" data-subtab="cert">🏅 ตั้งค่าเกียรติบัตร</button>
             <button class="pill-btn" data-subtab="backup">🛡️ สำรองข้อมูล &amp; Log</button>
           </div>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="admChangePwdBtn">🔑 เปลี่ยนรหัสผ่าน</button>
             <button class="btn btn-outline btn-sm" id="seedDemoBtn">✨ สร้างข้อมูลกีฬาตัวอย่าง</button>
             <button class="btn btn-outline btn-sm" id="adminLogoutBtn">ออกจากระบบ</button>
           </div>
@@ -2459,7 +2460,45 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261209a"></script>
+  <div id="admChangePwdModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="เปลี่ยนรหัสผ่านผู้ดูแลระบบ">
+    <div class="card modal-dialog" style="max-width:460px;">
+      <div class="modal-header">
+        <h3>🔑 เปลี่ยนรหัสผ่านแอดมิน</h3>
+        <button type="button" class="modal-close-btn" id="admChangePwdCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div id="admChangePwdEmailLabel" class="demo-hint" style="margin-bottom:12px;font-size:0.84rem;"></div>
+      <form id="admChangePwdForm">
+        <div class="form-group">
+          <label for="admOldPwdInput">รหัสผ่านเดิม (ปัจจุบัน)</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="password" id="admOldPwdInput" class="text-input" placeholder="กรอกรหัสผ่านปัจจุบัน" autocomplete="current-password" required style="flex:1;" />
+            <button type="button" class="btn btn-outline btn-sm adm-toggle-pwd-btn" data-target="admOldPwdInput" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="white-space:nowrap;">👁️</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="admNewPwdInput">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="password" id="admNewPwdInput" class="text-input" placeholder="ตั้งรหัสผ่านใหม่" minlength="6" autocomplete="new-password" required style="flex:1;" />
+            <button type="button" class="btn btn-outline btn-sm adm-toggle-pwd-btn" data-target="admNewPwdInput" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="white-space:nowrap;">👁️</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="admConfirmPwdInput">ยืนยันรหัสผ่านใหม่อีกครั้ง</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="password" id="admConfirmPwdInput" class="text-input" placeholder="กรอกรหัสผ่านใหม่อีกครั้ง" minlength="6" autocomplete="new-password" required style="flex:1;" />
+            <button type="button" class="btn btn-outline btn-sm adm-toggle-pwd-btn" data-target="admConfirmPwdInput" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="white-space:nowrap;">👁️</button>
+          </div>
+        </div>
+        <div id="admChangePwdError" class="demo-hint hidden" style="margin-bottom:10px;background:#fef2f2;border-color:#fca5a5;color:#991b1b;font-size:0.84rem;"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+          <button type="button" class="btn btn-outline" id="admChangePwdCancelBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="admChangePwdSubmitBtn">💾 บันทึกรหัสผ่านใหม่</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261209b"></script>
 </body>
 
 </html>

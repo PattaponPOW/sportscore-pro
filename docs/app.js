@@ -1,6 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {
   getAuth,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   updatePassword,
@@ -40,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209a";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209b";
 
 // ==================== STATE ====================
 const state = {
@@ -11059,6 +11061,7 @@ function renderAdminAuditLogs() {
     DELETE_DATA: { label: "🗑️ ลบข้อมูล", bg: "#fee2e2", color: "#991b1b" },
     ANNOUNCEMENT: { label: "📢 ประกาศด่วน", bg: "#e0f2fe", color: "#075985" },
     BACKUP_RESTORE: { label: "♻️ สำรอง/กู้คืน", bg: "#ede9fe", color: "#5b21b6" },
+    CHANGE_ADMIN_PASSWORD: { label: "🔑 เปลี่ยนรหัสแอดมิน", bg: "#e0f2fe", color: "#075985" },
   };
 
   const rows = (state.auditLogs || []).filter((log) => {
@@ -13500,6 +13503,104 @@ document.getElementById("simBannerGroupsBtn")?.addEventListener("click", () => w
 document.getElementById("simBannerFullBtn")?.addEventListener("click", () => window.runTournamentSimulation("FULL"));
 document.getElementById("simBannerExitBtn")?.addEventListener("click", () => window.exitSimulationMode());
 
+document.getElementById("admChangePwdBtn")?.addEventListener("click", () => {
+  if (state.userProfile?.role !== "admin" || !auth.currentUser?.email) {
+    return showToast("เฉพาะแอดมินที่เข้าสู่ระบบแล้วเท่านั้น", "error");
+  }
+  const form = document.getElementById("admChangePwdForm");
+  form?.reset();
+  ["admOldPwdInput", "admNewPwdInput", "admConfirmPwdInput"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.type = "password";
+  });
+  document.querySelectorAll("#admChangePwdModal .adm-toggle-pwd-btn").forEach((b) => {
+    b.textContent = "👁️";
+  });
+  const errEl = document.getElementById("admChangePwdError");
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+  const lbl = document.getElementById("admChangePwdEmailLabel");
+  if (lbl) lbl.innerHTML = `👤 บัญชีแอดมินปัจจุบัน: <strong>${esc(auth.currentUser.email)}</strong>`;
+  document.getElementById("admChangePwdModal")?.classList.remove("hidden");
+  setTimeout(() => document.getElementById("admOldPwdInput")?.focus(), 50);
+});
+
+["admChangePwdCloseBtn", "admChangePwdCancelBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    document.getElementById("admChangePwdForm")?.reset();
+    document.getElementById("admChangePwdModal")?.classList.add("hidden");
+  });
+});
+
+document.getElementById("admChangePwdModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "admChangePwdModal") {
+    document.getElementById("admChangePwdForm")?.reset();
+    e.target.classList.add("hidden");
+  }
+});
+
+document.querySelectorAll("#admChangePwdModal .adm-toggle-pwd-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const inp = document.getElementById(btn.dataset.target);
+    if (!inp) return;
+    const nextType = inp.type === "password" ? "text" : "password";
+    inp.type = nextType;
+    btn.textContent = nextType === "password" ? "👁️" : "🙈";
+  });
+});
+
+document.getElementById("admChangePwdForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (state.userProfile?.role !== "admin" || !auth.currentUser?.email) {
+    return showToast("เฉพาะแอดมินที่เข้าสู่ระบบแล้วเท่านั้น", "error");
+  }
+  const oldPwd = document.getElementById("admOldPwdInput")?.value || "";
+  const newPwd = document.getElementById("admNewPwdInput")?.value || "";
+  const confirmPwd = document.getElementById("admConfirmPwdInput")?.value || "";
+  const errEl = document.getElementById("admChangePwdError");
+  const submitBtn = document.getElementById("admChangePwdSubmitBtn");
+
+  const showErr = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove("hidden");
+    }
+    showToast(msg, "error");
+  };
+
+  if (errEl) errEl.classList.add("hidden");
+  if (!oldPwd) return showErr("กรุณากรอกรหัสผ่านเดิม");
+  if (newPwd.length < 6) return showErr("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
+  if (newPwd !== confirmPwd) return showErr("รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน");
+  if (newPwd === oldPwd) return showErr("รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม");
+
+  await withButtonLoading(submitBtn, "กำลังบันทึก...", async () => {
+    try {
+      const currentUser = auth.currentUser;
+      const credential = EmailAuthProvider.credential(currentUser.email, oldPwd);
+      await reauthenticateWithCredential(currentUser, credential);
+      await updatePassword(currentUser, newPwd);
+      document.getElementById("admChangePwdForm")?.reset();
+      document.getElementById("admChangePwdModal")?.classList.add("hidden");
+      logAuditEvent("CHANGE_ADMIN_PASSWORD", "users", currentUser.uid, `เปลี่ยนรหัสผ่านบัญชีแอดมิน (${currentUser.email})`);
+      showToast("✅ เปลี่ยนรหัสผ่านแอดมินเรียบร้อยแล้ว", "success");
+    } catch (err) {
+      const code = err?.code || "";
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+        showErr("รหัสผ่านเดิมไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง");
+      } else if (code === "auth/weak-password") {
+        showErr("รหัสผ่านใหม่คาดเดาง่ายเกินไป กรุณาตั้งอย่างน้อย 6 ตัวอักษร");
+      } else if (code === "auth/too-many-requests") {
+        showErr("ลองกรอกผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่");
+      } else {
+        showErr("เปลี่ยนรหัสผ่านไม่สำเร็จ: " + (err?.message || err));
+      }
+    }
+  });
+});
+
 // Optional URL shortcut (?sim=1 / ?sim=full / ?sim=live / ?sim=groups) for safe instant dry-run preview
 try {
   const simParam = new URLSearchParams(window.location.search).get("sim");
@@ -13521,6 +13622,7 @@ initGlobalModalA11y([
   "athSportPickerModal",
   "admBulkScheduleModal",
   "dailyReportModal",
+  "admChangePwdModal",
 ]);
 initGlobalErrorBoundary((msg) => showToast(msg, "error"));
 registerPwaServiceWorker();
