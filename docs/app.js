@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209e";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209f";
 
 // ==================== STATE ====================
 const state = {
@@ -390,9 +390,26 @@ function startRealtimePublicListeners() {
   }, onSnapErr("referees"));
 
   onSnapshot(collection(db, "matches"), (snap) => {
+    const rawLaneFixIds = new Set();
     const liveDocs = snap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
+      .map((d) => {
+        const raw = d.data();
+        if (raw.matchType === "TRACK" && Array.isArray(raw.lanes) && raw.lanes.length) {
+          const needsLaneNumFix = raw.lanes.some((l) => l && (l.lane == null || l.laneNo !== undefined));
+          if (needsLaneNumFix) rawLaneFixIds.add(d.id);
+          return {
+            id: d.id,
+            ...raw,
+            lanes: raw.lanes.map((l, idx) => {
+              const { laneNo, ...rest } = l || {};
+              return { ...rest, lane: Number(l?.lane ?? laneNo ?? idx + 1) };
+            }),
+          };
+        }
+        return { id: d.id, ...raw };
+      })
       .sort((a, b) => (a.matchDate + " " + a.matchTime).localeCompare(b.matchDate + " " + b.matchTime, undefined, { numeric: true }));
+    state.rawTrackLaneFixIds = rawLaneFixIds;
     if (state.simMode) {
       state.simBackupMatches = liveDocs;
       return;
@@ -12908,6 +12925,103 @@ document.getElementById("admReplacePetanqueL2Btn")?.addEventListener("click", as
   }
 });
 
+document.getElementById("admFixAthleticsLanesBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") {
+    return showToast("เฉพาะแอดมินเท่านั้นที่ซ่อมลู่วิ่งกรีฑาได้", "error");
+  }
+  if (state.simMode) {
+    return showToast("กรุณาออกจากโหมดจำลองก่อนซิงค์เข้าฐานข้อมูลจริง", "error");
+  }
+  const btn = document.getElementById("admFixAthleticsLanesBtn");
+  const summaryEl = document.getElementById("admBulkSchedSummary");
+  if (btn) btn.disabled = true;
+  try {
+    const rawFixSet = state.rawTrackLaneFixIds || new Set();
+    const updates = [];
+    const unresolvedNames = [];
+
+    for (const m of state.matches || []) {
+      if (m.matchType !== "TRACK") continue;
+      const lanes = Array.isArray(m.lanes) ? m.lanes : [];
+      if (!lanes.length) continue;
+
+      let changed = rawFixSet.has(m.id) || Number(m.laneCount) !== lanes.length;
+      let linkedInMatch = 0;
+
+      const fixedLanes = lanes.map((l, idx) => {
+        const laneNum = Number(l?.lane ?? l?.laneNo ?? idx + 1);
+        let schoolId = l?.schoolId || "";
+        let athleteName = l?.athleteName || "";
+
+        if ((!schoolId || !getSchool(schoolId)) && athleteName) {
+          const sc = findSchoolByFuzzyName(athleteName);
+          if (sc) {
+            schoolId = sc.id;
+            athleteName = "";
+            changed = true;
+            linkedInMatch++;
+          } else {
+            unresolvedNames.push(athleteName);
+          }
+        }
+
+        return {
+          lane: laneNum,
+          schoolId,
+          athleteName,
+          timeStr: l?.timeStr || "",
+          timeMs: l?.timeMs ?? null,
+          rank: l?.rank ?? null,
+          dqStatus: l?.dqStatus || "OK",
+          dqNote: l?.dqNote || "",
+          qualified: !!l?.qualified,
+        };
+      });
+
+      if (changed) {
+        updates.push({
+          id: m.id,
+          label: m.matchTime || m.stage || m.id,
+          linkedInMatch,
+          patch: { lanes: fixedLanes, laneCount: fixedLanes.length },
+        });
+      }
+    }
+
+    if (!updates.length) {
+      if (summaryEl) {
+        summaryEl.innerHTML = `✅ <strong>ตรวจสอบกรีฑาแล้ว:</strong> ทุกรายการวิ่งมีเลขลู่ 1–10 และผูกชื่อโรงเรียนครบสมบูรณ์แล้ว!`;
+      }
+      return showToast("✅ กรีฑาทุกรายการสมบูรณ์ครบถ้วนแล้ว", "success");
+    }
+
+    const totalLinked = updates.reduce((s, u) => s + u.linkedInMatch, 0);
+    const labelPreview = updates.map((u) => u.label).join(", ");
+    const ok = confirm(
+      `🏃 พบรายการวิ่งกรีฑาที่ต้องซ่อมเลขลู่ (ลู่ 1–10) และ/หรือผูกชื่อโรงเรียน จำนวน ${updates.length} รายการ (ผูกโรงเรียนใหม่ ${totalLinked} ลู่):\n\n${labelPreview}\n\nยืนยันซ่อมเข้าฐานข้อมูลทันทีหรือไม่? (ไม่กระทบกีฬาอื่นและไม่ลบผลคะแนน)`
+    );
+    if (!ok) return;
+
+    const batch = writeBatch(db);
+    updates.forEach((u) => batch.update(doc(db, "matches", u.id), u.patch));
+    await batch.commit();
+    logAuditEvent(
+      "FIX_ATHLETICS_LANES",
+      "matches",
+      "batch",
+      `ซ่อมลู่วิ่งกรีฑา ${updates.length} รายการ (ผูกโรงเรียนใหม่ ${totalLinked} ลู่)`
+    );
+    if (summaryEl) {
+      summaryEl.innerHTML = `✅ <strong>ซ่อมลู่วิ่งกรีฑาสำเร็จ ${updates.length} รายการ!</strong> (เลขลู่ 1–10 ถูกต้อง + ผูกโรงเรียนครบ ${totalLinked} ลู่)${unresolvedNames.length ? `<br><span style="color:#b45309;">⚠️ ชื่อที่ยังไม่พบในระบบ: ${esc([...new Set(unresolvedNames)].join(", "))}</span>` : ""}`;
+    }
+    showToast(`🏃 ซ่อมลู่วิ่งกรีฑาสำเร็จ ${updates.length} รายการ!`, "success");
+  } catch (err) {
+    showToast("ซ่อมลู่วิ่งกรีฑาไม่สำเร็จ: " + err.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 document.getElementById("admLoadHandbook2569Btn")?.addEventListener("click", async () => {
   const btn = document.getElementById("admLoadHandbook2569Btn");
   try {
@@ -13031,12 +13145,15 @@ document.getElementById("admBulkSchedConfirmBtn")?.addEventListener("click", asy
         const lanes = laneNames.map((scName, idx) => {
           const sc = findSchoolByFuzzyName(scName);
           return {
-            laneNo: idx + 1,
+            lane: idx + 1,
             schoolId: sc ? sc.id : "",
             athleteName: sc ? "" : scName,
-            rank: null,
             timeStr: "",
+            timeMs: null,
+            rank: null,
             dqStatus: "OK",
+            dqNote: "",
+            qualified: false,
           };
         });
         toCreate.push({
