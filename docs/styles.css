@@ -3198,7 +3198,7 @@ button:disabled {
 
 .certificate-sheet.official-phakdi {
   background-color: #ffffff;
-  background-image: url('./cert-template-phakdi.jpg?v=20261204a');
+  background-image: url('./cert-template-phakdi.jpg?v=20261209a');
   background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
@@ -3206,7 +3206,7 @@ button:disabled {
   outline: none;
   border-radius: 8px;
   padding: 0;
-  aspect-ratio: 1024 / 724;
+  aspect-ratio: 1024 / 723;
   width: 100%;
   min-height: 0;
   position: relative;
@@ -3223,11 +3223,11 @@ button:disabled {
 .certificate-sheet.official-phakdi .cert-date,
 .certificate-sheet.official-phakdi .cert-sign-line,
 .certificate-sheet.official-phakdi .cert-sign .muted { display: none !important; }
-.certificate-sheet.official-phakdi .cert-recipient { position: absolute; top: 42.1%; left: 12%; width: 76%; margin: 0; padding: 0.1em 0; border-bottom: none; text-align: center; font-size: calc(3.85cqw * var(--cert-scale, 1)); font-weight: 800; color: #0b4a9f; line-height: 1.35; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.certificate-sheet.official-phakdi .cert-award-box { position: absolute; top: 50.5%; left: 33.4%; width: 35.6%; height: 7.2%; margin: 0; padding: 0 1cqw; display: flex; align-items: center; justify-content: center; background: transparent !important; border: none !important; box-shadow: none !important; color: #ffffff !important; font-size: calc(2.45cqw * var(--cert-scale, 1)); font-weight: 700; line-height: 1.1; white-space: nowrap; }
-.certificate-sheet.official-phakdi .cert-sport-line { position: absolute; top: 60.8%; left: 10%; width: 80%; margin: 0; padding: 0.08em 0; text-align: center; font-size: calc(1.92cqw * var(--cert-scale, 1)); font-weight: 700; color: #0f172a; line-height: 1.35; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.certificate-sheet.official-phakdi .cert-sign { position: absolute; top: 79.2%; left: 36%; width: 30%; height: 9.5%; margin: 0; padding: 0; display: flex; align-items: flex-end; justify-content: center; }
-.certificate-sheet.official-phakdi .cert-sign-img { max-height: 100%; object-fit: contain; }
+.certificate-sheet.official-phakdi .cert-recipient { position: absolute; top: 42.3%; left: 14.5%; width: 76%; margin: 0; padding: 0.1em 0; border-bottom: none; text-align: center; font-size: calc(3.85cqw * var(--cert-scale, 1)); font-weight: 800; color: #0b4a9f; line-height: 1.35; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.certificate-sheet.official-phakdi .cert-award-box { position: absolute; top: 50.8%; left: 30.2%; width: 44.8%; height: 7.4%; margin: 0; padding: 0 1cqw; display: flex; align-items: center; justify-content: center; background: transparent !important; border: none !important; box-shadow: none !important; color: #ffffff !important; font-size: calc(2.35cqw * var(--cert-scale, 1)); font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.certificate-sheet.official-phakdi .cert-sport-line { position: absolute; top: 60.8%; left: 12.5%; width: 80%; margin: 0; padding: 0.08em 0; text-align: center; font-size: calc(1.92cqw * var(--cert-scale, 1)); font-weight: 700; color: #0f172a; line-height: 1.35; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.certificate-sheet.official-phakdi .cert-sign { position: absolute; top: 79.2%; left: 37.9%; width: 30%; min-width: 0; height: 9.5%; margin: 0; padding: 0; display: flex; align-items: flex-end; justify-content: center; }
+.certificate-sheet.official-phakdi .cert-sign-img { max-width: 100%; max-height: 100%; object-fit: contain; }
 
 /* ==========================================================================
    CONSOLIDATED 4-TIER RESPONSIVE BREAKPOINTS
@@ -4061,7 +4061,7 @@ button:disabled {
     display: block !important;
     width: 100% !important;
     height: auto !important;
-    aspect-ratio: 1024 / 724 !important;
+    aspect-ratio: 1024 / 723 !important;
     max-height: 192mm !important;
     padding: 0 !important;
     border: none !important;
