@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210a";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210b";
 
 // ==================== STATE ====================
 const state = {
