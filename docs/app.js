@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210f";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210g";
 
 // ==================== STATE ====================
 const state = {
@@ -2590,6 +2590,12 @@ function normalizeHandbookVenueName(v) {
   return s.replace(/^สนาม\s*(\d+)\s*\(([^)]+)\)$/, "สนามที่ $1 $2").replace(/\s+/g, " ");
 }
 
+function normalizeThaiTimeFormat(t) {
+  const s = String(t || "").trim();
+  if (!s) return "";
+  return s.replace(/(\d{1,2}):(\d{2})/g, "$1.$2");
+}
+
 function parseMatchOrderNum(t) {
   const m = String(t || "").match(/(\d+)/);
   return m ? Number(m[1]) : 9999;
@@ -2709,7 +2715,7 @@ function printHandbookSchedule() {
                 const laneInfo = (m.lanes || []).length ? `${m.lanes.length} ลู่` : "รอผลคัดเลือก";
                 return `<tr>
                   <td class="hb-center"><strong>${esc(ord)}</strong></td>
-                  <td class="hb-center">${esc(m.approxTime || "-")}</td>
+                  <td class="hb-center">${esc(normalizeThaiTimeFormat(m.approxTime) || "-")}</td>
                   <td>${esc(sp.name)}</td>
                   <td>${esc(sp.category || "-")}</td>
                   <td>${esc(m.stage || "-")}</td>
@@ -2791,7 +2797,7 @@ function printHandbookSchedule() {
         return `<tr>
           <td class="hb-center" style="white-space:nowrap;">${esc(formatHandbookDate(m.matchDate))}</td>
           <td class="hb-center"><strong>${esc(ord)}</strong></td>
-          <td class="hb-center" style="white-space:nowrap;">${esc(m.approxTime || "-")}</td>
+          <td class="hb-center" style="white-space:nowrap;">${esc(normalizeThaiTimeFormat(m.approxTime) || "-")}</td>
           <td class="hb-center">${esc(poolCol)}</td>
           <td class="hb-center" style="white-space:nowrap;">${esc(sp.category || "-")}</td>
           <td>${esc(teamLabel(m, "A"))} <strong>VS</strong> ${esc(teamLabel(m, "B"))}</td>
@@ -8123,10 +8129,10 @@ function applyQuickTimePart({ hour, min, clear }) {
     document.querySelectorAll("#admQuickTimeChips .chip-btn, #admQuickMinChips .chip-btn").forEach((b) => b.classList.remove("active"));
     return;
   }
-  const m = input.value.trim().match(/(\d{1,2}):(\d{2})/);
+  const m = input.value.trim().match(/(\d{1,2})[.:](\d{2})/);
   const curH = hour || (m ? m[1].padStart(2, "0") : "09");
   const curM = min || (m ? m[2] : "00");
-  input.value = `${curH}:${curM} น.`;
+  input.value = `${curH}.${curM} น.`;
   document.querySelectorAll("#admQuickTimeChips .chip-btn").forEach((b) => b.classList.toggle("active", b.dataset.hour === curH));
   document.querySelectorAll("#admQuickMinChips .chip-btn").forEach((b) => b.classList.toggle("active", b.dataset.min === curM));
 }
@@ -8163,7 +8169,7 @@ document.getElementById("adminAddMatchForm").addEventListener("submit", async (e
     sportId,
     matchDate: document.getElementById("admMatchDate").value,
     matchTime: document.getElementById("admMatchTime").value,
-    approxTime: (document.getElementById("admMatchApproxTime")?.value || "").trim(),
+    approxTime: normalizeThaiTimeFormat(document.getElementById("admMatchApproxTime")?.value || ""),
     venue: document.getElementById("admMatchVenue").value.trim(),
     stage: document.getElementById("admMatchStage").value,
     refereeId: document.getElementById("admMatchRef").value || null,
@@ -13180,11 +13186,22 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
         }
       }
 
-      // 6. ปรับรูปแบบชื่อสนามที่มีวงเล็บ (เช่น "สนาม 3 (โรงเรียนบ้านพัฒนาสามัคคี)" -> "สนามที่ 3 โรงเรียนบ้านพัฒนาสามัคคี")
+      // 6. ปรับรูปแบบชื่อสนาม (วงเล็บ -> สนามที่ X ...) และรูปแบบเวลา (: -> .) ให้เป็นมาตรฐานเดียวกันทั้งระบบ
       const rawVenue = (m.venue || "").trim();
       const normVenue = normalizeHandbookVenueName(rawVenue);
+      const normTime = normalizeThaiTimeFormat(at);
+      const fmtPatch = {};
+      const fmtDescs = [];
       if (rawVenue && normVenue !== rawVenue) {
-        updates.push({ id: m.id, patch: { venue: normVenue }, desc: `${sn} ${cat} ${t}: ชื่อสนาม "${rawVenue}" → "${normVenue}"` });
+        fmtPatch.venue = normVenue;
+        fmtDescs.push(`สนาม "${rawVenue}" → "${normVenue}"`);
+      }
+      if (at && normTime !== at) {
+        fmtPatch.approxTime = normTime;
+        fmtDescs.push(`เวลา "${at}" → "${normTime}"`);
+      }
+      if (Object.keys(fmtPatch).length) {
+        updates.push({ id: m.id, patch: fmtPatch, desc: `${sn} ${cat} ${t}: ${fmtDescs.join(", ")}` });
       }
     }
 
