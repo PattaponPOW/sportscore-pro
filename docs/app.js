@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210e";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210f";
 
 // ==================== STATE ====================
 const state = {
@@ -2584,6 +2584,12 @@ function formatHandbookDate(isoDate) {
   return `${Number(m[3])} ${months[Number(m[2])] || m[2]} ${beShort}`;
 }
 
+function normalizeHandbookVenueName(v) {
+  const s = String(v || "").trim();
+  if (!s) return "";
+  return s.replace(/^สนาม\s*(\d+)\s*\(([^)]+)\)$/, "สนามที่ $1 $2").replace(/\s+/g, " ");
+}
+
 function parseMatchOrderNum(t) {
   const m = String(t || "").match(/(\d+)/);
   return m ? Number(m[1]) : 9999;
@@ -2736,7 +2742,7 @@ function printHandbookSchedule() {
       if (nDiff !== 0) return nDiff;
       return String(a.matchDate || "").localeCompare(String(b.matchDate || ""));
     });
-    const venues = [...new Set(sorted.map((m) => m.venue).filter(Boolean))];
+    const venues = [...new Set(sorted.map((m) => normalizeHandbookVenueName(m.venue)).filter(Boolean))];
     const sportIdsInSec = [...new Set(sorted.map((m) => m.sportId))];
 
     // Build pool roster boxes per sportId in this section
@@ -2840,7 +2846,7 @@ function printHandbookSchedule() {
           <tbody>
             ${sections
               .map((sec, idx) => {
-                const venues = [...new Set(sec.items.map((m) => m.venue).filter(Boolean))].join(", ") || "-";
+                const venues = [...new Set(sec.items.map((m) => normalizeHandbookVenueName(m.venue)).filter(Boolean))].join(", ") || "-";
                 return `<tr>
                   <td class="hb-center">${idx + 1}</td>
                   <td><strong>${esc(sec.title)}</strong></td>
@@ -13172,6 +13178,13 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
         if (map23[at] && t !== map23[at]) {
           updates.push({ id: m.id, patch: { matchTime: map23[at] }, desc: `วอลเลย์บอล ช.3 (23 ธ.ค. ${at}): ${t} → ${map23[at]}` });
         }
+      }
+
+      // 6. ปรับรูปแบบชื่อสนามที่มีวงเล็บ (เช่น "สนาม 3 (โรงเรียนบ้านพัฒนาสามัคคี)" -> "สนามที่ 3 โรงเรียนบ้านพัฒนาสามัคคี")
+      const rawVenue = (m.venue || "").trim();
+      const normVenue = normalizeHandbookVenueName(rawVenue);
+      if (rawVenue && normVenue !== rawVenue) {
+        updates.push({ id: m.id, patch: { venue: normVenue }, desc: `${sn} ${cat} ${t}: ชื่อสนาม "${rawVenue}" → "${normVenue}"` });
       }
     }
 
