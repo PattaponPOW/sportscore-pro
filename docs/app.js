@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210g";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210h";
 
 // ==================== STATE ====================
 const state = {
@@ -13111,6 +13111,9 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
   if (state.userProfile?.role !== "admin") {
     return showToast("เฉพาะแอดมินเท่านั้นที่ซิงค์แก้ไขตารางแข่งได้", "error");
   }
+  if (state.simMode) {
+    return showToast("กรุณาออกจากโหมดจำลองก่อนซิงค์เข้าฐานข้อมูลจริง", "error");
+  }
   const btn = document.getElementById("admFixHandbook21Btn");
   const summaryEl = document.getElementById("admBulkSchedSummary");
   if (btn) btn.disabled = true;
@@ -13118,6 +13121,24 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
     const scLatSai = findSchoolByFuzzyName("ลาดไทรงาม");
     const scPrang = findSchoolByFuzzyName("ปรางค์มะค่า");
     const scJaeng = findSchoolByFuzzyName("แจ้งตราดคลองไทร");
+    const ttL2TimeMap = {
+      "คู่ที่ 3": "10.30 น.",
+      "คู่ที่ 8": "10.30 น.",
+      "คู่ที่ 13": "10.30 น.",
+      "คู่ที่ 18": "10.30 น.",
+      "คู่ที่ 20": "13.30 น.",
+      "คู่ที่ 21": "14.00 น.",
+      "คู่ที่ 22": "15.00 น.",
+    };
+    const ttL3TimeMap = {
+      "คู่ที่ 1": "09.30 น.",
+      "คู่ที่ 3": "14.00 น.",
+      "คู่ที่ 4": "09.30 น.",
+      "คู่ที่ 6": "14.00 น.",
+      "คู่ที่ 7": "09.30 น.",
+      "คู่ที่ 9": "14.00 น.",
+      "คู่ที่ 12": "14.30 น.",
+    };
     const updates = [];
 
     for (const m of state.matches || []) {
@@ -13128,23 +13149,23 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
       const t = (m.matchTime || "").trim();
       const at = (m.approxTime || "").trim();
       const st = (m.stage || "").trim();
+      const patch = {};
+      const descs = [];
 
       // 1. ฟุตบอล 7 คน ช.2 หญิง สาย D คู่ที่ 14: ลาดชุมพล -> ลาดไทรงาม
       if (sn === "ฟุตบอล 7 คน" && cat.includes("ช่วงชั้นที่ 2") && cat.includes("หญิง") && d === "2026-12-22" && t === "คู่ที่ 14" && st === "สาย D") {
         const scA = m.schoolAId ? getSchool(m.schoolAId) : null;
         if (scLatSai && scA && (scA.name || "").includes("ลาดชุมพล")) {
-          updates.push({ id: m.id, patch: { schoolAId: scLatSai.id }, desc: "ฟุตบอล ช.2 หญิง สาย D คู่ที่ 14: ลาดชุมพล → ลาดไทรงาม" });
+          patch.schoolAId = scLatSai.id;
+          descs.push("ฟุตบอล ช.2 หญิง สาย D คู่ที่ 14: ลาดชุมพล → ลาดไทรงาม");
         }
       }
 
       // 2. ฟุตบอล 7 คน ช.3 ชาย 22 ธ.ค. 12.00 น. คู่ที่ 15 สาย B -> คู่ที่ 14 สาย A (ปรางค์มะค่า vs แจ้งตราดคลองไทร)
       if (sn === "ฟุตบอล 7 คน" && cat.includes("ช่วงชั้นที่ 3") && cat.includes("ชาย") && d === "2026-12-22" && at === "12.00 น." && t === "คู่ที่ 15" && st === "สาย B") {
         if (scPrang && scJaeng) {
-          updates.push({
-            id: m.id,
-            patch: { matchTime: "คู่ที่ 14", stage: "สาย A", schoolAId: scPrang.id, schoolBId: scJaeng.id },
-            desc: "ฟุตบอล ช.3 ชาย 22 ธ.ค. 12.00 น.: คู่ที่ 15 สาย B ซ้ำ → คู่ที่ 14 สาย A (ปรางค์มะค่า vs แจ้งตราดคลองไทร)",
-          });
+          Object.assign(patch, { matchTime: "คู่ที่ 14", stage: "สาย A", schoolAId: scPrang.id, schoolBId: scJaeng.id });
+          descs.push("ฟุตบอล ช.3 ชาย 22 ธ.ค. 12.00 น.: คู่ที่ 15 สาย B ซ้ำ → คู่ที่ 14 สาย A (ปรางค์มะค่า vs แจ้งตราดคลองไทร)");
         }
       }
 
@@ -13153,70 +13174,94 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
         const isBoy = cat.includes("ชาย");
         const isGirl = cat.includes("หญิง");
         if (isGirl && d === "2026-12-24" && at === "13.30 น." && t === "คู่ที่ 16") {
-          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 19" }, desc: "ฟุตบอล ช.3 หญิง รอบรองฯ: คู่ที่ 16 → คู่ที่ 19" });
+          patch.matchTime = "คู่ที่ 19";
+          descs.push("ฟุตบอล ช.3 หญิง รอบรองฯ: คู่ที่ 16 → คู่ที่ 19");
         } else if (isGirl && d === "2026-12-24" && at === "14.00 น." && t === "คู่ที่ 17") {
-          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 20" }, desc: "ฟุตบอล ช.3 หญิง รอบรองฯ: คู่ที่ 17 → คู่ที่ 20" });
+          patch.matchTime = "คู่ที่ 20";
+          descs.push("ฟุตบอล ช.3 หญิง รอบรองฯ: คู่ที่ 17 → คู่ที่ 20");
         } else if (isBoy && d === "2026-12-24" && at === "14.30 น." && t === "คู่ที่ 18") {
-          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 21" }, desc: "ฟุตบอล ช.3 ชาย รอบรองฯ: คู่ที่ 18 → คู่ที่ 21" });
+          patch.matchTime = "คู่ที่ 21";
+          descs.push("ฟุตบอล ช.3 ชาย รอบรองฯ: คู่ที่ 18 → คู่ที่ 21");
         } else if (isBoy && d === "2026-12-24" && at === "15.00 น." && t === "คู่ที่ 19") {
-          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 22" }, desc: "ฟุตบอล ช.3 ชาย รอบรองฯ: คู่ที่ 19 → คู่ที่ 22" });
+          patch.matchTime = "คู่ที่ 22";
+          descs.push("ฟุตบอล ช.3 ชาย รอบรองฯ: คู่ที่ 19 → คู่ที่ 22");
         } else if (isGirl && d === "2026-12-25" && at === "09.00 น." && t === "คู่ที่ 20") {
-          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 23", placeholderA: "ผู้ชนะคู่ที่ 19", placeholderB: "ผู้ชนะคู่ที่ 20" }, desc: "ฟุตบอล ช.3 หญิง รอบชิงฯ: คู่ที่ 20 → คู่ที่ 23" });
+          Object.assign(patch, { matchTime: "คู่ที่ 23", placeholderA: "ผู้ชนะคู่ที่ 19", placeholderB: "ผู้ชนะคู่ที่ 20" });
+          descs.push("ฟุตบอล ช.3 หญิง รอบชิงฯ: คู่ที่ 20 → คู่ที่ 23");
         } else if (isBoy && d === "2026-12-25" && at === "09.30 น." && t === "คู่ที่ 21") {
-          updates.push({ id: m.id, patch: { matchTime: "คู่ที่ 24", placeholderA: "ผู้ชนะคู่ที่ 21", placeholderB: "ผู้ชนะคู่ที่ 22" }, desc: "ฟุตบอล ช.3 ชาย รอบชิงฯ: คู่ที่ 21 → คู่ที่ 24" });
+          Object.assign(patch, { matchTime: "คู่ที่ 24", placeholderA: "ผู้ชนะคู่ที่ 21", placeholderB: "ผู้ชนะคู่ที่ 22" });
+          descs.push("ฟุตบอล ช.3 ชาย รอบชิงฯ: คู่ที่ 21 → คู่ที่ 24");
         }
       }
 
       // 4. วอลเลย์บอล ช.2 ชาย/หญิง 24 ธ.ค. คู่ที่ 28: 10.20 น. -> 09.40 น.
       if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 2") && d === "2026-12-24" && t === "คู่ที่ 28" && at === "10.20 น.") {
-        updates.push({ id: m.id, patch: { approxTime: "09.40 น." }, desc: `วอลเลย์บอล ${cat} คู่ที่ 28: 10.20 น. → 09.40 น.` });
+        patch.approxTime = "09.40 น.";
+        descs.push(`วอลเลย์บอล ${cat} คู่ที่ 28: 10.20 น. → 09.40 น.`);
       }
 
       // 5. วอลเลย์บอล ช.3 (22 และ 23 ธ.ค.): เรียงเลขคู่ 8-13 และ 14-18 ตามเวลา
       if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 3") && d === "2026-12-22") {
         const map22 = { "10.20 น.": "คู่ที่ 8", "11.00 น.": "คู่ที่ 9", "11.40 น.": "คู่ที่ 10", "12.20 น.": "คู่ที่ 11", "13.00 น.": "คู่ที่ 12", "13.40 น.": "คู่ที่ 13" };
         if (map22[at] && t !== map22[at]) {
-          updates.push({ id: m.id, patch: { matchTime: map22[at] }, desc: `วอลเลย์บอล ช.3 (22 ธ.ค. ${at}): ${t} → ${map22[at]}` });
+          patch.matchTime = map22[at];
+          descs.push(`วอลเลย์บอล ช.3 (22 ธ.ค. ${at}): ${t} → ${map22[at]}`);
         }
       }
       if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 3") && d === "2026-12-23") {
         const map23 = { "09.00 น.": "คู่ที่ 14", "10.20 น.": "คู่ที่ 15", "10.40 น.": "คู่ที่ 16", "13.00 น.": "คู่ที่ 17", "13.40 น.": "คู่ที่ 18" };
         if (map23[at] && t !== map23[at]) {
-          updates.push({ id: m.id, patch: { matchTime: map23[at] }, desc: `วอลเลย์บอล ช.3 (23 ธ.ค. ${at}): ${t} → ${map23[at]}` });
+          patch.matchTime = map23[at];
+          descs.push(`วอลเลย์บอล ช.3 (23 ธ.ค. ${at}): ${t} → ${map23[at]}`);
         }
       }
 
-      // 6. ปรับรูปแบบชื่อสนาม (วงเล็บ -> สนามที่ X ...) และรูปแบบเวลา (: -> .) ให้เป็นมาตรฐานเดียวกันทั้งระบบ
+      // 6. เทเบิลเทนนิส 2 โต๊ะ (ชาย/หญิง): แยกเวลา ช.2 และ ช.3 คู่ละ 30 นาที ไม่ให้ชนกัน (28 คู่)
+      if (sn.includes("เทเบิล") || sn.includes("ปิงปอง")) {
+        const targetTt = cat.includes("ช่วงชั้นที่ 2")
+          ? ttL2TimeMap[t]
+          : cat.includes("ช่วงชั้นที่ 3")
+            ? ttL3TimeMap[t]
+            : null;
+        if (targetTt && at !== targetTt) {
+          patch.approxTime = targetTt;
+          descs.push(`เทเบิลเทนนิส ${cat} ${t}: ${at || "-"} → ${targetTt}`);
+        }
+      }
+
+      // 7. ปรับรูปแบบชื่อสนาม (วงเล็บ -> สนามที่ X ...) และรูปแบบเวลา (: -> .) ให้เป็นมาตรฐานเดียวกันทั้งระบบ
       const rawVenue = (m.venue || "").trim();
       const normVenue = normalizeHandbookVenueName(rawVenue);
-      const normTime = normalizeThaiTimeFormat(at);
-      const fmtPatch = {};
-      const fmtDescs = [];
       if (rawVenue && normVenue !== rawVenue) {
-        fmtPatch.venue = normVenue;
-        fmtDescs.push(`สนาม "${rawVenue}" → "${normVenue}"`);
+        patch.venue = normVenue;
+        descs.push(`สนาม "${rawVenue}" → "${normVenue}"`);
       }
-      if (at && normTime !== at) {
-        fmtPatch.approxTime = normTime;
-        fmtDescs.push(`เวลา "${at}" → "${normTime}"`);
+      const effTime = patch.approxTime || at;
+      const normTime = normalizeThaiTimeFormat(effTime);
+      if (effTime && normTime !== effTime) {
+        patch.approxTime = normTime;
+        descs.push(`เวลา "${effTime}" → "${normTime}"`);
       }
-      if (Object.keys(fmtPatch).length) {
-        updates.push({ id: m.id, patch: fmtPatch, desc: `${sn} ${cat} ${t}: ${fmtDescs.join(", ")}` });
+
+      if (Object.keys(patch).length) {
+        updates.push({ id: m.id, patch, desc: `${sn} ${cat} ${t}: ${descs.join(", ")}` });
       }
     }
 
     if (!updates.length) {
-      if (summaryEl) summaryEl.innerHTML = `✅ <strong>ตรวจสอบแล้ว:</strong> ข้อมูลฟุตบอลและวอลเลย์บอลทั้ง 21 รายการในระบบออนไลน์ถูกต้องครบถ้วนแล้ว`;
-      showToast("✅ ข้อมูลทั้ง 21 คู่ในระบบถูกต้องเรียบร้อยแล้ว", "success");
+      if (summaryEl) summaryEl.innerHTML = `✅ <strong>ตรวจสอบแล้ว:</strong> ตารางแข่งฟุตบอล วอลเลย์บอล และเทเบิลเทนนิส (2 โต๊ะ) ในระบบออนไลน์ถูกต้องครบถ้วนแล้ว`;
+      showToast("✅ ข้อมูลตารางแข่งและเวลาเทเบิลเทนนิสในระบบถูกต้องเรียบร้อยแล้ว", "success");
       return;
     }
 
-    const batch = writeBatch(db);
-    updates.forEach((u) => batch.update(doc(db, "matches", u.id), u.patch));
-    await batch.commit();
-    logAuditEvent("FIX_HANDBOOK_21", "matches", "batch", `ซิงค์แก้ไขตารางฟุตบอล/วอลเลย์บอล ${updates.length} คู่ในระบบ`);
+    for (let i = 0; i < updates.length; i += 400) {
+      const batch = writeBatch(db);
+      updates.slice(i, i + 400).forEach((u) => batch.update(doc(db, "matches", u.id), u.patch));
+      await batch.commit();
+    }
+    logAuditEvent("FIX_HANDBOOK_21", "matches", "batch", `ซิงค์แก้ไขตารางฟุตบอล/วอลเลย์บอล/เทเบิลเทนนิส ${updates.length} คู่ในระบบ`);
     if (summaryEl) {
-      summaryEl.innerHTML = `✅ <strong>ซิงค์แก้ไขเข้าฐานข้อมูลเรียบร้อย ${updates.length} คู่!</strong> (ไม่กระทบกรีฑา/เปตอง/เทเบิลเทนนิส)`;
+      summaryEl.innerHTML = `✅ <strong>ซิงค์แก้ไขเข้าฐานข้อมูลเรียบร้อย ${updates.length} คู่!</strong> (ครอบคลุมฟุตบอล วอลเลย์บอล รูปแบบสนาม/เวลา และเวลาเทเบิลเทนนิส 2 โต๊ะ)`;
     }
     showToast(`✅ ซิงค์แก้ไขในระบบแล้ว ${updates.length} คู่!`, "success");
   } catch (err) {
