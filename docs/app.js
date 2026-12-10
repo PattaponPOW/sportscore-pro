@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210b";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210c";
 
 // ==================== STATE ====================
 const state = {
@@ -2864,6 +2864,65 @@ window.selectDate = (d) => {
 };
 
 // ==================== AUTH STATE LISTENER ====================
+const ADMIN_SESSION_NONCE_PREFIX = "sportscore_adm_session_nonce_";
+let _freshLoginInProgress = false;
+let _kickingStaleAdminSession = false;
+
+function getLocalAdminSessionNonce(uid) {
+  try {
+    return localStorage.getItem(ADMIN_SESSION_NONCE_PREFIX + uid) || "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function setLocalAdminSessionNonce(uid, nonce) {
+  try {
+    if (nonce) localStorage.setItem(ADMIN_SESSION_NONCE_PREFIX + uid, nonce);
+    else localStorage.removeItem(ADMIN_SESSION_NONCE_PREFIX + uid);
+  } catch (_) {}
+}
+
+function generateAdminSessionNonce() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function revokeOtherAdminSessions(user, reason = "MANUAL") {
+  if (!user?.uid) return null;
+  const newNonce = generateAdminSessionNonce();
+  // Persist locally FIRST so this device's live snapshot matches immediately
+  setLocalAdminSessionNonce(user.uid, newNonce);
+  await setDoc(
+    doc(db, "users", user.uid),
+    { adminSessionNonce: newNonce, sessionRevokedAtMs: Date.now(), sessionRevokedReason: reason },
+    { merge: true }
+  );
+  logAuditEvent(
+    "REVOKE_ADMIN_SESSIONS",
+    "users",
+    user.uid,
+    reason === "PASSWORD_CHANGE"
+      ? `บังคับออกจากระบบแอดมินเครื่องอื่นอัตโนมัติหลังเปลี่ยนรหัสผ่าน (${user.email})`
+      : `สั่งเตะเครื่องอื่นที่ล็อกอินแอดมินออกทั้งหมด (${user.email})`
+  );
+  return newNonce;
+}
+
+async function kickStaleAdminSessionIfNeeded(uid, remoteNonce) {
+  if (!uid || !remoteNonce || _freshLoginInProgress || _kickingStaleAdminSession) return false;
+  const localNonce = getLocalAdminSessionNonce(uid);
+  if (localNonce === remoteNonce) return false;
+  _kickingStaleAdminSession = true;
+  try {
+    setLocalAdminSessionNonce(uid, "");
+    await signOut(auth);
+    showToast("🔒 บัญชีแอดมินถูกสั่งออกจากระบบจากเครื่องอื่น (หรือมีการเปลี่ยนรหัสผ่าน) กรุณาเข้าสู่ระบบใหม่", "error");
+  } finally {
+    _kickingStaleAdminSession = false;
+  }
+  return true;
+}
+
 function listenAuthState() {
   onAuthStateChanged(auth, async (user) => {
     state.user = user;
@@ -2892,6 +2951,16 @@ function listenAuthState() {
 
     const snap = await getDoc(doc(db, "users", user.uid));
     state.userProfile = snap.exists() ? snap.data() : null;
+
+    if (state.userProfile?.role === "admin" && state.userProfile.adminSessionNonce) {
+      if (_freshLoginInProgress) {
+        setLocalAdminSessionNonce(user.uid, state.userProfile.adminSessionNonce);
+      } else {
+        const kicked = await kickStaleAdminSessionIfNeeded(user.uid, state.userProfile.adminSessionNonce);
+        if (kicked) return;
+      }
+    }
+
     updateAuthUI();
     startUserPresenceHeartbeat(user);
 
@@ -2919,6 +2988,15 @@ function listenAuthState() {
       });
       state.unsubAllUsers = onSnapshot(collection(db, "users"), (s) => {
         state.allUsers = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+        const me = state.allUsers.find((u) => u.id === user.uid);
+        if (me?.adminSessionNonce) {
+          if (_freshLoginInProgress) {
+            setLocalAdminSessionNonce(user.uid, me.adminSessionNonce);
+          } else if (getLocalAdminSessionNonce(user.uid) !== me.adminSessionNonce) {
+            kickStaleAdminSessionIfNeeded(user.uid, me.adminSessionNonce);
+            return;
+          }
+        }
         renderAdminTables();
       });
       state.unsubUserPresence = onSnapshot(collection(db, "user_presence"), (s) => {
@@ -2995,6 +3073,7 @@ function updateAuthUI() {
 }
 
 async function handleLogin(email, password, expectedRole) {
+  _freshLoginInProgress = true;
   try {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     const snap = await getDoc(doc(db, "users", cred.user.uid));
@@ -3006,9 +3085,14 @@ async function handleLogin(email, password, expectedRole) {
       showToast("บัญชีนี้ไม่มีสิทธิ์เข้าใช้งานส่วนนี้", "error");
       return;
     }
+    if (prof.role === "admin" && prof.adminSessionNonce) {
+      setLocalAdminSessionNonce(cred.user.uid, prof.adminSessionNonce);
+    }
     showToast("เข้าสู่ระบบสำเร็จ", "success");
   } catch (err) {
     showToast("อีเมลหรือรหัสผ่านไม่ถูกต้อง: " + err.message, "error");
+  } finally {
+    setTimeout(() => { _freshLoginInProgress = false; }, 1200);
   }
 }
 
@@ -14014,6 +14098,25 @@ document.getElementById("simBannerGroupsBtn")?.addEventListener("click", () => w
 document.getElementById("simBannerFullBtn")?.addEventListener("click", () => window.runTournamentSimulation("FULL"));
 document.getElementById("simBannerExitBtn")?.addEventListener("click", () => window.exitSimulationMode());
 
+document.getElementById("admKickOtherDevicesBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin" || !auth.currentUser?.uid) {
+    return showToast("เฉพาะแอดมินที่เข้าสู่ระบบแล้วเท่านั้น", "error");
+  }
+  const ok = confirm(
+    "🚪 ยืนยันบังคับออกจากระบบแอดมินบนเครื่องอื่นทั้งหมดทันทีหรือไม่?\n\n• เครื่องอื่นที่เปิดหน้าแอดมินค้างอยู่ (หรือเปิดเข้ามาทีหลัง) จะเด้งออกและต้องล็อกอินใหม่ด้วยรหัสผ่านใหม่\n• เครื่องที่คุณใช้งานอยู่ตอนนี้จะไม่หลุดจากระบบ"
+  );
+  if (!ok) return;
+  const btn = document.getElementById("admKickOtherDevicesBtn");
+  await withButtonLoading(btn, "กำลังดำเนินการ...", async () => {
+    try {
+      await revokeOtherAdminSessions(auth.currentUser, "MANUAL");
+      showToast("✅ สั่งออกจากระบบแอดมินบนเครื่องอื่นทั้งหมดเรียบร้อยแล้ว!", "success");
+    } catch (err) {
+      showToast("สั่งออกจากระบบเครื่องอื่นไม่สำเร็จ: " + (err?.message || err), "error");
+    }
+  });
+});
+
 document.getElementById("admChangePwdBtn")?.addEventListener("click", () => {
   if (state.userProfile?.role !== "admin" || !auth.currentUser?.email) {
     return showToast("เฉพาะแอดมินที่เข้าสู่ระบบแล้วเท่านั้น", "error");
@@ -14093,10 +14196,11 @@ document.getElementById("admChangePwdForm")?.addEventListener("submit", async (e
       const credential = EmailAuthProvider.credential(currentUser.email, oldPwd);
       await reauthenticateWithCredential(currentUser, credential);
       await updatePassword(currentUser, newPwd);
+      await revokeOtherAdminSessions(currentUser, "PASSWORD_CHANGE").catch(() => {});
       document.getElementById("admChangePwdForm")?.reset();
       document.getElementById("admChangePwdModal")?.classList.add("hidden");
       logAuditEvent("CHANGE_ADMIN_PASSWORD", "users", currentUser.uid, `เปลี่ยนรหัสผ่านบัญชีแอดมิน (${currentUser.email})`);
-      showToast("✅ เปลี่ยนรหัสผ่านแอดมินเรียบร้อยแล้ว", "success");
+      showToast("✅ เปลี่ยนรหัสผ่านและบังคับเครื่องอื่นออกเรียบร้อยแล้ว", "success");
     } catch (err) {
       const code = err?.code || "";
       if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
