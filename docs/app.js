@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210d";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210e";
 
 // ==================== STATE ====================
 const state = {
@@ -13373,9 +13373,55 @@ document.getElementById("admFixAthleticsLanesBtn")?.addEventListener("click", as
     const updates = [];
     const unresolvedNames = [];
 
+    const L3_100M_DEFAULT_LANES = [
+      "หนองหญ้าปล้องโนนคูณวิทยา",
+      "แจ้งตราดคลองไทร",
+      "ลาดชุมพล",
+      "แหลมทองผดุงวิทย์",
+      "ซับชมภู",
+      "นาระยะพัฒนา",
+      "ปรางค์มะค่า",
+    ];
+
     for (const m of state.matches || []) {
       if (m.matchType !== "TRACK") continue;
+      const sp = getSport(m.sportId);
       const lanes = Array.isArray(m.lanes) ? m.lanes : [];
+      const filledLanes = lanes.filter((l) => l && (l.schoolId || l.athleteName));
+
+      // Auto-restore empty วิ่ง 100 เมตร ช่วงชั้นที่ 3 (รายการที่ 119 / 120) from official handbook lanes (7 lanes)
+      const isL3_100m =
+        (sp?.name || "").includes("100") ||
+        (sp?.category || "").includes("ช่วงชั้นที่ 3") ||
+        m.matchTime === "รายการที่ 119" ||
+        m.matchTime === "รายการที่ 120";
+      if (!filledLanes.length && isL3_100m) {
+        let linkedInMatch = 0;
+        const restoredLanes = L3_100M_DEFAULT_LANES.map((scName, idx) => {
+          const sc = findSchoolByFuzzyName(scName);
+          if (sc) linkedInMatch++;
+          else unresolvedNames.push(scName);
+          return {
+            lane: idx + 1,
+            schoolId: sc ? sc.id : "",
+            athleteName: sc ? "" : scName,
+            timeStr: "",
+            timeMs: null,
+            rank: null,
+            dqStatus: "OK",
+            dqNote: "",
+            qualified: false,
+          };
+        });
+        updates.push({
+          id: m.id,
+          label: `${m.matchTime || m.stage || m.id} (กู้คืน 7 ลู่ มัธยม 100 ม.)`,
+          linkedInMatch,
+          patch: { lanes: restoredLanes, laneCount: restoredLanes.length },
+        });
+        continue;
+      }
+
       if (!lanes.length) continue;
 
       let changed = rawFixSet.has(m.id) || Number(m.laneCount) !== lanes.length;
