@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210h";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210i";
 
 // ==================== STATE ====================
 const state = {
@@ -10767,6 +10767,7 @@ function buildDailyReportData(matches, sports, schools, options = {}) {
   const selectedDate = options.selectedDate && allDates.includes(options.selectedDate) ? options.selectedDate : allDates[0] || "";
   const sportFilter = options.sportFilter || "ALL";
   const onlyFinished = options.onlyFinished !== undefined ? Boolean(options.onlyFinished) : true;
+  const includeStandings = options.includeStandings !== undefined ? Boolean(options.includeStandings) : true;
   const includeExtras = options.includeExtras !== undefined ? Boolean(options.includeExtras) : true;
 
   const dayMatches = allMatches.filter((m) => (m.matchDate || "").trim() === selectedDate);
@@ -10986,6 +10987,7 @@ function buildDailyReportData(matches, sports, schools, options = {}) {
     selectedDate,
     sportFilter,
     onlyFinished,
+    includeStandings,
     includeExtras,
     counts,
     reportMatches,
@@ -11107,6 +11109,67 @@ function renderDailyBoardHtml(data, isPrint = false) {
           })
           .join("");
 
+        let standingsHtml = "";
+        if (data.includeStandings && grp.teamMatches.length) {
+          const seenSportIds = new Set();
+          const catBlocks = [];
+          for (const tm of grp.teamMatches) {
+            const sid = tm.match?.sportId;
+            if (!sid || seenSportIds.has(sid)) continue;
+            seenSportIds.add(sid);
+            const poolMap = computeStandings(sid);
+            const poolNames = Object.keys(poolMap);
+            if (!poolNames.length) continue;
+            const poolCards = poolNames
+              .map((stageName) => {
+                const rows = poolMap[stageName] || [];
+                const trs = rows
+                  .map((r, i) => {
+                    const topStyle = i < 2 && r.played > 0 ? ' style="background:#f0fdf4;font-weight:600;"' : "";
+                    return `<tr${topStyle}>
+                      <td style="text-align:center;">${i + 1}</td>
+                      <td>${esc(r.schoolName)}</td>
+                      <td style="text-align:center;">${r.played}</td>
+                      <td style="text-align:center;">${r.won}</td>
+                      <td style="text-align:center;">${r.drawn}</td>
+                      <td style="text-align:center;">${r.lost}</td>
+                      <td style="text-align:center;">${r.gd >= 0 ? "+" : ""}${r.gd}</td>
+                      <td style="text-align:center;"><strong>${r.points}</strong></td>
+                    </tr>`;
+                  })
+                  .join("");
+                return `
+                  <div style="border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;background:#fff;page-break-inside:avoid;">
+                    <div style="font-weight:700;font-size:${isPrint ? "11.5px" : "0.8rem"};margin-bottom:4px;color:#0f172a;">${esc(stageName)}</div>
+                    <table class="pr-board-table" style="font-size:${isPrint ? "10.5px" : "0.75rem"};margin:0;">
+                      <thead>
+                        <tr>
+                          <th style="width:26px;text-align:center;">#</th>
+                          <th>โรงเรียน</th>
+                          <th style="width:28px;text-align:center;">แข่ง</th>
+                          <th style="width:28px;text-align:center;">ชนะ</th>
+                          <th style="width:28px;text-align:center;">เสมอ</th>
+                          <th style="width:28px;text-align:center;">แพ้</th>
+                          <th style="width:36px;text-align:center;">+/-</th>
+                          <th style="width:34px;text-align:center;">แต้ม</th>
+                        </tr>
+                      </thead>
+                      <tbody>${trs}</tbody>
+                    </table>
+                  </div>`;
+              })
+              .join("");
+            catBlocks.push(`
+              <div style="margin-top:8px;page-break-inside:avoid;">
+                <div style="font-weight:700;font-size:${isPrint ? "12px" : "0.84rem"};color:#1e3a8a;margin-bottom:5px;">📊 ตารางคะแนนแบ่งกลุ่ม — ${esc(tm.sport.category || grp.sportName)}</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(${isPrint ? "230px" : "250px"},1fr));gap:8px;">${poolCards}</div>
+              </div>`);
+          }
+          if (catBlocks.length) {
+            standingsHtml = `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #cbd5e1;">${catBlocks.join("")}</div>`;
+          }
+        }
+
         return `
         <div class="pr-board-sport-block">
           <div class="pr-board-sport-title">${esc(grp.icon)} ${esc(grp.sportName)} (${grp.teamMatches.length + grp.trackMatches.length} รายการ)</div>
@@ -11121,6 +11184,7 @@ function renderDailyBoardHtml(data, isPrint = false) {
             </thead>
             <tbody>${teamRows}${trackRows}</tbody>
           </table>
+          ${standingsHtml}
         </div>`;
       })
       .join("");
@@ -11348,6 +11412,7 @@ function getCurrentDailyReportOptions() {
     selectedDate: document.getElementById("dailyRepDateSelect")?.value || "",
     sportFilter: document.getElementById("dailyRepSportSelect")?.value || "ALL",
     onlyFinished: document.getElementById("dailyRepOnlyFinished")?.checked ?? true,
+    includeStandings: document.getElementById("dailyRepIncludeStandings")?.checked ?? true,
     includeExtras: document.getElementById("dailyRepIncludeExtras")?.checked ?? true,
   };
 }
@@ -11430,7 +11495,7 @@ document.getElementById("dailyReportCloseBtn")?.addEventListener("click", () => 
   document.getElementById("dailyReportModal")?.classList.add("hidden");
 });
 
-["dailyRepDateSelect", "dailyRepSportSelect", "dailyRepOnlyFinished", "dailyRepIncludeExtras"].forEach((id) => {
+["dailyRepDateSelect", "dailyRepSportSelect", "dailyRepOnlyFinished", "dailyRepIncludeStandings", "dailyRepIncludeExtras"].forEach((id) => {
   document.getElementById(id)?.addEventListener("change", renderDailyReportModalPreview);
 });
 
