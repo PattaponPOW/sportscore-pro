@@ -4112,6 +4112,82 @@ button:disabled {
     print-color-adjust: exact !important;
   }
 
+  .official-report-print thead {
+    display: table-header-group;
+  }
+
+  .official-report-print tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .hb-section {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .hb-section-first {
+    page-break-before: auto;
+    break-before: auto;
+  }
+
+  .hb-sec-head {
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 6px;
+    margin: 0 0 10px;
+  }
+
+  .hb-sec-head h2 {
+    margin: 0 0 3px;
+    font-size: 16px;
+    color: #0f172a;
+  }
+
+  .hb-sec-meta {
+    font-size: 11.5px;
+    color: #334155;
+  }
+
+  .hb-pools-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .hb-pool-box {
+    border: 1px solid #334155;
+    padding: 5px 8px;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .hb-pool-title {
+    font-weight: 700;
+    background: #e2e8f0 !important;
+    margin: -5px -8px 4px;
+    padding: 3px 8px;
+    border-bottom: 1px solid #334155;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .hb-table th,
+  .hb-table td {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+
+  .hb-center {
+    text-align: center !important;
+  }
+
+  .hb-note-col {
+    min-width: 90px;
+  }
+
   .pr-board-header {
     text-align: center;
     border-bottom: 3px solid #1e3a8a;

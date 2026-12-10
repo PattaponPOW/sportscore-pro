@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261209g";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210a";
 
 // ==================== STATE ====================
 const state = {
@@ -2024,6 +2024,7 @@ document.getElementById("scheduleSportFilter").addEventListener("change", render
 document.getElementById("schedDailySportFilter")?.addEventListener("change", renderScheduleTab);
 document.getElementById("schedDailySearch")?.addEventListener("input", debouncedDailySchedSearch);
 document.getElementById("printDailyScheduleBtn")?.addEventListener("click", printDailySchedule);
+document.getElementById("printHandbookScheduleBtn")?.addEventListener("click", printHandbookSchedule);
 
 document.querySelectorAll("#scheduleSubTabs .pill-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -2557,6 +2558,302 @@ function printDailySchedule() {
       </tbody>
     </table>
   `;
+  document.body.classList.add("printing-official-report");
+  window.print();
+}
+
+function formatHandbookDate(isoDate) {
+  if (!isoDate) return "-";
+  const m = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return isoDate;
+  const months = ["", "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  const beShort = String((Number(m[1]) + 543) % 100).padStart(2, "0");
+  return `${Number(m[3])} ${months[Number(m[2])] || m[2]} ${beShort}`;
+}
+
+function parseMatchOrderNum(t) {
+  const m = String(t || "").match(/(\d+)/);
+  return m ? Number(m[1]) : 9999;
+}
+
+function printHandbookSchedule() {
+  const area = document.getElementById("officialReportPrintArea");
+  if (!area) return;
+  const allMatches = (state.matches || []).slice();
+  if (!allMatches.length) return showToast("ยังไม่มีข้อมูลตารางแข่งขันในระบบ", "error");
+
+  const selectedSportId = document.getElementById("schedDailySportFilter")?.value || "ALL";
+  const scopedMatches = selectedSportId === "ALL"
+    ? allMatches
+    : allMatches.filter((m) => m.sportId === selectedSportId);
+  if (!scopedMatches.length) return showToast("ไม่มีรายการแข่งขันในชนิดกีฬาที่เลือก", "error");
+
+  const ev = document.getElementById("certEvent")?.value || "การแข่งขันกีฬา-กรีฑานักเรียน เครือข่ายพัฒนาคุณภาพการศึกษาอำเภอภักดีชุมพล ประจำปีการศึกษา 2569";
+  const nowStr = new Date().toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" });
+
+  // Build handbook-ordered sections matching the 58-page handbook
+  const HANDBOOK_SPECS = [
+    { key: "TRACK", title: "🏃 กรีฑา (รายการแข่งขัน 101–120 และจัดช่องวิ่ง)", isTrack: true, match: (m) => m.matchType === "TRACK" },
+    { key: "FB_K", title: "⚽ ฟุตบอล 7 คน — อนุบาล ผสม", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("ฟุตบอล") && sp.category.includes("อนุบาล") },
+    { key: "FB_L1", title: "⚽ ฟุตบอล 7 คน — ช่วงชั้นที่ 1 ผสม", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("ฟุตบอล") && sp.category.includes("ช่วงชั้นที่ 1") },
+    { key: "FB_L2", title: "⚽ ฟุตบอล 7 คน — ช่วงชั้นที่ 2 ชาย-หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("ฟุตบอล") && sp.category.includes("ช่วงชั้นที่ 2") },
+    { key: "FB_L3", title: "⚽ ฟุตบอล 7 คน — ช่วงชั้นที่ 3 ชาย-หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("ฟุตบอล") && sp.category.includes("ช่วงชั้นที่ 3") },
+    { key: "VB_L2M", title: "🏐 วอลเลย์บอล — ช่วงชั้นที่ 2 ชาย", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("วอลเลย์") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("ชาย") },
+    { key: "VB_L2F", title: "🏐 วอลเลย์บอล — ช่วงชั้นที่ 2 หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("วอลเลย์") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("หญิง") },
+    { key: "VB_L3", title: "🏐 วอลเลย์บอล — ช่วงชั้นที่ 3 ชาย-หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("วอลเลย์") && sp.category.includes("ช่วงชั้นที่ 3") },
+    { key: "TK_L2M", title: "🥎 เซปักตะกร้อ — ช่วงชั้นที่ 2 ชาย", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("ตะกร้อ") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("ชาย") },
+    { key: "TK_L2F", title: "🥎 เซปักตะกร้อ — ช่วงชั้นที่ 2 หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("ตะกร้อ") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("หญิง") },
+    { key: "TK_L3", title: "🥎 เซปักตะกร้อ — ช่วงชั้นที่ 3 ชาย-หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("ตะกร้อ") && sp.category.includes("ช่วงชั้นที่ 3") },
+    { key: "PT_L2M", title: "🟡 เปตอง — ช่วงชั้นที่ 2 ชาย", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เปตอง") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("ชาย") },
+    { key: "PT_L2F", title: "🟡 เปตอง — ช่วงชั้นที่ 2 หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เปตอง") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("หญิง") },
+    { key: "PT_L3M", title: "🟡 เปตอง — ช่วงชั้นที่ 3 ชาย", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เปตอง") && sp.category.includes("ช่วงชั้นที่ 3") && sp.category.includes("ชาย") },
+    { key: "PT_L3F", title: "🟡 เปตอง — ช่วงชั้นที่ 3 หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เปตอง") && sp.category.includes("ช่วงชั้นที่ 3") && sp.category.includes("หญิง") },
+    { key: "TT_L2M", title: "🏓 เทเบิลเทนนิส — ช่วงชั้นที่ 2 ชาย", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เทเบิล") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("ชาย") },
+    { key: "TT_L2F", title: "🏓 เทเบิลเทนนิส — ช่วงชั้นที่ 2 หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เทเบิล") && sp.category.includes("ช่วงชั้นที่ 2") && sp.category.includes("หญิง") },
+    { key: "TT_L3M", title: "🏓 เทเบิลเทนนิส — ช่วงชั้นที่ 3 ชาย", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เทเบิล") && sp.category.includes("ช่วงชั้นที่ 3") && sp.category.includes("ชาย") },
+    { key: "TT_L3F", title: "🏓 เทเบิลเทนนิส — ช่วงชั้นที่ 3 หญิง", match: (m, sp) => m.matchType !== "TRACK" && sp.name.includes("เทเบิล") && sp.category.includes("ช่วงชั้นที่ 3") && sp.category.includes("หญิง") },
+  ];
+
+  const usedIds = new Set();
+  const sections = [];
+
+  for (const spec of HANDBOOK_SPECS) {
+    const items = scopedMatches.filter((m) => {
+      if (usedIds.has(m.id)) return false;
+      const sp = getSport(m.sportId);
+      return spec.match(m, sp);
+    });
+    if (items.length) {
+      items.forEach((m) => usedIds.add(m.id));
+      sections.push({ title: spec.title, isTrack: !!spec.isTrack, items });
+    }
+  }
+
+  // Append any remaining custom sports grouped by sportId
+  const extraBySport = {};
+  scopedMatches.forEach((m) => {
+    if (usedIds.has(m.id)) return;
+    if (!extraBySport[m.sportId]) extraBySport[m.sportId] = [];
+    extraBySport[m.sportId].push(m);
+  });
+  Object.entries(extraBySport).forEach(([sid, items]) => {
+    const sp = getSport(sid);
+    sections.push({
+      title: `${sp.icon || "🏅"} ${sp.name} — ${sp.category || ""}`,
+      isTrack: items[0]?.matchType === "TRACK",
+      items,
+    });
+  });
+
+  const renderTrackSection = (sec, isFirst) => {
+    const sorted = sec.items.slice().sort((a, b) => parseMatchOrderNum(a.matchTime) - parseMatchOrderNum(b.matchTime));
+    const heat1 = sorted.find((m) => (m.stage || "").includes("ฮีทที่ 1") && (m.lanes || []).length);
+    const heat2 = sorted.find((m) => (m.stage || "").includes("ฮีทที่ 2") && (m.lanes || []).length);
+    const l3 = sorted.find((m) => {
+      const sp = getSport(m.sportId);
+      return (sp.category || "").includes("ช่วงชั้นที่ 3") && (m.lanes || []).length;
+    });
+    const renderLaneList = (m) => {
+      if (!m) return "-";
+      return (m.lanes || [])
+        .slice()
+        .sort((a, b) => Number(a.lane || 99) - Number(b.lane || 99))
+        .map((l) => {
+          const sc = l.schoolId ? getSchool(l.schoolId) : null;
+          const nm = sc ? sc.shortName || sc.name : l.athleteName || "-";
+          return `${l.lane}. ${esc(nm)}`;
+        })
+        .join("<br>");
+    };
+    return `
+      <div class="hb-section ${isFirst ? "hb-section-first" : ""}">
+        <div class="hb-sec-head">
+          <h2>${esc(sec.title)} (${sorted.length} รายการ)</h2>
+          <div class="hb-sec-meta">สนาม: ${esc(sorted[0]?.venue || "สนามกรีฑา โรงเรียนบ้านพัฒนาสามัคคี")} • วันที่ ${esc(formatHandbookDate(sorted[0]?.matchDate))}</div>
+        </div>
+        <table class="hb-table">
+          <thead>
+            <tr>
+              <th class="hb-center" style="width:76px;">รายการ</th>
+              <th class="hb-center" style="width:70px;">เวลา</th>
+              <th>ประเภทการแข่งขัน</th>
+              <th>รุ่น / เพศ</th>
+              <th>รอบ</th>
+              <th class="hb-note-col">หมายเหตุ</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sorted
+              .map((m) => {
+                const sp = getSport(m.sportId);
+                const ord = String(m.matchTime || "").replace("รายการที่ ", "");
+                const laneInfo = (m.lanes || []).length ? `${m.lanes.length} ลู่` : "รอผลคัดเลือก";
+                return `<tr>
+                  <td class="hb-center"><strong>${esc(ord)}</strong></td>
+                  <td class="hb-center">${esc(m.approxTime || "-")}</td>
+                  <td>${esc(sp.name)}</td>
+                  <td>${esc(sp.category || "-")}</td>
+                  <td>${esc(m.stage || "-")}</td>
+                  <td class="hb-center">${esc(laneInfo)}</td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+        <div class="hb-pools-grid" style="grid-template-columns:repeat(3,1fr);">
+          <div class="hb-pool-box">
+            <div class="hb-pool-title">ช่องวิ่ง อนุบาล / ช.1 / ช.2 — ฮีทที่ 1</div>
+            ${renderLaneList(heat1)}
+          </div>
+          <div class="hb-pool-box">
+            <div class="hb-pool-title">ช่องวิ่ง อนุบาล / ช.1 / ช.2 — ฮีทที่ 2</div>
+            ${renderLaneList(heat2)}
+          </div>
+          <div class="hb-pool-box">
+            <div class="hb-pool-title">ช่องวิ่ง ช่วงชั้นที่ 3 (100 ม. ชิงฯ)</div>
+            ${renderLaneList(l3)}
+          </div>
+        </div>
+      </div>`;
+  };
+
+  const renderTeamSection = (sec, isFirst) => {
+    const sorted = sec.items.slice().sort((a, b) => {
+      const nDiff = parseMatchOrderNum(a.matchTime) - parseMatchOrderNum(b.matchTime);
+      if (nDiff !== 0) return nDiff;
+      return String(a.matchDate || "").localeCompare(String(b.matchDate || ""));
+    });
+    const venues = [...new Set(sorted.map((m) => m.venue).filter(Boolean))];
+    const sportIdsInSec = [...new Set(sorted.map((m) => m.sportId))];
+
+    // Build pool roster boxes per sportId in this section
+    const poolBlocksHtml = sportIdsInSec
+      .map((sid) => {
+        const sp = getSport(sid);
+        const byPool = {};
+        sorted
+          .filter((m) => m.sportId === sid && (m.stage || "").startsWith("สาย "))
+          .forEach((m) => {
+            if (!byPool[m.stage]) byPool[m.stage] = new Set();
+            const a = m.schoolAId ? getSchool(m.schoolAId)?.shortName || getSchool(m.schoolAId)?.name : m.placeholderA;
+            const b = m.schoolBId ? getSchool(m.schoolBId)?.shortName || getSchool(m.schoolBId)?.name : m.placeholderB;
+            if (a) byPool[m.stage].add(a);
+            if (b) byPool[m.stage].add(b);
+          });
+        const poolNames = Object.keys(byPool).sort();
+        if (!poolNames.length) return "";
+        const subTitle = sportIdsInSec.length > 1 ? `<div style="font-weight:700;font-size:11.5px;margin:4px 0 4px;">📌 การแบ่งสาย: ${esc(sp.name)} (${esc(sp.category)})</div>` : "";
+        return `${subTitle}<div class="hb-pools-grid">
+          ${poolNames
+            .map((p) => {
+              const teams = [...byPool[p]].sort((x, y) => x.localeCompare(y, "th"));
+              return `<div class="hb-pool-box">
+                <div class="hb-pool-title">${esc(p)} (${teams.length} ทีม)</div>
+                ${teams.map((t, i) => `${i + 1}. ${esc(t)}`).join("<br>")}
+              </div>`;
+            })
+            .join("")}
+        </div>`;
+      })
+      .join("");
+
+    const rowsHtml = sorted
+      .map((m) => {
+        const sp = getSport(m.sportId);
+        const ord = String(m.matchTime || "").replace("คู่ที่ ", "");
+        const st = m.stage || "";
+        const isGroup = st.startsWith("สาย ");
+        const poolCol = isGroup ? st.replace("สาย ", "") : "-";
+        const noteCol = m.status === "FINISHED"
+          ? `${m.scoreA ?? 0} - ${m.scoreB ?? 0}${m.walkover ? " (W.O.)" : ""}`
+          : isGroup
+          ? ""
+          : st.replace(" (ไขว้สาย)", "");
+        return `<tr>
+          <td class="hb-center" style="white-space:nowrap;">${esc(formatHandbookDate(m.matchDate))}</td>
+          <td class="hb-center"><strong>${esc(ord)}</strong></td>
+          <td class="hb-center" style="white-space:nowrap;">${esc(m.approxTime || "-")}</td>
+          <td class="hb-center">${esc(poolCol)}</td>
+          <td class="hb-center" style="white-space:nowrap;">${esc(sp.category || "-")}</td>
+          <td>${esc(teamLabel(m, "A"))} <strong>VS</strong> ${esc(teamLabel(m, "B"))}</td>
+          <td class="hb-center hb-note-col">${esc(noteCol)}</td>
+        </tr>`;
+      })
+      .join("");
+
+    return `
+      <div class="hb-section ${isFirst ? "hb-section-first" : ""}">
+        <div class="hb-sec-head">
+          <h2>${esc(sec.title)} (${sorted.length} คู่)</h2>
+          <div class="hb-sec-meta">สนาม: ${esc(venues.join(" / ") || "-")}</div>
+        </div>
+        ${poolBlocksHtml}
+        <table class="hb-table">
+          <thead>
+            <tr>
+              <th class="hb-center" style="width:68px;">ว/ด/ป</th>
+              <th class="hb-center" style="width:42px;">คู่ที่</th>
+              <th class="hb-center" style="width:60px;">เวลา</th>
+              <th class="hb-center" style="width:36px;">สาย</th>
+              <th class="hb-center" style="width:92px;">ประเภท</th>
+              <th>คู่แข่งขัน</th>
+              <th class="hb-center hb-note-col">ผลการแข่งขัน / หมายเหตุ</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  };
+
+  // Summary TOC page when printing ALL sports
+  let tocHtml = "";
+  if (selectedSportId === "ALL" && sections.length > 1) {
+    tocHtml = `
+      <div class="hb-section hb-section-first">
+        <div class="hb-sec-head" style="text-align:center;">
+          <h1 style="margin:0 0 4px;font-size:19px;">📚 ตารางการแข่งขันทั้งหมด (แยกตามชนิดกีฬา — เทียบสูจิบัตร)</h1>
+          <div class="hb-sec-meta">${esc(ev)}</div>
+          <div class="hb-sec-meta">พิมพ์จากระบบจริงเมื่อ ${esc(nowStr)} • รวมทั้งหมด <strong>${scopedMatches.length} รายการ/คู่</strong> (${sections.length} หมวด)</div>
+        </div>
+        <table class="hb-table">
+          <thead>
+            <tr>
+              <th class="hb-center" style="width:46px;">ลำดับ</th>
+              <th>ชนิดกีฬา / รุ่น</th>
+              <th class="hb-center" style="width:82px;">จำนวนคู่</th>
+              <th>สนามแข่งขัน</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${sections
+              .map((sec, idx) => {
+                const venues = [...new Set(sec.items.map((m) => m.venue).filter(Boolean))].join(", ") || "-";
+                return `<tr>
+                  <td class="hb-center">${idx + 1}</td>
+                  <td><strong>${esc(sec.title)}</strong></td>
+                  <td class="hb-center">${sec.items.length}</td>
+                  <td>${esc(venues)}</td>
+                </tr>`;
+              })
+              .join("")}
+            <tr>
+              <td colspan="2" style="text-align:right;font-weight:700;">รวมทั้งหมด</td>
+              <td class="hb-center" style="font-weight:700;">${scopedMatches.length}</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  const bodyHtml = sections
+    .map((sec, idx) => {
+      const isFirst = !tocHtml && idx === 0;
+      return sec.isTrack ? renderTrackSection(sec, isFirst) : renderTeamSection(sec, isFirst);
+    })
+    .join("");
+
+  area.innerHTML = tocHtml + bodyHtml;
   document.body.classList.add("printing-official-report");
   window.print();
 }
