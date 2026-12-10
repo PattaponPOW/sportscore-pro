@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210c";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210d";
 
 // ==================== STATE ====================
 const state = {
@@ -1866,6 +1866,13 @@ function renderMedalTally() {
   };
   state.schools.forEach((s) => ensure(s.id, s.shortName || s.name));
 
+  // Track which team sports have an explicit 3rd-place match; sports without one award shared bronze to both SF losers
+  const sportsWithThirdMatch = new Set(
+    state.matches
+      .filter((m) => m.matchType !== "TRACK" && ((m.stage || "").includes("อันดับ 3") || (m.stage || "").includes("ที่ 3")))
+      .map((m) => m.sportId)
+  );
+
   state.matches.forEach((m) => {
     if (m.status !== "FINISHED") return;
     const stage = (m.stage || "").trim();
@@ -1896,6 +1903,12 @@ function renderMedalTally() {
         const winId = m.winnerSchoolId;
         const w = ensure(winId, getSchool(winId)?.shortName);
         if (w) w.bronze += 1;
+      }
+    } else if ((stage.includes("รองชนะเลิศ") || stage.includes("4 ทีม")) && !sportsWithThirdMatch.has(m.sportId)) {
+      if (m.winnerSchoolId) {
+        const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
+        const l = ensure(loseId, getSchool(loseId)?.shortName);
+        if (l) l.bronze += 1;
       }
     }
   });
@@ -10539,6 +10552,15 @@ function buildOfficialReportData() {
         const w = ensure(m.winnerSchoolId, getSchool(m.winnerSchoolId)?.shortName);
         if (w) w.bronze += 1;
       }
+    } else if (
+      (stage.includes("รองชนะเลิศ") || stage.includes("4 ทีม")) &&
+      !state.matches.some((x) => x.sportId === m.sportId && x.matchType !== "TRACK" && ((x.stage || "").includes("อันดับ 3") || (x.stage || "").includes("ที่ 3")))
+    ) {
+      if (m.winnerSchoolId) {
+        const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
+        const l = ensure(loseId, getSchool(loseId)?.shortName);
+        if (l) l.bronze += 1;
+      }
     }
   });
 
@@ -10807,6 +10829,12 @@ function buildDailyReportData(matches, sports, schools, options = {}) {
   );
 
   // Daily medals earned strictly on selectedDate
+  const sportsWithThirdMatchDaily = new Set(
+    allMatches
+      .filter((m) => m.matchType !== "TRACK" && ((m.stage || "").includes("อันดับ 3") || (m.stage || "").includes("ที่ 3")))
+      .map((m) => m.sportId)
+  );
+
   const dailyMedalEvents = [];
   dayMatches.forEach((m) => {
     if (m.status !== "FINISHED") return;
@@ -10833,12 +10861,32 @@ function buildDailyReportData(matches, sports, schools, options = {}) {
       const wName = getSc(m.winnerSchoolId)?.shortName || getSc(m.winnerSchoolId)?.name || labelSide(m, "A");
       const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
       const lName = loseId ? getSc(loseId)?.shortName || getSc(loseId)?.name || "-" : "-";
+      let bronzeLabel = "-";
+      if (!sportsWithThirdMatchDaily.has(m.sportId)) {
+        const sfLosers = allMatches
+          .filter(
+            (x) =>
+              x.sportId === m.sportId &&
+              x.matchType !== "TRACK" &&
+              x.status === "FINISHED" &&
+              x.winnerSchoolId &&
+              ((x.stage || "").includes("รองชนะเลิศ") || (x.stage || "").includes("4 ทีม"))
+          )
+          .map((x) => {
+            const sfLoseId = x.winnerSchoolId === x.schoolAId ? x.schoolBId : x.schoolAId;
+            return sfLoseId ? getSc(sfLoseId)?.shortName || getSc(sfLoseId)?.name || "" : "";
+          })
+          .filter(Boolean);
+        if (sfLosers.length) {
+          bronzeLabel = `${[...new Set(sfLosers)].join(", ")} (ที่ 3 ร่วม)`;
+        }
+      }
       dailyMedalEvents.push({
         sportLabel: `${sp.name}${sp.category ? ` (${sp.category})` : ""}`,
         stage: m.stage,
         gold: wName,
         silver: lName,
-        bronze: "-",
+        bronze: bronzeLabel,
       });
     } else if ((stage.includes("อันดับ 3") || stage.includes("ที่ 3")) && m.winnerSchoolId) {
       const bName = getSc(m.winnerSchoolId)?.shortName || getSc(m.winnerSchoolId)?.name || "-";
@@ -10887,6 +10935,10 @@ function buildDailyReportData(matches, sports, schools, options = {}) {
     } else if ((stage.includes("อันดับ 3") || stage.includes("ที่ 3")) && m.winnerSchoolId) {
       const w = ensureOverall(m.winnerSchoolId);
       if (w) w.bronze += 1;
+    } else if ((stage.includes("รองชนะเลิศ") || stage.includes("4 ทีม")) && !sportsWithThirdMatchDaily.has(m.sportId) && m.winnerSchoolId) {
+      const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
+      const l = ensureOverall(loseId);
+      if (l) l.bronze += 1;
     }
   });
   const topOverallMedals = Object.values(overallCounts)
