@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261210b" />
+  <link rel="stylesheet" href="./styles.css?v=20261211a" />
 </head>
 
 <body>
@@ -154,6 +154,7 @@
           <h2><span class="live-heading-dot"></span> คะแนนสด &amp; ผลการแข่งขัน</h2>
           <p class="muted">อัปเดตคะแนนแบบ Real-time ทันทีเมื่อกรรมการบันทึกผล</p>
         </div>
+        <button type="button" class="btn btn-primary btn-sm tv-launch-btn" id="openTvBoardBtn" title="เปิดโหมดจอกลางสำหรับทีวี/โปรเจกเตอร์ (สลับหน้าอัตโนมัติ)">📺 โหมดจอกลาง (TV)</button>
       </div>
 
       <button type="button" id="liveMedalSummaryCard" class="medal-summary-banner-card" onclick="document.querySelector('.nav-btn[data-tab=medals]')?.click();window.scrollTo({top:0,behavior:'smooth'});">
@@ -2509,7 +2510,75 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261210i"></script>
+  <!-- ==================== TV / BIG SCREEN BOARD OVERLAY (?tv=1) ==================== -->
+  <div id="tvBoardOverlay" class="tv-board-overlay hidden" role="dialog" aria-modal="true" aria-label="โหมดจอกลางแสดงผลการแข่งขันสด">
+    <header class="tv-topbar">
+      <div class="tv-brand">
+        <img src="./logo-96.jpg?v=20261205a" alt="โลโก้การแข่งขัน" class="tv-logo" width="44" height="44" />
+        <div class="tv-brand-meta">
+          <div class="tv-title">กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล</div>
+          <div class="tv-subtitle">
+            <span class="tv-live-pill"><span class="tv-live-dot"></span> LIVE REAL-TIME</span>
+            <span id="tvSummaryMeta">กำลังโหลดข้อมูล...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tv-slide-tabs" id="tvSlideTabs" role="tablist" aria-label="หน้าจอแสดงผลจอกลาง">
+        <button type="button" class="tv-slide-tab active" data-slide="live">🔴 กำลังแข่ง</button>
+        <button type="button" class="tv-slide-tab" data-slide="finished">✅ ผลแพ้-ชนะ</button>
+        <button type="button" class="tv-slide-tab" data-slide="medals">🏆 เหรียญรวม</button>
+        <button type="button" class="tv-slide-tab" data-slide="upcoming">⏰ คู่ถัดไป</button>
+      </div>
+
+      <div class="tv-controls">
+        <div class="tv-clock" id="tvClock">--:--:-- น.</div>
+        <select id="tvDateFilter" class="tv-select" aria-label="กรองวันที่บนจอกลาง">
+          <option value="ALL">📅 ทุกวัน</option>
+        </select>
+        <select id="tvSportFilter" class="tv-select" aria-label="กรองชนิดกีฬาบนจอกลาง">
+          <option value="ALL">🏅 ทุกกีฬา</option>
+        </select>
+        <select id="tvIntervalSelect" class="tv-select tv-select-sm" aria-label="ความเร็วสลับหน้า">
+          <option value="10">10 วิ</option>
+          <option value="15" selected>15 วิ</option>
+          <option value="20">20 วิ</option>
+          <option value="30">30 วิ</option>
+        </select>
+        <button type="button" class="tv-ctrl-btn" id="tvPrevBtn" title="หน้าก่อนหน้า" aria-label="หน้าก่อนหน้า">◀</button>
+        <button type="button" class="tv-ctrl-btn" id="tvPauseBtn" title="หยุด/เล่นสลับหน้าอัตโนมัติ" aria-label="หยุดสลับหน้า">⏸️</button>
+        <button type="button" class="tv-ctrl-btn" id="tvNextBtn" title="หน้าถัดไป" aria-label="หน้าถัดไป">▶</button>
+        <button type="button" class="tv-ctrl-btn" id="tvThemeBtn" title="สลับโหมดสี (เข้ม / สว่าง / กลางแดด)" aria-label="สลับโหมดสี">☀️</button>
+        <button type="button" class="tv-ctrl-btn" id="tvFullscreenBtn" title="ขยายเต็มจอ (Fullscreen)" aria-label="ขยายเต็มจอ">⛶</button>
+        <button type="button" class="tv-ctrl-btn tv-exit-btn" id="tvExitBtn" title="ออกจากโหมดจอกลาง" aria-label="ปิดจอกลาง">✕ ปิด</button>
+      </div>
+    </header>
+
+    <div class="tv-progress-track" aria-hidden="true">
+      <div id="tvProgressBar" class="tv-progress-bar"></div>
+    </div>
+
+    <section class="tv-stage" id="tvStageArea">
+      <div class="tv-stage-header">
+        <div class="tv-stage-title-wrap">
+          <h2 id="tvStageTitle" class="tv-stage-title">🔴 กำลังแข่งขันสด</h2>
+          <span id="tvStageCount" class="tv-stage-count">0 คู่</span>
+        </div>
+        <div id="tvPageIndicator" class="tv-page-indicator"></div>
+      </div>
+      <div id="tvStageBody" class="tv-stage-body"></div>
+    </section>
+
+    <footer class="tv-ticker-bar">
+      <span class="tv-ticker-badge">📢 สรุปผลล่าสุด</span>
+      <div class="tv-ticker-viewport">
+        <div id="tvTickerTrack" class="tv-ticker-track">ยินดีต้อนรับสู่การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล • ดูคะแนนสดทางมือถือได้ที่ sportscore-phakdi.pages.dev</div>
+      </div>
+      <span class="tv-ticker-url">📱 sportscore-phakdi.pages.dev</span>
+    </footer>
+  </div>
+
+  <script type="module" src="./app.js?v=20261211a"></script>
 </body>
 
 </html>

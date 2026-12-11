@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261210i";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211a";
 
 // ==================== STATE ====================
 const state = {
@@ -122,6 +122,9 @@ function scheduleTabRender(tabs = []) {
     if (state.dirtyTabs.has("medals") && state.activeTab === "live") {
       renderMedalTally();
       state.dirtyTabs.delete("medals");
+    }
+    if (typeof renderTvBoardIfOpen === "function") {
+      renderTvBoardIfOpen();
     }
   });
 }
@@ -423,10 +426,15 @@ function startRealtimePublicListeners() {
       const touchedSelected = snap.docChanges().some((c) => c.doc.id === state.selectedMatchId);
       if (touchedSelected) syncActiveRefConsole();
     }
-    if (!wasLoaded && state._pendingAutoSimMode) {
+    const hadPendingSim = Boolean(!wasLoaded && state._pendingAutoSimMode);
+    if (hadPendingSim) {
       const autoMode = state._pendingAutoSimMode;
       state._pendingAutoSimMode = null;
       setTimeout(() => window.runTournamentSimulation?.(autoMode), 120);
+    }
+    if (!wasLoaded && state._pendingAutoTvBoard) {
+      state._pendingAutoTvBoard = false;
+      setTimeout(() => window.openTvBoard?.(true), hadPendingSim ? 360 : 140);
     }
   }, onSnapErr("matches"));
 
@@ -1219,6 +1227,7 @@ function renderAllPublicViews() {
   renderScheduleTab();
   populateCertOptions();
   renderContactsTab();
+  if (typeof renderTvBoardIfOpen === "function") renderTvBoardIfOpen();
 }
 
 // ==================== 1. LIVE TAB ====================
@@ -1855,9 +1864,7 @@ function renderLiveTab() {
     .join("");
 }
 
-function renderMedalTally() {
-  const tbody = document.getElementById("medalTallyBody");
-  if (!tbody) return;
+function computeMedalTallyRows() {
   const counts = {};
   const ensure = (id, name) => {
     if (!id) return null;
@@ -1913,10 +1920,16 @@ function renderMedalTally() {
     }
   });
 
-  const rows = Object.values(counts)
+  return Object.values(counts)
     .filter((r) => r.gold + r.silver + r.bronze > 0)
     .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze)
     .map((r, idx) => ({ ...r, rank: idx + 1 }));
+}
+
+function renderMedalTally() {
+  const tbody = document.getElementById("medalTallyBody");
+  if (!tbody) return;
+  const rows = computeMedalTallyRows();
 
   const podiumEl = document.getElementById("medalPodiumGrid");
   if (podiumEl) {
@@ -14454,12 +14467,578 @@ document.getElementById("admChangePwdForm")?.addEventListener("submit", async (e
   });
 });
 
-// Optional URL shortcut (?sim=1 / ?sim=full / ?sim=live / ?sim=groups) for safe instant dry-run preview
+// ==================== TV / BIG SCREEN BOARD MODE (?tv=1) ====================
+const TV_SLIDES = ["live", "finished", "medals", "upcoming"];
+const TV_PAGE_SIZE = 6;
+const TV_MEDAL_PAGE_SIZE = 10;
+
+const tvState = {
+  open: false,
+  slide: "live",
+  page: 0,
+  paused: false,
+  intervalSec: 15,
+  dateFilter: "ALL",
+  sportFilter: "ALL",
+  theme: "dark", // "dark" | "light" | "outdoor"
+  tickStartedAt: 0,
+  rafId: null,
+  clockId: null,
+  wakeLock: null,
+  tickerSig: "",
+};
+
+function getTvFilteredMatches() {
+  const all = state.matches || [];
+  return all.filter((m) => {
+    if (tvState.dateFilter !== "ALL" && (m.matchDate || "").trim() !== tvState.dateFilter) return false;
+    if (tvState.sportFilter !== "ALL") {
+      const sp = getSport(m.sportId);
+      const sn = (sp?.name || "").trim();
+      if (tvState.sportFilter === "__TRACK__") {
+        if (m.matchType !== "TRACK") return false;
+      } else if (sn !== tvState.sportFilter) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+function getTvMatchTimestamp(m) {
+  const ts = m?.updatedAt;
+  if (!ts) return 0;
+  if (typeof ts.toMillis === "function") return ts.toMillis();
+  if (typeof ts.seconds === "number") return ts.seconds * 1000;
+  if (typeof ts === "number") return ts;
+  const parsed = Date.parse(ts);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function getTvSlideItems(slideKey) {
+  const list = getTvFilteredMatches();
+  if (slideKey === "live") {
+    return list
+      .filter((m) => m.status === "LIVE")
+      .sort((a, b) => (a.matchDate || "").localeCompare(b.matchDate || "") || (a.approxTime || "").localeCompare(b.approxTime || ""));
+  }
+  if (slideKey === "finished") {
+    return list
+      .filter((m) => m.status === "FINISHED")
+      .sort((a, b) => {
+        const diff = getTvMatchTimestamp(b) - getTvMatchTimestamp(a);
+        if (diff !== 0) return diff;
+        return (b.matchDate || "").localeCompare(a.matchDate || "") || (b.approxTime || "").localeCompare(a.approxTime || "");
+      });
+  }
+  if (slideKey === "upcoming") {
+    return list
+      .filter((m) => m.status === "UPCOMING" || !m.status)
+      .sort((a, b) => (a.matchDate || "").localeCompare(b.matchDate || "") || (a.approxTime || "").localeCompare(b.approxTime || ""));
+  }
+  if (slideKey === "medals") {
+    return computeMedalTallyRows();
+  }
+  return [];
+}
+
+function populateTvFilterOptions() {
+  const dateSel = document.getElementById("tvDateFilter");
+  const sportSel = document.getElementById("tvSportFilter");
+  if (dateSel) {
+    const dates = [...new Set((state.matches || []).map((m) => (m.matchDate || "").trim()).filter(Boolean))].sort();
+    const cur = tvState.dateFilter;
+    dateSel.innerHTML =
+      `<option value="ALL">📅 ทุกวัน (${dates.length} วัน)</option>` +
+      dates.map((d) => `<option value="${esc(d)}">📅 ${esc(formatShortThaiDate(d))}</option>`).join("");
+    dateSel.value = dates.includes(cur) ? cur : "ALL";
+    tvState.dateFilter = dateSel.value;
+  }
+  if (sportSel) {
+    const names = [...new Set((state.sports || []).filter((s) => s.matchType !== "TRACK" && !(s.name || "").startsWith("วิ่ง")).map((s) => (s.name || "").trim()).filter(Boolean))].sort();
+    const cur = tvState.sportFilter;
+    sportSel.innerHTML =
+      `<option value="ALL">🏅 ทุกกีฬา</option>` +
+      `<option value="__TRACK__">🏃 กรีฑาทั้งหมด</option>` +
+      names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    const validVals = ["ALL", "__TRACK__", ...names];
+    sportSel.value = validVals.includes(cur) ? cur : "ALL";
+    tvState.sportFilter = sportSel.value;
+  }
+}
+
+function renderTvMatchCard(m) {
+  const sp = getSport(m.sportId);
+  const status = m.status || "UPCOMING";
+  const cardCls = status === "LIVE" ? "is-live" : status === "FINISHED" ? "is-finished" : "";
+  const badgeCls = status === "LIVE" ? "live" : status === "FINISHED" ? "finished" : "upcoming";
+  const badgeText =
+    status === "LIVE"
+      ? `🔴 กำลังแข่ง${m.periodInfo ? ` · ${m.periodInfo}` : ""}`
+      : status === "FINISHED"
+        ? "✅ แข่งจบแล้ว"
+        : `⏰ ${m.approxTime || "รอแข่งขัน"}`;
+
+  let bodyHtml = "";
+  if (m.matchType === "TRACK") {
+    const lanes = (m.lanes || [])
+      .map((l) => ({
+        rank: Number(l.rank || 0),
+        dqStatus: l.dqStatus || "OK",
+        schoolName: l.schoolId ? (getSchool(l.schoolId)?.shortName || getSchool(l.schoolId)?.name || "-") : (l.schoolName || "-"),
+        timeStr: l.timeStr || "",
+      }))
+      .filter((l) => l.schoolName && l.schoolName !== "-");
+    const ranked = lanes.filter((l) => l.dqStatus === "OK" && l.rank >= 1).sort((a, b) => a.rank - b.rank).slice(0, 3);
+    const medIcons = { 1: "🥇", 2: "🥈", 3: "🥉" };
+    if (ranked.length) {
+      bodyHtml = `<div class="tv-track-list">${ranked
+        .map(
+          (r) => `<div class="tv-track-row ${r.rank === 1 ? "rank-1" : ""}">
+            <span>${medIcons[r.rank] || `#${r.rank}`} ${esc(r.schoolName)}</span>
+            <span>${r.timeStr ? `${esc(r.timeStr)} วิ` : `อันดับ ${r.rank}`}</span>
+          </div>`
+        )
+        .join("")}</div>`;
+    } else {
+      bodyHtml = `<div class="tv-track-list"><div class="tv-track-row"><span>🏃 นักกีฬาลงลู่วิ่ง ${lanes.length} โรงเรียน</span><span>${status === "LIVE" ? "กำลังวิ่ง" : "รอปล่อยตัว"}</span></div></div>`;
+    }
+  } else {
+    const nameA = teamLabel(m, "A");
+    const nameB = teamLabel(m, "B");
+    const sa = status === "UPCOMING" ? "-" : String(m.scoreA ?? 0);
+    const sb = status === "UPCOMING" ? "-" : String(m.scoreB ?? 0);
+    const winA = status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolAId;
+    const winB = status === "FINISHED" && m.winnerSchoolId && m.winnerSchoolId === m.schoolBId;
+    const isDraw = status === "FINISHED" && !winA && !winB;
+    const clsA = winA ? "winner" : winB ? "loser" : "";
+    const clsB = winB ? "winner" : winA ? "loser" : "";
+
+    let setDetail = "";
+    if (isMatchSetMode(m, sp) && Array.isArray(m.sets) && m.sets.length) {
+      setDetail = `เซต: ${m.sets.map((s) => `${s.ptsA}-${s.ptsB}`).join(", ")}`;
+    } else if (m.walkover) {
+      setDetail = "ชนะผ่าน (W.O.)";
+    } else if (isDraw) {
+      setDetail = "จบเกมเสมอ";
+    } else if (m.penA !== undefined && m.penB !== undefined && (m.penA || m.penB)) {
+      setDetail = `จุดโทษ ${m.penA}-${m.penB}`;
+    }
+
+    bodyHtml = `
+      <div class="tv-teams-stack">
+        <div class="tv-team-row ${clsA}">
+          <div class="tv-team-name">
+            <span class="tv-team-name-text">${esc(nameA)}</span>
+            ${winA ? `<span class="tv-win-tag">🏆 ชนะ</span>` : ""}
+          </div>
+          <div class="tv-score-box">${esc(sa)}</div>
+        </div>
+        <div class="tv-team-row ${clsB}">
+          <div class="tv-team-name">
+            <span class="tv-team-name-text">${esc(nameB)}</span>
+            ${winB ? `<span class="tv-win-tag">🏆 ชนะ</span>` : ""}
+          </div>
+          <div class="tv-score-box">${esc(sb)}</div>
+        </div>
+      </div>
+      ${setDetail ? `<div style="font-size:0.86rem;font-weight:700;color:var(--tv-accent);">${esc(setDetail)}</div>` : ""}
+    `;
+  }
+
+  return `
+    <article class="tv-match-card ${cardCls}">
+      <div class="tv-card-top">
+        <div class="tv-card-sport">${esc(sp.icon || "🏅")} ${esc(sp.name || "-")} · ${esc(sp.category || "")}</div>
+        <span class="tv-card-badge ${badgeCls}">${esc(badgeText)}</span>
+      </div>
+      <div class="tv-card-sub">
+        <span>${esc(m.stage || "-")} · ${esc(m.matchTime || "")}</span>
+        <span>${esc(formatShortThaiDate(m.matchDate))}${m.approxTime ? ` ${esc(m.approxTime)}` : ""}</span>
+      </div>
+      ${bodyHtml}
+      <div class="tv-card-foot">
+        <span>📍 ${esc(m.venue || "-")}</span>
+      </div>
+    </article>`;
+}
+
+function renderTvMedalsSlide(rows, page) {
+  if (!rows.length) {
+    return `<div class="tv-empty-box"><div style="font-size:2.6rem;">🏆</div><div>ยังไม่มีผลการแข่งขันรอบชิงเหรียญรางวัล</div></div>`;
+  }
+  const top3 = rows.slice(0, 3);
+  const rankTitles = ["👑 อันดับ 1 · ผู้นำเหรียญรวม", "🥈 อันดับ 2", "🥉 อันดับ 3"];
+  const podiumHtml = top3
+    .map(
+      (r, idx) => `
+      <div class="tv-podium-card rank-${idx + 1}">
+        <div class="tv-podium-rank">${rankTitles[idx] || `อันดับ ${r.rank}`}</div>
+        <div class="tv-podium-school">${esc(r.name)}</div>
+        <div class="tv-podium-nums">
+          <span style="color:var(--tv-gold);">🥇 ${r.gold}</span>
+          <span style="color:var(--tv-silver);">🥈 ${r.silver}</span>
+          <span style="color:var(--tv-bronze);">🥉 ${r.bronze}</span>
+          <span style="margin-left:auto;color:var(--tv-accent);">รวม ${r.gold + r.silver + r.bronze}</span>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  const start = page * TV_MEDAL_PAGE_SIZE;
+  const slice = rows.slice(start, start + TV_MEDAL_PAGE_SIZE);
+  const tableRows = slice
+    .map(
+      (r) => `
+      <tr>
+        <td>${r.rank <= 3 ? ["🥇", "🥈", "🥉"][r.rank - 1] : r.rank}</td>
+        <td>${esc(r.name)}</td>
+        <td style="color:var(--tv-gold);">${r.gold}</td>
+        <td style="color:var(--tv-silver);">${r.silver}</td>
+        <td style="color:var(--tv-bronze);">${r.bronze}</td>
+        <td style="color:var(--tv-accent);">${r.gold + r.silver + r.bronze}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `
+    <div class="tv-medal-layout">
+      <div class="tv-podium-col">${podiumHtml}</div>
+      <div class="tv-medal-table-wrap">
+        <table class="tv-medal-table">
+          <thead>
+            <tr>
+              <th style="width:68px;">อันดับ</th>
+              <th>โรงเรียน</th>
+              <th style="width:82px;">🥇 ทอง</th>
+              <th style="width:82px;">🥈 เงิน</th>
+              <th style="width:92px;">🥉 ทองแดง</th>
+              <th style="width:82px;">รวม</th>
+            </tr>
+          </thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function updateTvTicker() {
+  const track = document.getElementById("tvTickerTrack");
+  if (!track) return;
+  const finished = getTvSlideItems("finished").slice(0, 14);
+  const parts = finished.map((m) => {
+    const sp = getSport(m.sportId);
+    if (m.matchType === "TRACK") {
+      const winner = (m.lanes || []).find((l) => (l.dqStatus || "OK") === "OK" && Number(l.rank) === 1);
+      const wn = winner ? (getSchool(winner.schoolId)?.shortName || winner.schoolName || "-") : "จบการแข่งขัน";
+      return `🏃 ${sp.name} (${sp.category || ""}) ${m.stage || ""}: 🥇 ${wn}`;
+    }
+    const a = teamLabel(m, "A");
+    const b = teamLabel(m, "B");
+    const winLabel =
+      m.winnerSchoolId === m.schoolAId
+        ? `${a} ชนะ ${b}`
+        : m.winnerSchoolId === m.schoolBId
+          ? `${b} ชนะ ${a}`
+          : `${a} เสมอ ${b}`;
+    return `${sp.icon || "🏅"} ${sp.name} (${sp.category || ""}): 🏆 ${winLabel} (${m.scoreA ?? 0}-${m.scoreB ?? 0})`;
+  });
+  const text = parts.length
+    ? parts.join("   •   ") + "   •   📱 ดูคะแนนสดทางมือถือ: sportscore-phakdi.pages.dev"
+    : "ยินดีต้อนรับสู่การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล • คะแนนจะอัปเดตบนจอกลางอัตโนมัติทันทีที่กรรมการบันทึกผล • 📱 sportscore-phakdi.pages.dev";
+  if (text !== tvState.tickerSig) {
+    tvState.tickerSig = text;
+    track.textContent = text;
+  }
+}
+
+function renderTvBoard(resetTimer = false) {
+  const overlay = document.getElementById("tvBoardOverlay");
+  if (!overlay || !tvState.open) return;
+  overlay.dataset.tvTheme = tvState.theme;
+
+  const allFiltered = getTvFilteredMatches();
+  const liveCount = allFiltered.filter((m) => m.status === "LIVE").length;
+  const finCount = allFiltered.filter((m) => m.status === "FINISHED").length;
+  const upCount = allFiltered.filter((m) => m.status === "UPCOMING" || !m.status).length;
+  const metaEl = document.getElementById("tvSummaryMeta");
+  if (metaEl) {
+    metaEl.textContent = `กำลังแข่ง ${liveCount} • จบแล้ว ${finCount}/${allFiltered.length} คู่ • รอแข่ง ${upCount}`;
+  }
+
+  document.querySelectorAll("#tvSlideTabs .tv-slide-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.slide === tvState.slide);
+  });
+
+  const items = getTvSlideItems(tvState.slide);
+  const pageSize = tvState.slide === "medals" ? TV_MEDAL_PAGE_SIZE : TV_PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  if (tvState.page >= totalPages) tvState.page = 0;
+
+  const titles = {
+    live: "🔴 กำลังแข่งขันสด (Live Now)",
+    finished: "✅ ผลการแข่งขันล่าสุด (แพ้–ชนะ)",
+    medals: "🏆 สรุปเหรียญรางวัลรวมโรงเรียน",
+    upcoming: "⏰ คู่ถัดไปที่กำลังจะลงสนาม",
+  };
+  const titleEl = document.getElementById("tvStageTitle");
+  const countEl = document.getElementById("tvStageCount");
+  const pageEl = document.getElementById("tvPageIndicator");
+  const bodyEl = document.getElementById("tvStageBody");
+  if (titleEl) titleEl.textContent = titles[tvState.slide] || "";
+  if (countEl) {
+    countEl.textContent = tvState.slide === "medals" ? `${items.length} โรงเรียน` : `${items.length} คู่`;
+  }
+  if (pageEl) {
+    if (totalPages > 1) {
+      pageEl.innerHTML =
+        `<span>หน้า ${tvState.page + 1}/${totalPages}</span>` +
+        Array.from({ length: totalPages }, (_, i) => `<span class="tv-page-dot ${i === tvState.page ? "active" : ""}"></span>`).join("");
+    } else {
+      pageEl.innerHTML = "";
+    }
+  }
+
+  if (bodyEl) {
+    if (tvState.slide === "medals") {
+      bodyEl.innerHTML = renderTvMedalsSlide(items, tvState.page);
+    } else if (!items.length) {
+      const emptyMsgs = {
+        live: "ขณะนี้ยังไม่มีคู่ที่กำลังแข่งขันสด — ระบบจะแสดงทันทีเมื่อกรรมการกดเริ่มแข่ง",
+        finished: "ยังไม่มีคู่ที่แข่งขันจบในตัวกรองที่เลือก",
+        upcoming: "ไม่มีคู่แข่งขันที่รอลงสนามแล้วในตัวกรองที่เลือก",
+      };
+      bodyEl.innerHTML = `<div class="tv-empty-box"><div style="font-size:2.6rem;">📺</div><div>${esc(emptyMsgs[tvState.slide] || "ไม่พบข้อมูล")}</div></div>`;
+    } else {
+      const start = tvState.page * pageSize;
+      const slice = items.slice(start, start + pageSize);
+      bodyEl.innerHTML = `<div class="tv-cards-grid">${slice.map(renderTvMatchCard).join("")}</div>`;
+    }
+  }
+
+  updateTvTicker();
+  if (resetTimer) {
+    tvState.tickStartedAt = performance.now();
+    const bar = document.getElementById("tvProgressBar");
+    if (bar) bar.style.width = "0%";
+  }
+}
+
+function renderTvBoardIfOpen() {
+  if (!tvState.open) return;
+  populateTvFilterOptions();
+  renderTvBoard(false);
+}
+
+function advanceTvBoard(step = 1, manual = false) {
+  const items = getTvSlideItems(tvState.slide);
+  const pageSize = tvState.slide === "medals" ? TV_MEDAL_PAGE_SIZE : TV_PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+
+  if (step > 0 && tvState.page + 1 < totalPages) {
+    tvState.page += 1;
+    renderTvBoard(true);
+    return;
+  }
+  if (step < 0 && tvState.page > 0) {
+    tvState.page -= 1;
+    renderTvBoard(true);
+    return;
+  }
+
+  const curIdx = TV_SLIDES.indexOf(tvState.slide);
+  for (let offset = 1; offset <= TV_SLIDES.length; offset++) {
+    const nextIdx = (curIdx + step * offset + TV_SLIDES.length * 4) % TV_SLIDES.length;
+    const candidate = TV_SLIDES[nextIdx];
+    const candItems = getTvSlideItems(candidate);
+    if (manual || candItems.length > 0 || offset === TV_SLIDES.length) {
+      tvState.slide = candidate;
+      const cPageSize = candidate === "medals" ? TV_MEDAL_PAGE_SIZE : TV_PAGE_SIZE;
+      const cPages = Math.max(1, Math.ceil(candItems.length / cPageSize));
+      tvState.page = step < 0 ? cPages - 1 : 0;
+      renderTvBoard(true);
+      return;
+    }
+  }
+}
+
+function startTvLoop() {
+  if (tvState.rafId) cancelAnimationFrame(tvState.rafId);
+  tvState.tickStartedAt = performance.now();
+  const loop = (now) => {
+    if (!tvState.open) {
+      tvState.rafId = null;
+      return;
+    }
+    const bar = document.getElementById("tvProgressBar");
+    if (tvState.paused) {
+      tvState.tickStartedAt = now;
+      if (bar) bar.style.width = "0%";
+    } else {
+      const durationMs = Math.max(5, tvState.intervalSec) * 1000;
+      const pct = Math.min(100, ((now - tvState.tickStartedAt) / durationMs) * 100);
+      if (bar) bar.style.width = `${pct.toFixed(1)}%`;
+      if (now - tvState.tickStartedAt >= durationMs) {
+        advanceTvBoard(1, false);
+      }
+    }
+    tvState.rafId = requestAnimationFrame(loop);
+  };
+  tvState.rafId = requestAnimationFrame(loop);
+}
+
+function updateTvClock() {
+  const el = document.getElementById("tvClock");
+  if (!el) return;
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  const ss = String(now.getSeconds()).padStart(2, "0");
+  el.textContent = `${hh}:${mm}:${ss} น.`;
+}
+
+async function acquireTvWakeLock() {
+  try {
+    if (navigator.wakeLock?.request && !tvState.wakeLock) {
+      tvState.wakeLock = await navigator.wakeLock.request("screen");
+      tvState.wakeLock.addEventListener?.("release", () => {
+        tvState.wakeLock = null;
+      });
+    }
+  } catch (_) {}
+}
+
+function releaseTvWakeLock() {
+  try {
+    tvState.wakeLock?.release?.();
+  } catch (_) {}
+  tvState.wakeLock = null;
+}
+
+function openTvBoard(autoSelectFirstNonEmpty = true) {
+  const overlay = document.getElementById("tvBoardOverlay");
+  if (!overlay) return;
+  tvState.open = true;
+  tvState.paused = false;
+  tvState.page = 0;
+  populateTvFilterOptions();
+
+  if (autoSelectFirstNonEmpty) {
+    const firstNonEmpty = TV_SLIDES.find((s) => getTvSlideItems(s).length > 0);
+    tvState.slide = firstNonEmpty || "live";
+  }
+
+  overlay.classList.remove("hidden");
+  document.body.classList.add("tv-mode-active");
+  const pauseBtn = document.getElementById("tvPauseBtn");
+  if (pauseBtn) pauseBtn.textContent = "⏸️";
+
+  updateTvClock();
+  if (tvState.clockId) clearInterval(tvState.clockId);
+  tvState.clockId = setInterval(updateTvClock, 1000);
+
+  renderTvBoard(true);
+  startTvLoop();
+  acquireTvWakeLock();
+}
+
+function closeTvBoard() {
+  const overlay = document.getElementById("tvBoardOverlay");
+  tvState.open = false;
+  if (overlay) overlay.classList.add("hidden");
+  document.body.classList.remove("tv-mode-active");
+  if (tvState.rafId) {
+    cancelAnimationFrame(tvState.rafId);
+    tvState.rafId = null;
+  }
+  if (tvState.clockId) {
+    clearInterval(tvState.clockId);
+    tvState.clockId = null;
+  }
+  releaseTvWakeLock();
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.().catch(() => {});
+  }
+}
+
+window.openTvBoard = openTvBoard;
+window.closeTvBoard = closeTvBoard;
+
+document.getElementById("openTvBoardBtn")?.addEventListener("click", () => openTvBoard(true));
+document.getElementById("tvExitBtn")?.addEventListener("click", closeTvBoard);
+document.getElementById("tvPrevBtn")?.addEventListener("click", () => advanceTvBoard(-1, true));
+document.getElementById("tvNextBtn")?.addEventListener("click", () => advanceTvBoard(1, true));
+document.getElementById("tvPauseBtn")?.addEventListener("click", (e) => {
+  tvState.paused = !tvState.paused;
+  e.currentTarget.textContent = tvState.paused ? "▶️" : "⏸️";
+  tvState.tickStartedAt = performance.now();
+});
+document.getElementById("tvIntervalSelect")?.addEventListener("change", (e) => {
+  tvState.intervalSec = Number(e.target.value || 15);
+  tvState.tickStartedAt = performance.now();
+});
+document.getElementById("tvDateFilter")?.addEventListener("change", (e) => {
+  tvState.dateFilter = e.target.value || "ALL";
+  tvState.page = 0;
+  renderTvBoard(true);
+});
+document.getElementById("tvSportFilter")?.addEventListener("change", (e) => {
+  tvState.sportFilter = e.target.value || "ALL";
+  tvState.page = 0;
+  renderTvBoard(true);
+});
+document.getElementById("tvSlideTabs")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-slide]");
+  if (!btn) return;
+  tvState.slide = btn.dataset.slide || "live";
+  tvState.page = 0;
+  renderTvBoard(true);
+});
+document.getElementById("tvThemeBtn")?.addEventListener("click", (e) => {
+  const order = ["dark", "light", "outdoor"];
+  const next = order[(order.indexOf(tvState.theme) + 1) % order.length];
+  tvState.theme = next;
+  const icons = { dark: "🌙", light: "🌤️", outdoor: "☀️" };
+  e.currentTarget.textContent = icons[next] || "☀️";
+  renderTvBoard(false);
+});
+document.getElementById("tvFullscreenBtn")?.addEventListener("click", () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (!tvState.open) return;
+  if (e.key === "Escape" && !document.fullscreenElement) closeTvBoard();
+  else if (e.key === "ArrowRight") advanceTvBoard(1, true);
+  else if (e.key === "ArrowLeft") advanceTvBoard(-1, true);
+  else if (e.key === " ") {
+    e.preventDefault();
+    tvState.paused = !tvState.paused;
+    const btn = document.getElementById("tvPauseBtn");
+    if (btn) btn.textContent = tvState.paused ? "▶️" : "⏸️";
+  }
+});
+
+// Optional URL shortcut (?sim=1 / ?sim=full / ?sim=live / ?sim=groups & ?tv=1) for safe instant dry-run / TV Board preview
 try {
-  const simParam = new URLSearchParams(window.location.search).get("sim");
+  const urlParams = new URLSearchParams(window.location.search);
+  const simParam = urlParams.get("sim");
   if (simParam) {
     const p = simParam.toLowerCase();
     state._pendingAutoSimMode = p === "live" ? "LIVE_SAMPLE" : p === "groups" ? "GROUPS" : "FULL";
+  }
+  const tvParam = urlParams.get("tv");
+  if (tvParam && tvParam !== "0" && tvParam !== "false") {
+    state._pendingAutoTvBoard = true;
+    const tvDate = urlParams.get("date");
+    const tvSport = urlParams.get("sport");
+    const tvTheme = urlParams.get("tvTheme");
+    if (tvDate) tvState.dateFilter = tvDate;
+    if (tvSport) tvState.sportFilter = tvSport;
+    if (["dark", "light", "outdoor"].includes(tvTheme)) tvState.theme = tvTheme;
   }
 } catch (_) {}
 
