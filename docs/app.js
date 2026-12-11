@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211g";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211h";
 
 // ==================== STATE ====================
 const state = {
@@ -260,7 +260,7 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
     closeStaffMenuPopover();
 
     if (tab === "cert" || tab === "admin") ensureCertFontsLoaded();
-    if (state.dirtyTabs.has(tab)) flushTabRender(tab);
+    if (state.dirtyTabs.has(tab) || tab === "referee" || tab === "school" || tab === "admin") flushTabRender(tab);
     window.scrollTo({ top: 0, behavior: "instant" });
 
     try {
@@ -3086,6 +3086,11 @@ function updateAuthUI() {
     const refGrid = document.getElementById("refWorkspaceGrid");
     if (refGrid && !state.selectedMatchId) {
       refGrid.classList.remove("is-focus-mode", "is-scoring-active");
+    }
+    if (role === "admin") {
+      refSavedFilters.onlyMine = false;
+      const onlyMineEl = document.getElementById("refOnlyMineCheckbox");
+      if (onlyMineEl) onlyMineEl.checked = false;
     }
     populateRefSportFilterOptions();
     renderRefMatchList();

@@ -6,7 +6,7 @@ export function registerPwaServiceWorker() {
   }
   window.addEventListener("load", () => {
     navigator.serviceWorker
-      .register("./sw.js?v=20261210g")
+      .register("./sw.js?v=20261211h")
       .then((reg) => {
         reg.addEventListener("updatefound", () => {
           const nw = reg.installing;
