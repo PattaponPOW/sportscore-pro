@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261211e" />
+  <link rel="stylesheet" href="./styles.css?v=20261211f" />
 </head>
 
 <body>
@@ -676,7 +676,33 @@
         <div id="schoolSubTabs" class="pill-tabs" style="margin-bottom:14px;" role="tablist">
           <button type="button" class="pill-btn active" data-schooltab="athletes" role="tab" aria-selected="true">🏃 ส่งรายชื่อนักกีฬา</button>
           <button type="button" class="pill-btn" data-schooltab="schedule" role="tab" aria-selected="false">📅 คิวแข่งขันโรงเรียน</button>
+          <button type="button" class="pill-btn" data-schooltab="conflicts" role="tab" aria-selected="false">⚠️ แจ้งเตือนนักกีฬาซ้อน <span id="schoolConflictTabBadge" class="conflict-tab-badge hidden">0</span></button>
           <button type="button" class="pill-btn" data-schooltab="coords" role="tab" aria-selected="false">📞 ผู้ประสานงานโรงเรียน</button>
+        </div>
+
+        <div id="school-sub-conflicts" class="school-subpanel hidden">
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+              <div>
+                <h3>⚠️ แจ้งเตือนนักกีฬาแข่งซ้อน / เวลาใกล้กัน (เฉพาะโรงเรียนของคุณ)</h3>
+                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">ตรวจสอบอัตโนมัติจากรายชื่อนักกีฬาของโรงเรียน • ข้อมูลชื่อนักเรียนถูกซ่อนจากหน้าสาธารณะ 100%</p>
+              </div>
+              <div id="schoolConflictSeverityTabs" class="pill-tabs" role="tablist">
+                <button type="button" class="pill-btn active" data-sev="ALL">ทั้งหมด</button>
+                <button type="button" class="pill-btn" data-sev="DIRECT">🔴 ชนตรง / LIVE</button>
+                <button type="button" class="pill-btn" data-sev="CLOSE">🟡 กระชั้นชิด (21–45 นาที)</button>
+              </div>
+            </div>
+            <div id="schoolConflictStatsBar" class="conflict-stats-bar"></div>
+            <div id="schoolConflictList" class="conflict-card-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+              <h3>📩 สถานะคำขอสลับคิว / รอตัวที่ส่งไปยังกองกลาง</h3>
+              <span class="muted" style="font-size:0.78rem;">อัปเดตสถานะการอนุมัติจากกองกลางแบบเรียลไทม์</span>
+            </div>
+            <div id="schoolQueueRequestsList" class="conflict-card-list"></div>
+          </div>
         </div>
 
         <div id="school-sub-schedule" class="school-subpanel hidden">
@@ -986,6 +1012,7 @@
             <button class="pill-btn" data-subtab="sports">🏅 ชนิดกีฬา</button>
             <button class="pill-btn" data-subtab="referees">🧑‍⚖️ กรรมการ</button>
             <button class="pill-btn" data-subtab="athletes">🏃 นักกีฬาทั้งหมด</button>
+            <button class="pill-btn" data-subtab="conflicts">⚠️ เด็กซ้อน &amp; คำขอรอตัว <span id="adminConflictTabBadge" class="conflict-tab-badge hidden">0</span></button>
             <button class="pill-btn" data-subtab="coords">📞 ผู้ประสานงาน</button>
             <button class="pill-btn" data-subtab="cert">🏅 ตั้งค่าเกียรติบัตร</button>
             <button class="pill-btn" data-subtab="backup">🛡️ สำรองข้อมูล &amp; Log</button>
@@ -1563,6 +1590,55 @@
                 <tbody id="admAthletesBody"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <!-- Admin Subtab: Athlete Conflicts & Queue Requests (Command Center) -->
+        <div id="admin-sub-conflicts" class="admin-subpanel">
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+              <div>
+                <h3>📩 คำขอสลับคิว / รอตัวนักกีฬาจากโรงเรียน</h3>
+                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">เมื่ออนุมัติ ระบบจะแจ้งหมายเหตุให้กรรมการสนามรับทราบโดยไม่เปิดเผยชื่อนักเรียนต่อหน้าสาธารณะ</p>
+              </div>
+              <select id="admQueueReqStatusFilter" class="select-input" style="width:auto;min-width:165px;">
+                <option value="PENDING">⏳ รอพิจารณา</option>
+                <option value="ALL">ทั้งหมด</option>
+                <option value="APPROVED">✅ อนุมัติแล้ว</option>
+                <option value="REJECTED">❌ ไม่อนุมัติ</option>
+              </select>
+            </div>
+            <div id="admQueueRequestsList" class="conflict-card-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+              <div>
+                <h3>🔍 ภาพรวมนักกีฬาแข่งซ้อน / เวลาใกล้กันทุกโรงเรียน</h3>
+                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">ตรวจจับทั้งคู่ที่กำลังแข่ง LIVE, ชนตรง (0–20 นาที) และกระชั้นชิด (21–45 นาที)</p>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+              <select id="admConflictSevFilter" class="select-input" style="width:auto;min-width:165px;">
+                <option value="ALL">ทุกระดับการเตือน</option>
+                <option value="DIRECT">🔴 ชนตรง / LIVE เท่านั้น</option>
+                <option value="CLOSE">🟡 กระชั้นชิด (21–45 นาที)</option>
+              </select>
+              <select id="admConflictDateFilter" class="select-input" style="width:auto;min-width:135px;">
+                <option value="ALL">📅 ทุกวันแข่ง</option>
+              </select>
+              <select id="admConflictSportFilter" class="select-input" style="width:auto;min-width:165px;">
+                <option value="ALL">🏅 ทุกชนิดกีฬา</option>
+              </select>
+              <select id="admConflictVenueFilter" class="select-input" style="width:auto;min-width:190px;">
+                <option value="ALL">📍 ทุกสนามแข่งขัน</option>
+              </select>
+              <select id="admConflictSchoolFilter" class="select-input" style="width:auto;min-width:170px;">
+                <option value="ALL">🏫 ทุกโรงเรียน</option>
+              </select>
+            </div>
+            <div id="admConflictStatsBar" class="conflict-stats-bar"></div>
+            <div id="admConflictList" class="conflict-card-list"></div>
           </div>
         </div>
 
@@ -2577,7 +2653,7 @@
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=20261211e"></script>
+  <script type="module" src="./app.js?v=20261211f"></script>
 </body>
 
 </html>
