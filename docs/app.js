@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211f";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211g";
 
 // ==================== STATE ====================
 const state = {
@@ -3083,6 +3083,11 @@ function updateAuthUI() {
   document.getElementById("refWorkspace").classList.toggle("hidden", role !== "referee" && role !== "admin");
   if (role === "referee" || role === "admin") {
     document.getElementById("refNameDisplay").textContent = `${state.userProfile.name || state.user.email} (${role})`;
+    const refGrid = document.getElementById("refWorkspaceGrid");
+    if (refGrid && !state.selectedMatchId) {
+      refGrid.classList.remove("is-focus-mode", "is-scoring-active");
+    }
+    populateRefSportFilterOptions();
     renderRefMatchList();
   }
 
@@ -3514,7 +3519,25 @@ function renderRefMatchList() {
       </div>`;
         })
         .join("")
-    : `<div class="empty-state">ไม่พบคู่แข่งขันในหมวดที่เลือก</div>`;
+    : `<div class="empty-state" style="padding:18px;">
+        <div>ไม่พบคู่แข่งขันในหมวดที่เลือก${state.matches.length ? ` (ในระบบมีทั้งหมด ${state.matches.length} คู่)` : ""}</div>
+        ${
+          state.matches.length > 0
+            ? `<div class="muted" style="font-size:0.8rem;margin-top:6px;">
+                ${
+                  onlyMine
+                    ? "💡 คุณติ๊ก <strong>เฉพาะคู่ของฉัน</strong> อยู่ (ยังไม่มีคู่ที่มอบหมายชื่อคุณ)"
+                    : statusFilter === "ACTIVE" && state.matches.every((x) => x.status === "FINISHED")
+                      ? "💡 ทุกคู่แข่งจบแล้ว (กำลังกรองเฉพาะ <strong>รอแข่ง &amp; LIVE</strong>)"
+                      : statusFilter === "FINISHED" && state.matches.every((x) => x.status !== "FINISHED")
+                        ? "💡 ยังไม่มีคู่ที่แข่งจบ (กำลังกรองเฉพาะ <strong>เฉพาะที่จบแล้ว</strong>)"
+                        : "💡 อาจมีตัวกรองกีฬา / เพศ / ช่วงชั้น / ช่องค้นหาค้างอยู่"
+                }
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" style="margin-top:10px;" onclick="document.getElementById('refFilterResetBtn')?.click()">↺ ล้างตัวกรองทั้งหมด (แสดงครบ ${state.matches.length} คู่)</button>`
+            : ""
+        }
+      </div>`;
 }
 
 document.getElementById("liveResetFiltersBtn")?.addEventListener("click", () => {
@@ -3961,15 +3984,17 @@ document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", () =>
   renderRefMatchList();
 });
 document.getElementById("refFilterResetBtn")?.addEventListener("click", () => {
+  const hasActive = (state.matches || []).some((m) => m.status !== "FINISHED");
+  const nextStatus = hasActive ? "ACTIVE" : "ALL";
   refSavedFilters.type = "ALL";
   refSavedFilters.mainSport = "ALL";
   refSavedFilters.level = "ALL";
   refSavedFilters.gender = "ALL";
-  refSavedFilters.status = "ACTIVE";
+  refSavedFilters.status = nextStatus;
   refSavedFilters.onlyMine = false;
   if (document.getElementById("refLevelFilter")) document.getElementById("refLevelFilter").value = "ALL";
   if (document.getElementById("refGenderFilter")) document.getElementById("refGenderFilter").value = "ALL";
-  if (document.getElementById("refStatusFilter")) document.getElementById("refStatusFilter").value = "ACTIVE";
+  if (document.getElementById("refStatusFilter")) document.getElementById("refStatusFilter").value = nextStatus;
   if (document.getElementById("refSearchInput")) document.getElementById("refSearchInput").value = "";
   if (document.getElementById("refOnlyMineCheckbox")) document.getElementById("refOnlyMineCheckbox").checked = false;
   saveRefFilterState();
