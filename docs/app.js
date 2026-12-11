@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211c";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211d";
 
 // ==================== STATE ====================
 const state = {
@@ -14744,8 +14744,8 @@ function updateTvTicker() {
     return `${sp.icon || "🏅"} ${sp.name} (${sp.category || ""}): 🏆 ${winLabel} (${m.scoreA ?? 0}-${m.scoreB ?? 0})`;
   });
   const text = parts.length
-    ? parts.join("   •   ") + "   •   📱 ดูคะแนนสดทางมือถือ: sportscore-phakdi.pages.dev"
-    : "ยินดีต้อนรับสู่การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล • คะแนนจะอัปเดตบนจอกลางอัตโนมัติทันทีที่กรรมการบันทึกผล • 📱 sportscore-phakdi.pages.dev";
+    ? parts.join("   •   ")
+    : "ยินดีต้อนรับสู่การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล • คะแนนจะอัปเดตบนจอกลางอัตโนมัติทันทีที่กรรมการบันทึกผล";
   if (text !== tvState.tickerSig) {
     tvState.tickerSig = text;
     track.textContent = text;
