@@ -5357,7 +5357,11 @@ body.tv-mode-active {
   padding-left: 100%;
   font-size: clamp(0.95rem, 1.2vw, 1.15rem);
   font-weight: 700;
-  animation: tvTickerScroll 36s linear infinite;
+  animation: tvTickerScroll var(--tv-ticker-duration, 45s) linear infinite;
+}
+
+.tv-ticker-bar:hover .tv-ticker-track {
+  animation-play-state: paused;
 }
 
 @keyframes tvTickerScroll {

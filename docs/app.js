@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211d";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211e";
 
 // ==================== STATE ====================
 const state = {
@@ -14749,6 +14749,11 @@ function updateTvTicker() {
   if (text !== tvState.tickerSig) {
     tvState.tickerSig = text;
     track.textContent = text;
+    requestAnimationFrame(() => {
+      const totalPx = track.scrollWidth || (window.innerWidth + text.length * 10);
+      const durationSec = Math.max(28, Math.min(240, Math.round(totalPx / 75)));
+      track.style.setProperty("--tv-ticker-duration", `${durationSec}s`);
+    });
   }
 }
 
