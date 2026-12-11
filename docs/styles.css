@@ -4965,6 +4965,7 @@ body.tv-mode-active {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 10px;
   flex-shrink: 0;
@@ -4973,7 +4974,9 @@ body.tv-mode-active {
 .tv-stage-title-wrap {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+  min-width: 0;
 }
 
 .tv-stage-title {
@@ -4991,6 +4994,8 @@ body.tv-mode-active {
   background: var(--tv-surface-2);
   border: 1px solid var(--tv-border);
   color: var(--tv-accent);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tv-page-indicator {
@@ -5000,6 +5005,8 @@ body.tv-mode-active {
   font-size: 0.95rem;
   font-weight: 700;
   color: var(--tv-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tv-page-dot {

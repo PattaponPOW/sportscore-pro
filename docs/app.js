@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211b";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211c";
 
 // ==================== STATE ====================
 const state = {
@@ -14791,9 +14791,11 @@ function renderTvBoard(resetTimer = false) {
   }
   if (pageEl) {
     if (totalPages > 1) {
-      pageEl.innerHTML =
-        `<span>หน้า ${tvState.page + 1}/${totalPages}</span>` +
-        Array.from({ length: totalPages }, (_, i) => `<span class="tv-page-dot ${i === tvState.page ? "active" : ""}"></span>`).join("");
+      const dotsHtml =
+        totalPages <= 10
+          ? Array.from({ length: totalPages }, (_, i) => `<span class="tv-page-dot ${i === tvState.page ? "active" : ""}"></span>`).join("")
+          : "";
+      pageEl.innerHTML = `<span class="tv-page-text">หน้า ${tvState.page + 1}/${totalPages}</span>${dotsHtml}`;
     } else {
       pageEl.innerHTML = "";
     }
