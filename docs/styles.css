@@ -4773,8 +4773,8 @@ body.tv-mode-active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 12px 22px;
+  gap: 10px;
+  padding: 9px 18px;
   background: var(--tv-surface);
   border-bottom: 1px solid var(--tv-border);
   flex-wrap: wrap;
@@ -4859,9 +4859,9 @@ body.tv-mode-active {
   background: transparent;
   color: var(--tv-muted);
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   font-weight: 700;
-  padding: 7px 14px;
+  padding: 6px 12px;
   border-radius: 999px;
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease;
@@ -4907,7 +4907,8 @@ body.tv-mode-active {
 }
 
 .tv-select-sm {
-  padding: 0 6px;
+  min-width: 70px;
+  padding: 0 10px;
 }
 
 .tv-ctrl-btn {
@@ -4956,7 +4957,7 @@ body.tv-mode-active {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 18px 26px 14px;
+  padding: 12px 22px 10px;
   overflow: hidden;
 }
 
@@ -4965,7 +4966,7 @@ body.tv-mode-active {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   flex-shrink: 0;
 }
 
@@ -5023,7 +5024,7 @@ body.tv-mode-active {
 .tv-cards-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 13px;
   height: 100%;
   align-content: start;
 }
@@ -5031,11 +5032,11 @@ body.tv-mode-active {
 .tv-match-card {
   background: var(--tv-surface);
   border: 1.5px solid var(--tv-border);
-  border-radius: 18px;
-  padding: 16px 18px;
+  border-radius: 16px;
+  padding: 12px 15px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
 }
 
@@ -5109,8 +5110,8 @@ body.tv-mode-active {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
+  padding: 7px 11px;
+  border-radius: 11px;
   background: var(--tv-surface-2);
   border: 1.5px solid transparent;
 }
@@ -5278,8 +5279,9 @@ body.tv-mode-active {
   background: var(--tv-surface-2);
   color: var(--tv-muted);
   font-weight: 700;
-  padding: 12px 14px;
+  padding: 11px 12px;
   text-align: center;
+  white-space: nowrap;
   border-bottom: 1.5px solid var(--tv-border);
 }
 

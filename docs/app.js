@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211a";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261211b";
 
 // ==================== STATE ====================
 const state = {
@@ -14470,7 +14470,7 @@ document.getElementById("admChangePwdForm")?.addEventListener("submit", async (e
 // ==================== TV / BIG SCREEN BOARD MODE (?tv=1) ====================
 const TV_SLIDES = ["live", "finished", "medals", "upcoming"];
 const TV_PAGE_SIZE = 6;
-const TV_MEDAL_PAGE_SIZE = 10;
+const TV_MEDAL_PAGE_SIZE = 8;
 
 const tvState = {
   open: false,
@@ -14712,7 +14712,7 @@ function renderTvMedalsSlide(rows, page) {
               <th>โรงเรียน</th>
               <th style="width:82px;">🥇 ทอง</th>
               <th style="width:82px;">🥈 เงิน</th>
-              <th style="width:92px;">🥉 ทองแดง</th>
+              <th style="width:116px;">🥉 ทองแดง</th>
               <th style="width:82px;">รวม</th>
             </tr>
           </thead>
