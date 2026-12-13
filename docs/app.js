@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213a";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213b";
 
 // ==================== STATE ====================
 const state = {
@@ -5405,9 +5405,10 @@ function renderOwnAthletes() {
 
   const sportsByName = {};
   activeAthletes.forEach((a) => {
-    const k = (a.fullName || "").trim();
+    const k = normalizeAthName(a.fullName);
+    if (!k) return;
     if (!sportsByName[k]) sportsByName[k] = new Set();
-    sportsByName[k].add(a.sportId);
+    if (a.sportId) sportsByName[k].add(a.sportId);
   });
   const liveSchoolMatches = state.matches.filter(
     (m) => m.status === "LIVE" && (m.schoolAId === activeScId || m.schoolBId === activeScId)
@@ -5440,7 +5441,11 @@ function renderOwnAthletes() {
       </tr>`;
     htmlRows += list
       .map((a) => {
-        const regSports = sportsByName[(a.fullName || "").trim()] || new Set();
+        const regSports = sportsByName[normalizeAthName(a.fullName)] || new Set();
+        const regSportLabels = [...regSports].map((sid) => {
+          const s = getSport(sid);
+          return `${s.icon || "🏅"} ${s.name}${s.category ? ` (${s.category})` : ""}`;
+        });
         const liveNow = liveSchoolMatches
           .filter((m) => regSports.has(m.sportId))
           .map((m) => {
@@ -5451,7 +5456,11 @@ function renderOwnAthletes() {
         <tr>
           <td><span class="muted" style="font-size:0.8rem;">${esc(sp.icon)} ${esc(sp.name)}</span></td>
           <td><strong>${esc(a.fullName)}</strong>${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}
-            ${regSports.size > 1 ? `<span class="badge badge-info">ลง ${regSports.size} กีฬา</span>` : ""}
+            ${
+              regSports.size > 1
+                ? `<span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.76rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
+                : ""
+            }
             ${liveNow.length ? `<br><span class="badge badge-live">🔴 กำลังแข่ง: ${esc(liveNow.join(", "))}</span>` : ""}
             ${a.position ? `<br><span class="muted" style="font-size:0.78rem;">${esc(a.position)}</span>` : ""}</td>
           <td>${esc(a.grade)}</td>
@@ -6767,17 +6776,33 @@ function getFilteredAdminAthletes() {
 
 function renderAdminAthletesTable() {
   const list = getFilteredAdminAthletes();
+  const sportsBySchoolAth = {};
+  (state.allAthletes || []).forEach((a) => {
+    const k = `${a.schoolId || ""}|${normalizeAthName(a.fullName)}`;
+    if (!a.sportId || !k.includes("|")) return;
+    if (!sportsBySchoolAth[k]) sportsBySchoolAth[k] = new Set();
+    sportsBySchoolAth[k].add(a.sportId);
+  });
   document.getElementById("admAthleteTotal").textContent = list.length;
   document.getElementById("admAthletesBody").innerHTML = list.length
     ? list
         .map((a) => {
           const sc = getSchool(a.schoolId);
           const sp = getSport(a.sportId);
+          const regSports = sportsBySchoolAth[`${a.schoolId || ""}|${normalizeAthName(a.fullName)}`] || new Set();
+          const regSportLabels = [...regSports].map((sid) => {
+            const s = getSport(sid);
+            return `${s.icon || "🏅"} ${s.name}${s.category ? ` (${s.category})` : ""}`;
+          });
           return `
       <tr>
         <td><strong>${esc(sc ? sc.shortName : a.schoolId)}</strong></td>
         <td>${esc(sp.name)} (${esc(sp.category)})</td>
-        <td>${esc(a.fullName)}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}</td>
+        <td>${esc(a.fullName)}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}${
+          regSports.size > 1
+            ? ` <span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.75rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
+            : ""
+        }</td>
         <td>${esc(a.grade)}</td>
         <td>${esc(a.jerseyNo || "-")}</td>
         <td>${esc(a.position || "-")}${a.substitutedFrom ? `<div style="font-size:0.74rem;color:#b45309;margin-top:2px;">🔄 แทน ${esc(a.substitutedFrom)} (${esc(a.subReason || "เปลี่ยนตัวหน้างาน")})</div>` : ""}</td>
