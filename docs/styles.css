@@ -5321,14 +5321,17 @@ body.tv-mode-active {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .tv-cards-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: 13px;
-  height: 100%;
+  height: auto;
   align-content: start;
+  padding-bottom: 8px;
 }
 
 .tv-match-card {
@@ -5341,7 +5344,7 @@ body.tv-mode-active {
   gap: 9px;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  overflow-x: clip;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
 }
 

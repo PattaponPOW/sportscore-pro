@@ -42,8 +42,8 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213e";
-import { generateQrSvgDataUrl } from "./js/qr.js?v=20261213e";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213f";
+import { generateQrSvgDataUrl } from "./js/qr.js?v=20261213f";
 
 // ==================== STATE ====================
 const state = {
