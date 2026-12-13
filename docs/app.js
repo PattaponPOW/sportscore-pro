@@ -42,7 +42,8 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213d";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213e";
+import { generateQrSvgDataUrl } from "./js/qr.js?v=20261213e";
 
 // ==================== STATE ====================
 const state = {
@@ -2272,6 +2273,58 @@ function getFilteredScheduleMatches() {
   });
 }
 
+function renderTrackBracketNodeHtml(m) {
+  const isFinished = m.status === "FINISHED";
+  const isLive = m.status === "LIVE";
+  const isFinal = (m.stage || "").includes("ชิง");
+  const nodeCls = isLive ? "is-live" : isFinished ? "is-finished" : "";
+  const statusTag = isLive
+    ? `<span class="bracket-status-tag" style="color:var(--danger);font-weight:700;">🔴 LIVE</span>`
+    : isFinished
+    ? `<span class="bracket-status-tag" style="color:var(--success);font-weight:700;">✅ จบ</span>`
+    : `<span class="bracket-status-tag">⏳ รอแข่ง</span>`;
+  const activeLanes = (m.lanes || []).filter((l) => l.schoolId || l.athleteName);
+  const sortedLanes = isFinished
+    ? [...activeLanes].sort((a, b) => (a.rank || 99) - (b.rank || 99))
+    : activeLanes;
+  const medIcons = { 1: "🥇 ", 2: "🥈 ", 3: "🥉 " };
+  const rowsHtml = sortedLanes.length
+    ? sortedLanes
+        .map((l) => {
+          const sc = l.schoolId ? getSchool(l.schoolId) : null;
+          const schoolTxt = sc ? sc.shortName : l.athleteName || `ลู่ ${l.lane}`;
+          const isMedal = isFinished && isFinal && l.rank >= 1 && l.rank <= 3;
+          const isQual = isFinished && !isFinal && l.qualified;
+          const isDq = l.dqStatus && l.dqStatus !== "OK";
+          const rowCls = isMedal || isQual ? "is-winner" : isDq ? "is-loser" : "";
+          const badge = isDq
+            ? esc(l.dqStatus)
+            : isMedal
+            ? `${medIcons[l.rank]}ที่ ${l.rank}${l.timeStr ? ` • ${esc(l.timeStr)}` : ""}`
+            : isQual
+            ? `✅ เข้ารอบ${l.timeStr ? ` • ${esc(l.timeStr)}` : ""}`
+            : l.rank
+            ? `ที่ ${l.rank}${l.timeStr ? ` • ${esc(l.timeStr)}` : ""}`
+            : `ลู่ ${l.lane}`;
+          return `
+            <div class="bracket-team-row ${rowCls}">
+              <span>${esc(schoolTxt)}${l.athleteName && sc ? ` <small class="muted">(${esc(l.athleteName)})</small>` : ""}</span>
+              <span class="bracket-score-pill">${badge}</span>
+            </div>`;
+        })
+        .join("")
+    : `<div class="bracket-team-row is-tbd"><span>⏳ รอรายชื่อผู้เข้ารอบ</span><span class="bracket-score-pill">-</span></div>`;
+
+  return `
+    <div class="bracket-node bracket-track-node ${nodeCls}">
+      <div class="bracket-node-meta">
+        <span class="bracket-node-info">🏃 ${esc(m.stage)} • 📅 ${esc(m.matchDate)} ${esc(m.matchTime)}</span>
+        ${statusTag}
+      </div>
+      ${rowsHtml}
+    </div>`;
+}
+
 function renderBracketNodeHtml(m) {
   const isFinished = m.status === "FINISHED";
   const isLive = m.status === "LIVE";
@@ -2334,7 +2387,7 @@ function renderScheduleTab() {
           .map((m) => {
             const sp = getSport(m.sportId);
             const title = m.matchType === "TRACK" ? `${sp.name} (${m.stage})` : `${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
-            return `<span class="badge" style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:5px 10px;font-size:0.78rem;">🔴 LIVE ${m.venue ? `ที่ ${esc(m.venue)} • ` : ""}${esc(m.matchTime || "-")} : ${esc(title)}</span>`;
+            return `<span class="badge venue-live-chip">🔴 LIVE ${m.venue ? `ที่ ${esc(m.venue)} • ` : ""}${esc(m.matchTime || "-")} : ${esc(title)}</span>`;
           })
           .join("")
       : "";
@@ -2442,7 +2495,7 @@ function renderScheduleTab() {
     if (!groups.length) return "";
     const sp = getSport(spId);
     const headerHtml = showSportHeader
-      ? `<div style="margin:14px 0 8px;padding:8px 12px;background:#eff6ff;border-left:4px solid var(--primary);border-radius:6px;font-weight:700;color:#1e3a8a;">${esc(sp.icon)} ${esc(sp.name)}${sp.category ? ` <span class="muted" style="font-weight:500;">(${esc(sp.category)})</span>` : ""}</div>`
+      ? `<div class="sched-sport-group-banner">${esc(sp.icon)} ${esc(sp.name)}${sp.category ? ` <span class="muted" style="font-weight:500;">(${esc(sp.category)})</span>` : ""}</div>`
       : "";
     return (
       headerHtml +
@@ -2454,11 +2507,11 @@ function renderScheduleTab() {
           const drawInfo = state.groupTieDraws?.[`${spId}__${grp}`];
           const tieAlertHtml = tiedGroups.length
             ? drawInfo
-              ? `<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:8px 12px;margin:-6px 0 14px;font-size:0.83rem;color:#166534;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              ? `<div class="tie-alert-resolved">
                   <span>✅ <strong>ตัดสินผลคะแนนเท่ากันแล้ว (${drawInfo.method === "DIGITAL_DRAW" ? "สุ่มในระบบ" : "จับสลากหน้างาน"}):</strong> ${esc((drawInfo.names || []).map((n, i) => `ที่ ${i + 1} ${n}`).join(" • "))}</span>
                   ${isAdminUser ? `<button type="button" class="btn btn-outline btn-sm" onclick="clearGroupTieDraw('${spId}', '${esc(grp)}')">↺ จับสลากใหม่</button>` : ""}
                 </div>`
-              : `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:10px 12px;margin:-6px 0 14px;font-size:0.84rem;color:#92400e;">
+              : `<div class="tie-alert-pending">
                   <div>⚠️ <strong>แจ้งเตือน: มีทีมคะแนนและสถิติเท่ากันทุกประการใน ${esc(grp)}</strong> (${tiedGroups.map((tg) => tg.map((t) => esc(t.schoolName)).join(" เท่ากับ ")).join(" / ")}) → <em>ต้องตัดสินด้วยการจับสลาก</em></div>
                   ${
                     isAdminUser
@@ -2479,8 +2532,8 @@ function renderScheduleTab() {
             ${rows
               .map(
                 (r, i) => `
-              <tr style="${tiedIdSet.has(r.schoolId) ? "background:#fffbeb;" : ""}">
-                <td>${i + 1}</td><td><strong>${esc(r.schoolName)}</strong>${tiedIdSet.has(r.schoolId) && !drawInfo ? ` <span class="badge" style="background:#fef3c7;color:#92400e;font-size:0.7rem;">⚖️ เท่ากัน</span>` : ""}</td>
+              <tr class="${tiedIdSet.has(r.schoolId) ? "standings-row-tied" : ""}">
+                <td>${i + 1}</td><td><strong>${esc(r.schoolName)}</strong>${tiedIdSet.has(r.schoolId) && !drawInfo ? ` <span class="badge standings-tie-badge">⚖️ เท่ากัน</span>` : ""}</td>
                 <td>${r.played}</td><td>${r.won}</td><td>${r.drawn}</td><td>${r.lost}</td>
                 <td>${r.gd >= 0 ? "+" + r.gd : r.gd}</td><td><strong>${r.points}</strong></td>
               </tr>`
@@ -2499,11 +2552,13 @@ function renderScheduleTab() {
     standingsHtml || `<div class="empty-state">ยังไม่มีข้อมูลตารางแบ่งกลุ่มสำหรับกีฬาที่เลือก</div>`;
 
   const stageOrderWeight = (st) => {
-    if (st.includes("16")) return 1;
-    if (st.includes("8")) return 2;
-    if (st.includes("รอง")) return 3;
-    if (st.includes("ชิงชนะเลิศ")) return 4;
-    if (st.includes("อันดับ 3") || st.includes("ที่ 3")) return 99;
+    const s = String(st || "");
+    if (s.includes("คัดเลือก") || s.includes("ฮีต") || s.includes("ชุดที่")) return 0.5;
+    if (s.includes("16")) return 1;
+    if (s.includes("8")) return 2;
+    if (s.includes("รอง")) return 3;
+    if (s.includes("ชิงชนะเลิศ") || s.includes("ชิง")) return 4;
+    if (s.includes("อันดับ 3") || s.includes("ที่ 3")) return 99;
     return 0;
   };
 
@@ -2513,8 +2568,14 @@ function renderScheduleTab() {
     const sp = getSport(spId);
     const byStage = {};
     koMatches.forEach((m) => {
-      if (!byStage[m.stage]) byStage[m.stage] = [];
-      byStage[m.stage].push(m);
+      const stageKey =
+        m.matchType === "TRACK"
+          ? (m.stage || "").includes("ชิง")
+            ? "🏆 รอบชิงชนะเลิศ"
+            : "🏃 รอบคัดเลือก"
+          : m.stage || "รอบแข่งขัน";
+      if (!byStage[stageKey]) byStage[stageKey] = [];
+      byStage[stageKey].push(m);
     });
     const mainStages = Object.keys(byStage)
       .filter((st) => !(st.includes("อันดับ 3") || st.includes("ที่ 3")))
@@ -2522,8 +2583,9 @@ function renderScheduleTab() {
     const thirdStages = Object.keys(byStage).filter((st) => st.includes("อันดับ 3") || st.includes("ที่ 3"));
 
     const headerHtml = showSportHeader
-      ? `<div style="margin:14px 0 8px;padding:8px 12px;background:#eff6ff;border-left:4px solid var(--primary);border-radius:6px;font-weight:700;color:#1e3a8a;">${esc(sp.icon)} ${esc(sp.name)}${sp.category ? ` <span class="muted" style="font-weight:500;">(${esc(sp.category)})</span>` : ""}</div>`
+      ? `<div class="sched-sport-group-banner">${esc(sp.icon)} ${esc(sp.name)}${sp.category ? ` <span class="muted" style="font-weight:500;">(${esc(sp.category)})</span>` : ""}</div>`
       : "";
+    const renderNode = (m) => (m.matchType === "TRACK" ? renderTrackBracketNodeHtml(m) : renderBracketNodeHtml(m));
     const treeHtml = mainStages.length
       ? `<div class="bracket-tree">
           ${mainStages
@@ -2532,7 +2594,7 @@ function renderScheduleTab() {
             <div class="bracket-round-col">
               <div class="bracket-round-title">${esc(stage)}</div>
               <div class="bracket-round-matches">
-                ${byStage[stage].map((m) => renderBracketNodeHtml(m)).join("")}
+                ${byStage[stage].map(renderNode).join("")}
               </div>
             </div>`
             )
@@ -2544,9 +2606,9 @@ function renderScheduleTab() {
           ${thirdStages
             .map(
               (stage) => `
-            <div class="bracket-round-title" style="color:#9a3412;">🥉 ${esc(stage)}</div>
+            <div class="bracket-round-title bracket-third-title">🥉 ${esc(stage)}</div>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;">
-              ${byStage[stage].map((m) => renderBracketNodeHtml(m)).join("")}
+              ${byStage[stage].map(renderNode).join("")}
             </div>`
             )
             .join("")}
@@ -5472,8 +5534,8 @@ function renderOwnAthletes() {
   for (const [sportId, list] of grouped.entries()) {
     const sp = getSport(sportId);
     htmlRows += `
-      <tr style="background:#eff6ff;">
-        <td colspan="5" style="font-weight:700;color:#1e3a8a;padding:8px 12px;">
+      <tr class="athlete-sport-group-row">
+        <td colspan="5">
           ${esc(sp.icon)} ${esc(sp.name)} ${sp.category ? `— ${esc(sp.category)}` : ""}
           <span class="badge badge-info" style="margin-left:6px;">${list.length} คน</span>
         </td>
@@ -11706,8 +11768,8 @@ function renderDailyBoardHtml(data, isPrint = false) {
                 const rows = poolMap[stageName] || [];
                 const trs = rows
                   .map((r, i) => {
-                    const topStyle = i < 2 && r.played > 0 ? ' style="background:#f0fdf4;font-weight:600;"' : "";
-                    return `<tr${topStyle}>
+                    const topCls = i < 2 && r.played > 0 ? ' class="daily-standings-top2"' : "";
+                    return `<tr${topCls}>
                       <td style="text-align:center;">${i + 1}</td>
                       <td>${esc(r.schoolName)}</td>
                       <td style="text-align:center;">${r.played}</td>
@@ -11720,9 +11782,9 @@ function renderDailyBoardHtml(data, isPrint = false) {
                   })
                   .join("");
                 return `
-                  <div style="border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;background:#fff;page-break-inside:avoid;">
-                    <div style="font-weight:700;font-size:${isPrint ? "11.5px" : "0.8rem"};margin-bottom:4px;color:#0f172a;">${esc(stageName)}</div>
-                    <table class="pr-board-table" style="font-size:${isPrint ? "10.5px" : "0.75rem"};margin:0;">
+                  <div class="daily-standings-pool-card">
+                    <div class="daily-standings-pool-title">${esc(stageName)}</div>
+                    <table class="pr-board-table daily-standings-table">
                       <thead>
                         <tr>
                           <th style="width:26px;text-align:center;">#</th>
@@ -11741,13 +11803,13 @@ function renderDailyBoardHtml(data, isPrint = false) {
               })
               .join("");
             catBlocks.push(`
-              <div style="margin-top:8px;page-break-inside:avoid;">
-                <div style="font-weight:700;font-size:${isPrint ? "12px" : "0.84rem"};color:#1e3a8a;margin-bottom:5px;">📊 ตารางคะแนนแบ่งกลุ่ม — ${esc(tm.sport.category || grp.sportName)}</div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(${isPrint ? "230px" : "250px"},1fr));gap:8px;">${poolCards}</div>
+              <div class="daily-standings-cat-block">
+                <div class="daily-standings-cat-title">📊 ตารางคะแนนแบ่งกลุ่ม — ${esc(tm.sport.category || grp.sportName)}</div>
+                <div class="daily-standings-grid">${poolCards}</div>
               </div>`);
           }
           if (catBlocks.length) {
-            standingsHtml = `<div style="margin-top:8px;padding-top:6px;border-top:1px dashed #cbd5e1;">${catBlocks.join("")}</div>`;
+            standingsHtml = `<div class="daily-standings-wrap">${catBlocks.join("")}</div>`;
           }
         }
 
@@ -13463,7 +13525,11 @@ document.getElementById("shareQrBtn")?.addEventListener("click", () => {
   const nativeBtn = document.getElementById("shareQrNativeBtn");
   if (labelEl) labelEl.textContent = `สแกน QR Code เพื่อเปิด "${tabLabel}"`;
   if (urlInp) urlInp.value = shareUrl;
-  if (imgEl) imgEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(shareUrl)}`;
+  if (imgEl) {
+    imgEl.src =
+      generateQrSvgDataUrl(shareUrl, 260, 4) ||
+      `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(shareUrl)}`;
+  }
   if (nativeBtn) nativeBtn.classList.toggle("hidden", typeof navigator.share !== "function");
   document.getElementById("shareQrModal")?.classList.remove("hidden");
 });
@@ -13506,7 +13572,9 @@ document.getElementById("shareQrNativeBtn")?.addEventListener("click", async () 
 
 document.getElementById("shareQrPrintBtn")?.addEventListener("click", () => {
   const url = document.getElementById("shareQrUrlInput")?.value || getCurrentShareUrl();
-  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=10&data=${encodeURIComponent(url)}`;
+  const qrSrc =
+    generateQrSvgDataUrl(url, 420, 4) ||
+    `https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=10&data=${encodeURIComponent(url)}`;
   const tabLabel = TAB_SHARE_LABELS[state.activeTab || "live"] || "รายงานผลคะแนนสด";
   const win = window.open("", "_blank", "width=700,height=900");
   if (!win) return showToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Popup", "error");
@@ -14996,7 +15064,7 @@ window.runTournamentSimulation = (mode = "FULL") => {
           });
         });
         if (qualifiers.length >= 2) {
-          m.lanes = qualifiers.slice(0, 8).map((q, idx) => ({
+          m.lanes = qualifiers.slice(0, 10).map((q, idx) => ({
             lane: idx + 1,
             schoolId: q.schoolId,
             athleteName: q.athleteName,
@@ -15697,6 +15765,7 @@ function openTvBoard(autoSelectFirstNonEmpty = true) {
   }
 
   overlay.classList.remove("hidden");
+  document.documentElement.classList.add("tv-mode-active");
   document.body.classList.add("tv-mode-active");
   const pauseBtn = document.getElementById("tvPauseBtn");
   if (pauseBtn) pauseBtn.textContent = "⏸️";
@@ -15714,6 +15783,7 @@ function closeTvBoard() {
   const overlay = document.getElementById("tvBoardOverlay");
   tvState.open = false;
   if (overlay) overlay.classList.add("hidden");
+  document.documentElement.classList.remove("tv-mode-active");
   document.body.classList.remove("tv-mode-active");
   if (tvState.rafId) {
     cancelAnimationFrame(tvState.rafId);

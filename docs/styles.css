@@ -3561,20 +3561,26 @@ button:disabled {
     padding: 10px 14px;
   }
 
-  /* Notification Popover Full-Width */
+  /* Notification Popover — Bottom Sheet (never overlaps topbar or simulation banner) */
   .notif-popover {
     position: fixed;
-    top: 62px;
-    left: 12px;
-    right: 12px;
+    top: auto;
+    bottom: calc(var(--mobile-nav-h) + 8px);
+    left: 10px;
+    right: 10px;
     width: auto;
-    max-height: 70dvh;
+    max-height: 62dvh;
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.28);
   }
 
-  /* Safe-Area Anchored Floating Overlays */
+  /* Safe-Area Anchored Floating Overlays (right side, stacked above chat FAB) */
   .back-to-top-btn {
-    left: 12px;
-    bottom: calc(var(--mobile-nav-h) + 12px);
+    left: auto;
+    right: 12px;
+    bottom: calc(var(--mobile-nav-h) + 68px);
+    width: 40px;
+    height: 40px;
+    font-size: 1rem;
   }
 
   .staff-chat-fab {
@@ -3669,6 +3675,34 @@ button:disabled {
   .pill-tabs::-webkit-scrollbar,
   .segmented-track::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Wrap primary sub-tabs and date pills cleanly on mobile so no buttons clip horizontally */
+  #scheduleSubTabs,
+  #dailyRepPreviewModeTabs,
+  #liveDatePills,
+  #dateTabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 5px;
+    padding: 4px;
+  }
+
+  #scheduleSubTabs .pill-btn,
+  #dailyRepPreviewModeTabs .pill-btn {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 7px 10px;
+    font-size: 0.82rem;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  #liveDatePills .pill-btn,
+  #dateTabs .pill-btn {
+    flex: 0 1 auto;
+    padding: 6px 10px;
+    font-size: 0.78rem;
   }
 
   .mobile-explorer-toggle,
@@ -4233,6 +4267,60 @@ button:disabled {
     border-top: 2px dashed #94a3b8;
     padding-top: 12px;
   }
+
+  .daily-standings-wrap {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed #cbd5e1;
+  }
+
+  .daily-standings-cat-block {
+    margin-top: 8px;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .daily-standings-cat-title {
+    font-weight: 700;
+    font-size: 12px;
+    color: #1e3a8a !important;
+    margin-bottom: 5px;
+  }
+
+  .daily-standings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 8px;
+  }
+
+  .daily-standings-pool-card {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 6px 8px;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .daily-standings-pool-title {
+    font-weight: 700;
+    font-size: 11.5px;
+    margin-bottom: 4px;
+    color: #0f172a !important;
+  }
+
+  .daily-standings-table {
+    font-size: 10.5px !important;
+    margin: 0 !important;
+  }
+
+  .daily-standings-top2 td {
+    background: #f0fdf4 !important;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
 }
 
 /* ==================== BULK ATHLETE MULTI-SPORT PREVIEW ==================== */
@@ -4671,6 +4759,212 @@ button:disabled {
   background: rgba(15, 23, 42, 0.55);
 }
 
+/* Daily Report Group Standings (Theme-Aware & Tablet-Safe Grid) */
+.daily-standings-wrap {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.daily-standings-cat-block {
+  margin-top: 8px;
+  page-break-inside: avoid;
+}
+
+.daily-standings-cat-title {
+  font-weight: 700;
+  font-size: 0.86rem;
+  color: var(--primary, #1e3a8a);
+  margin-bottom: 6px;
+}
+
+.daily-standings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 10px;
+}
+
+.daily-standings-pool-card {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface-subtle, #f8fafc);
+  color: var(--text);
+  page-break-inside: avoid;
+}
+
+.daily-standings-pool-title {
+  font-weight: 700;
+  font-size: 0.82rem;
+  margin-bottom: 5px;
+  color: var(--text);
+}
+
+.daily-standings-table {
+  font-size: 0.76rem !important;
+  margin: 0 !important;
+}
+
+.daily-standings-top2 td {
+  background: rgba(16, 185, 129, 0.14);
+  font-weight: 600;
+}
+
+[data-theme="dark"] .daily-standings-cat-title {
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .daily-standings-pool-card {
+  background: rgba(15, 23, 42, 0.78);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: var(--text);
+}
+
+[data-theme="dark"] .daily-standings-pool-title {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .daily-standings-top2 td {
+  background: rgba(16, 185, 129, 0.22);
+  color: #d1fae5;
+}
+
+[data-theme="outdoor"] .daily-standings-pool-card {
+  background: #ffffff;
+  border: 2px solid #0f172a;
+}
+
+[data-theme="outdoor"] .daily-standings-top2 td {
+  background: #dcfce7;
+  color: #000000;
+}
+
+@media (max-width: 720px) {
+  .daily-standings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Theme-Aware Schedule / Standings / Bracket / Athlete Banners */
+.sched-sport-group-banner {
+  margin: 14px 0 8px;
+  padding: 8px 12px;
+  background: #eff6ff;
+  border-left: 4px solid var(--primary);
+  border-radius: 6px;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+[data-theme="dark"] .sched-sport-group-banner {
+  background: rgba(37, 99, 235, 0.2);
+  color: #dbeafe;
+  border-left-color: #60a5fa;
+}
+
+[data-theme="outdoor"] .sched-sport-group-banner {
+  background: #dbeafe;
+  color: #000000;
+  border-left: 5px solid #1d4ed8;
+}
+
+.tie-alert-resolved {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: -6px 0 14px;
+  font-size: 0.83rem;
+  color: #166534;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+[data-theme="dark"] .tie-alert-resolved {
+  background: rgba(22, 163, 74, 0.18);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #bbf7d0;
+}
+
+.tie-alert-pending {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: -6px 0 14px;
+  font-size: 0.84rem;
+  color: #92400e;
+}
+
+[data-theme="dark"] .tie-alert-pending {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+
+.standings-row-tied td {
+  background: #fffbeb;
+}
+
+[data-theme="dark"] .standings-row-tied td {
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.standings-tie-badge {
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.7rem;
+}
+
+[data-theme="dark"] .standings-tie-badge {
+  background: rgba(245, 158, 11, 0.28);
+  color: #fef3c7;
+}
+
+.athlete-sport-group-row td {
+  background: #eff6ff;
+  font-weight: 700;
+  color: #1e3a8a;
+  padding: 8px 12px;
+}
+
+[data-theme="dark"] .athlete-sport-group-row td {
+  background: rgba(37, 99, 235, 0.2);
+  color: #dbeafe;
+}
+
+.venue-live-chip {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
+[data-theme="dark"] .venue-live-chip {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.bracket-third-title {
+  color: #9a3412;
+}
+
+[data-theme="dark"] .bracket-third-title {
+  color: #fdba74;
+}
+
+.bracket-track-node .bracket-score-pill {
+  white-space: nowrap;
+  font-size: 0.76rem;
+}
+
 /* ==================== TV / BIG SCREEN BOARD MODE (?tv=1) ==================== */
 .tv-launch-btn {
   background: linear-gradient(135deg, #1d4ed8, #4338ca);
@@ -4685,8 +4979,9 @@ button:disabled {
   filter: brightness(1.08);
 }
 
+html.tv-mode-active,
 body.tv-mode-active {
-  overflow: hidden;
+  overflow: hidden !important;
 }
 
 .tv-board-overlay {
@@ -5044,6 +5339,9 @@ body.tv-mode-active {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
 }
 
@@ -5061,6 +5359,7 @@ body.tv-mode-active {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .tv-card-sport {
@@ -5070,6 +5369,8 @@ body.tv-mode-active {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1;
 }
 
 .tv-card-badge {
@@ -5121,6 +5422,7 @@ body.tv-mode-active {
   border-radius: 11px;
   background: var(--tv-surface-2);
   border: 1.5px solid transparent;
+  min-width: 0;
 }
 
 .tv-team-row.winner {
@@ -5140,6 +5442,7 @@ body.tv-mode-active {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 1;
 }
 
 .tv-team-name-text {
@@ -5388,13 +5691,85 @@ body.tv-mode-active {
 
 @media (max-width: 720px) {
   .tv-topbar {
-    padding: 10px 12px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .tv-brand {
+    width: 100%;
+    gap: 8px;
+  }
+  .tv-title {
+    white-space: normal;
+    font-size: 0.96rem;
+  }
+  .tv-slide-tabs {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 12px;
+    gap: 4px;
+    padding: 4px;
+  }
+  .tv-slide-tab {
+    font-size: 0.78rem;
+    padding: 5px 9px;
+    flex: 1 1 auto;
+    text-align: center;
+  }
+  .tv-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .tv-clock {
+    font-size: 0.88rem;
+    padding: 4px 8px;
+  }
+  .tv-select,
+  .tv-ctrl-btn {
+    height: 32px;
+    font-size: 0.76rem;
+    padding: 0 7px;
   }
   .tv-stage {
-    padding: 12px;
+    padding: 10px;
+  }
+  .tv-stage-title {
+    font-size: 1.15rem;
   }
   .tv-cards-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .tv-match-card {
+    padding: 10px 12px;
+    min-width: 0;
+    width: 100%;
+  }
+  .tv-team-row {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .tv-team-name {
+    font-size: 0.94rem;
+    gap: 5px;
+  }
+  .tv-win-tag {
+    font-size: 0.68rem;
+    padding: 2px 6px;
+  }
+  .tv-score-box {
+    min-width: 42px;
+    font-size: 1.25rem;
+    padding: 5px 8px;
+  }
+  .tv-track-row {
+    padding: 6px 8px;
+    font-size: 0.86rem;
+    gap: 6px;
+  }
+  .tv-medal-table-wrap {
+    overflow-x: auto;
   }
   .tv-ticker-url {
     display: none;
