@@ -681,11 +681,11 @@
         </div>
 
         <div id="school-sub-conflicts" class="school-subpanel hidden">
-          <div class="card" style="margin-bottom:14px;">
+          <div class="card">
             <div class="card-header" style="flex-wrap:wrap;gap:8px;">
               <div>
                 <h3>⚠️ แจ้งเตือนนักกีฬาแข่งซ้อน / เวลาใกล้กัน (เฉพาะโรงเรียนของคุณ)</h3>
-                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">ตรวจสอบอัตโนมัติจากรายชื่อนักกีฬาของโรงเรียน • ข้อมูลชื่อนักเรียนถูกซ่อนจากหน้าสาธารณะ 100%</p>
+                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">ใช้แจ้งเตือนล่วงหน้าเพื่อให้โรงเรียนวางแผนจัดตัวสำรอง • ข้อมูลชื่อนักเรียนถูกซ่อนจากหน้าสาธารณะ 100%</p>
               </div>
               <div id="schoolConflictSeverityTabs" class="pill-tabs" role="tablist">
                 <button type="button" class="pill-btn active" data-sev="ALL">ทั้งหมด</button>
@@ -693,15 +693,11 @@
                 <button type="button" class="pill-btn" data-sev="CLOSE">🟡 กระชั้นชิด (21–45 นาที)</button>
               </div>
             </div>
+            <div class="demo-hint" style="margin-bottom:12px;font-size:0.82rem;">
+              ℹ️ <strong>แนวทางหน้างาน:</strong> การสลับคิวหรือเลื่อนคู่แข่งขันต้องได้รับความยินยอมจาก<strong>ทีมคู่แข่งและกรรมการสนามร่วมกัน</strong> หากไม่ยินยอมจะยึดเวลาแข่งขันตามกำหนดเดิม กรุณาเตรียมตัวสำรองไว้ล่วงหน้า
+            </div>
             <div id="schoolConflictStatsBar" class="conflict-stats-bar"></div>
             <div id="schoolConflictList" class="conflict-card-list"></div>
-          </div>
-          <div class="card">
-            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
-              <h3>📩 สถานะคำขอสลับคิว / รอตัวที่ส่งไปยังกองกลาง</h3>
-              <span class="muted" style="font-size:0.78rem;">อัปเดตสถานะการอนุมัติจากกองกลางแบบเรียลไทม์</span>
-            </div>
-            <div id="schoolQueueRequestsList" class="conflict-card-list"></div>
           </div>
         </div>
 
@@ -1012,7 +1008,7 @@
             <button class="pill-btn" data-subtab="sports">🏅 ชนิดกีฬา</button>
             <button class="pill-btn" data-subtab="referees">🧑‍⚖️ กรรมการ</button>
             <button class="pill-btn" data-subtab="athletes">🏃 นักกีฬาทั้งหมด</button>
-            <button class="pill-btn" data-subtab="conflicts">⚠️ เด็กซ้อน &amp; คำขอรอตัว <span id="adminConflictTabBadge" class="conflict-tab-badge hidden">0</span></button>
+            <button class="pill-btn" data-subtab="conflicts">⚠️ แจ้งเตือนเด็กซ้อน <span id="adminConflictTabBadge" class="conflict-tab-badge hidden">0</span></button>
             <button class="pill-btn" data-subtab="coords">📞 ผู้ประสานงาน</button>
             <button class="pill-btn" data-subtab="cert">🏅 ตั้งค่าเกียรติบัตร</button>
             <button class="pill-btn" data-subtab="backup">🛡️ สำรองข้อมูล &amp; Log</button>
@@ -1593,29 +1589,13 @@
           </div>
         </div>
 
-        <!-- Admin Subtab: Athlete Conflicts & Queue Requests (Command Center) -->
+        <!-- Admin Subtab: Athlete Schedule Conflict Alerts (Command Center) -->
         <div id="admin-sub-conflicts" class="admin-subpanel">
-          <div class="card" style="margin-bottom:14px;">
-            <div class="card-header" style="flex-wrap:wrap;gap:8px;">
-              <div>
-                <h3>📩 คำขอสลับคิว / รอตัวนักกีฬาจากโรงเรียน</h3>
-                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">เมื่ออนุมัติ ระบบจะแจ้งหมายเหตุให้กรรมการสนามรับทราบโดยไม่เปิดเผยชื่อนักเรียนต่อหน้าสาธารณะ</p>
-              </div>
-              <select id="admQueueReqStatusFilter" class="select-input" style="width:auto;min-width:165px;">
-                <option value="PENDING">⏳ รอพิจารณา</option>
-                <option value="ALL">ทั้งหมด</option>
-                <option value="APPROVED">✅ อนุมัติแล้ว</option>
-                <option value="REJECTED">❌ ไม่อนุมัติ</option>
-              </select>
-            </div>
-            <div id="admQueueRequestsList" class="conflict-card-list"></div>
-          </div>
-
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap;gap:8px;">
               <div>
-                <h3>🔍 ภาพรวมนักกีฬาแข่งซ้อน / เวลาใกล้กันทุกโรงเรียน</h3>
-                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">ตรวจจับทั้งคู่ที่กำลังแข่ง LIVE, ชนตรง (0–20 นาที) และกระชั้นชิด (21–45 นาที)</p>
+                <h3>🔍 แจ้งเตือนนักกีฬาแข่งซ้อน / เวลาใกล้กันทุกโรงเรียน</h3>
+                <p class="muted" style="font-size:0.8rem;margin:2px 0 0;">ตรวจจับทั้งคู่ที่กำลังแข่ง LIVE, ชนตรง (0–20 นาที) และกระชั้นชิด (21–45 นาที) เพื่อแจ้งเตือนโรงเรียนล่วงหน้า</p>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
@@ -2653,7 +2633,7 @@
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=20261211h"></script>
+  <script type="module" src="./app.js?v=20261213a"></script>
 </body>
 
 </html>
