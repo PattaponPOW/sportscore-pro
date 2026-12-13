@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213b";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213c";
 
 // ==================== STATE ====================
 const state = {
@@ -71,6 +71,7 @@ const state = {
   adminImpersonatedSchoolId: null,
   staffChatLimit: 80,
   staffChatLoadingOlder: false,
+  dailySignoffs: {},
 };
 
 function rebuildLookupMaps() {
@@ -455,6 +456,16 @@ function startRealtimePublicListeners() {
     state.registrationLocked = snap.exists() ? !!snap.data().locked : false;
     updateRegistrationLockUI();
   }, onSnapErr("registration"));
+
+  onSnapshot(doc(db, "settings", "daily_signoffs"), (snap) => {
+    state.dailySignoffs = snap.exists() ? (snap.data().records || {}) : {};
+    scheduleTabRender(["live", "referee", "admin"]);
+    if (state.selectedMatchId) syncActiveRefConsole();
+    const dailyModal = document.getElementById("dailyReportModal");
+    if (dailyModal && !dailyModal.classList.contains("hidden")) {
+      renderDailyReportModalPreview();
+    }
+  }, onSnapErr("daily_signoffs"));
 
   onSnapshot(collection(db, "coordinators"), (snap) => {
     state.coordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1719,6 +1730,7 @@ function renderLiveTab() {
           return a.lane - b.lane;
         });
         const isFinal = (m.stage || "").includes("ชิงชนะเลิศ");
+        const trackSignoff = getMatchOfficialSignoff(m);
         return `
         <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
           <div class="match-top">
@@ -1727,7 +1739,10 @@ function renderLiveTab() {
               ${renderSportCategoryBadge(sp)}
               <span class="match-stage-pill">${esc(m.stage)}</span>
             </div>
-            ${statusBadge(m.status)}
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+              ${trackSignoff ? `<span class="signoff-official-badge" title="ยืนยันผลทางการโดย ${esc(trackSignoff.chairName || "ประธานชนิดกีฬา")}">✅ ยืนยันผลทางการ</span>` : ""}
+              ${statusBadge(m.status)}
+            </div>
           </div>
           <div class="track-public-lanes">
             ${sortedLanes
@@ -1814,6 +1829,7 @@ function renderLiveTab() {
               <span class="sep">:</span>
               <span class="score-num ${winB ? "is-win" : ""}">${m.scoreB ?? 0}</span>
             </div>`;
+      const teamSignoff = getMatchOfficialSignoff(m);
       return `
       <div id="match-card-${esc(m.id)}" class="match-card ${m.status === "LIVE" ? "is-live" : ""}">
         <div class="match-top">
@@ -1822,7 +1838,10 @@ function renderLiveTab() {
             ${renderSportCategoryBadge(sp)}
             <span class="match-stage-pill">${esc(m.stage)}</span>
           </div>
-          ${statusBadge(m.status)}
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+            ${teamSignoff ? `<span class="signoff-official-badge" title="ยืนยันผลทางการโดย ${esc(teamSignoff.chairName || "ประธานชนิดกีฬา")}">✅ ยืนยันผลทางการ</span>` : ""}
+            ${statusBadge(m.status)}
+          </div>
         </div>
         <div class="match-teams">
           <div class="match-team ${winA ? "winner is-winner" : ""} ${loseA ? "is-loser" : ""}">
@@ -4210,14 +4229,24 @@ function syncActiveRefConsole(matchObj) {
       const finSummary = isTrack
         ? `${esc(sp.name)} • ${esc(m.stage)}`
         : `${esc(teamLabel(m, "A"))} ${m.scoreA ?? 0} - ${m.scoreB ?? 0} ${esc(teamLabel(m, "B"))}`;
-      lockBanner.style.background = "#f0fdf4";
-      lockBanner.style.borderColor = "#86efac";
+      const signoffRec = getMatchOfficialSignoff(m);
+      const isAdminRole = state.userProfile?.role === "admin";
+      lockBanner.style.background = signoffRec ? "#dcfce7" : "#f0fdf4";
+      lockBanner.style.borderColor = signoffRec ? "#22c55e" : "#86efac";
       lockBanner.style.color = "#166534";
-      lockBanner.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <span>✅ <strong>รายการนี้จบการแข่งขันแล้วอย่างเป็นทางการ</strong> (${finSummary}) — ระบบล็อคคะแนนเรียบร้อย</span>
-          <button type="button" class="btn btn-warning btn-sm" onclick="unlockFinishedMatch()">🔓 ปลดล็อคเพื่อแก้ไขผลคะแนน</button>
-        </div>`;
+      lockBanner.innerHTML = signoffRec
+        ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span>🔒 <strong>ยืนยันผลอย่างเป็นทางการแล้ว</strong> (${finSummary}) • รับรองโดย: <strong>${esc(signoffRec.chairName || "ประธานชนิดกีฬา")}</strong></span>
+            ${
+              isAdminRole
+                ? `<button type="button" class="btn btn-warning btn-sm" onclick="unlockFinishedMatch()">🔓 แอดมินปลดล็อคแก้ไข</button>`
+                : `<span class="badge" style="background:#166534;color:#fff;">ล็อกโดยกองกลาง</span>`
+            }
+          </div>`
+        : `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span>✅ <strong>รายการนี้จบการแข่งขันแล้วอย่างเป็นทางการ</strong> (${finSummary}) — ระบบล็อคคะแนนเรียบร้อย</span>
+            <button type="button" class="btn btn-warning btn-sm" onclick="unlockFinishedMatch()">🔓 ปลดล็อคเพื่อแก้ไขผลคะแนน</button>
+          </div>`;
       lockBanner.classList.remove("hidden");
     } else {
       lockBanner.classList.add("hidden");
@@ -4491,11 +4520,21 @@ window.unlockFinishedMatch = async () => {
   if (!state.selectedMatchId) return;
   const m = state.matches.find((x) => x.id === state.selectedMatchId);
   if (!m) return;
+  const signoffRec = getMatchOfficialSignoff(m);
+  if (signoffRec && state.userProfile?.role !== "admin") {
+    return showToast(
+      `🔒 ผลการแข่งขันกีฬานี้ได้รับการยืนยันอย่างเป็นทางการโดย ${signoffRec.chairName || "ประธานชนิดกีฬา"} แล้ว — กรุณาแจ้งแอดมินปลดล็อคหากต้องการแก้ไข`,
+      "error"
+    );
+  }
   const curRef = getCurrentRefIdentity();
-  const matchDesc = `${teamLabel(m, "A")} พบ ${teamLabel(m, "B")}`;
+  const matchDesc = m.matchType === "TRACK" ? `${getSport(m.sportId).name} (${m.stage})` : `${teamLabel(m, "A")} พบ ${teamLabel(m, "B")}`;
+  const signoffWarn = signoffRec
+    ? `\n\n⚠️ หมายเหตุ: กีฬานี้ได้รับการยืนยันผลทางการโดย "${signoffRec.chairName || "ประธานชนิดกีฬา"}" แล้ว (คุณกำลังใช้สิทธิ์แอดมินปลดล็อค)`
+    : "";
   if (
     !confirm(
-      `🔓 ยืนยันปลดล็อคเพื่อแก้ไขผลคะแนน "${matchDesc}" ?\n\nระบบจะเปลี่ยนสถานะกลับเป็น "กำลังแข่ง (LIVE)" ชั่วคราวเพื่อให้แก้ไขคะแนนได้ และอย่าลืมกด "✅ ยืนยันจบการแข่งขัน" อีกครั้งเมื่อแก้ไขเสร็จครับ`
+      `🔓 ยืนยันปลดล็อคเพื่อแก้ไขผลคะแนน "${matchDesc}" ?${signoffWarn}\n\nระบบจะเปลี่ยนสถานะกลับเป็น "กำลังแข่ง (LIVE)" ชั่วคราวเพื่อให้แก้ไขคะแนนได้ และอย่าลืมกด "✅ ยืนยันจบการแข่งขัน" อีกครั้งเมื่อแก้ไขเสร็จครับ`
     )
   ) {
     return;
@@ -11712,9 +11751,13 @@ function renderDailyBoardHtml(data, isPrint = false) {
           }
         }
 
+        const grpSignoff = getDailySportSignoff(data.selectedDate, grp.sportName.startsWith("วิ่ง") ? "กรีฑา" : grp.sportName);
         return `
         <div class="pr-board-sport-block">
-          <div class="pr-board-sport-title">${esc(grp.icon)} ${esc(grp.sportName)} (${grp.teamMatches.length + grp.trackMatches.length} รายการ)</div>
+          <div class="pr-board-sport-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>${esc(grp.icon)} ${esc(grp.sportName)} (${grp.teamMatches.length + grp.trackMatches.length} รายการ)</span>
+            ${grpSignoff ? `<span style="background:#16a34a;color:#fff;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;">✅ ยืนยันผลทางการแล้ว (${esc(grpSignoff.chairName || "ประธานกีฬา")})</span>` : ""}
+          </div>
           <table class="pr-board-table">
             <thead>
               <tr>
@@ -11771,11 +11814,124 @@ function renderDailyBoardHtml(data, isPrint = false) {
   `;
 }
 
+function getSignoffSportGroupName(m, sp) {
+  const s = sp || getSport(m?.sportId);
+  const name = String(s?.name || "").trim();
+  if (m?.matchType === "TRACK" || name.startsWith("วิ่ง")) return "กรีฑา";
+  return name || "ไม่ระบุ";
+}
+
+function getDailySportSignoff(matchDate, sportGroupName) {
+  if (!matchDate || !sportGroupName) return null;
+  const key = `${String(matchDate).trim()}__${String(sportGroupName).trim()}`;
+  return state.dailySignoffs?.[key] || null;
+}
+
+function getMatchOfficialSignoff(m) {
+  if (!m || m.status !== "FINISHED") return null;
+  const grpName = getSignoffSportGroupName(m);
+  return getDailySportSignoff(m.matchDate, grpName);
+}
+
+function getDailySignoffSummaryForDate(dateStr) {
+  if (!dateStr) return [];
+  const dayMs = (state.matches || []).filter((m) => (m.matchDate || "").trim() === dateStr);
+  const map = new Map();
+  dayMs.forEach((m) => {
+    const sp = getSport(m.sportId);
+    const grpName = getSignoffSportGroupName(m, sp);
+    const icon = grpName === "กรีฑา" ? "🏃" : sp.icon || "🏅";
+    if (!map.has(grpName)) map.set(grpName, { sportName: grpName, icon, total: 0, finished: 0, live: 0 });
+    const row = map.get(grpName);
+    row.total += 1;
+    if (m.status === "FINISHED") row.finished += 1;
+    else if (m.status === "LIVE") row.live += 1;
+  });
+  return [...map.values()]
+    .sort((a, b) => a.sportName.localeCompare(b.sportName, "th"))
+    .map((r) => ({ ...r, signoff: getDailySportSignoff(dateStr, r.sportName) }));
+}
+
+window.confirmDailySportSignoff = async (dateStr, sportGroupName) => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้นที่กดยืนยันผลได้", "error");
+  if (state.simMode) return showToast("🧪 อยู่ในโหมดจำลอง — ไม่บันทึกลงฐานข้อมูลจริง", "info");
+  const rows = getDailySignoffSummaryForDate(dateStr);
+  const info = rows.find((r) => r.sportName === sportGroupName);
+  if (info && info.finished < info.total) {
+    const okUnfin = confirm(
+      `⚠️ ${sportGroupName} วันที่ ${formatFullThaiDate(dateStr)} แข่งจบแล้ว ${info.finished}/${info.total} คู่ (ยังไม่ครบทุกคู่)\n\nยืนยันที่จะกดรับรองผลคู่ที่จบแล้วของกีฬานี้เลยหรือไม่?`
+    );
+    if (!okUnfin) return;
+  }
+  const existing = getDailySportSignoff(dateStr, sportGroupName);
+  const chairName = prompt(
+    `✅ ยืนยันผลการแข่งขันอย่างเป็นทางการ\nชนิดกีฬา: ${sportGroupName}\nวันที่: ${formatFullThaiDate(dateStr)}\n\nกรุณาระบุชื่อประธานชนิดกีฬา (หรือผู้แทนที่ตรวจรับรอง):`,
+    existing?.chairName || ""
+  );
+  if (chairName === null) return;
+  const cleanChair = chairName.trim() || `ประธานชนิดกีฬา${sportGroupName}`;
+  const key = `${dateStr}__${sportGroupName}`;
+  const nextRecords = { ...(state.dailySignoffs || {}) };
+  nextRecords[key] = {
+    date: dateStr,
+    sportName: sportGroupName,
+    chairName: cleanChair,
+    confirmedBy: state.userProfile?.name || state.user?.email || "แอดมิน",
+    confirmedAtMs: Date.now(),
+    finishedCount: info?.finished ?? 0,
+    totalCount: info?.total ?? 0,
+  };
+  try {
+    await setDoc(doc(db, "settings", "daily_signoffs"), {
+      records: nextRecords,
+      updatedAt: serverTimestamp(),
+    });
+    logAuditEvent("CONFIRM_SPORT_SIGNOFF", "settings", "daily_signoffs", `ยืนยันผล ${sportGroupName} (${dateStr}) โดย ${cleanChair}`);
+    showToast(`✅ ยืนยันผล ${sportGroupName} (${formatShortThaiDate(dateStr)}) เรียบร้อย!`, "success");
+  } catch (err) {
+    showToast("ยืนยันผลไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
+window.revokeDailySportSignoff = async (dateStr, sportGroupName) => {
+  if (state.userProfile?.role !== "admin") return showToast("เฉพาะแอดมินเท่านั้น", "error");
+  if (state.simMode) return showToast("🧪 อยู่ในโหมดจำลอง — ไม่บันทึกลงฐานข้อมูลจริง", "info");
+  if (!confirm(`🔓 ยืนยันยกเลิกการรับรองผล "${sportGroupName}" วันที่ ${formatFullThaiDate(dateStr)}?\n\nกรรมการจะสามารถปลดล็อกแก้ไขผลคะแนนของกีฬานี้ในวันดังกล่าวได้อีกครั้ง`)) {
+    return;
+  }
+  const key = `${dateStr}__${sportGroupName}`;
+  const nextRecords = { ...(state.dailySignoffs || {}) };
+  delete nextRecords[key];
+  try {
+    await setDoc(doc(db, "settings", "daily_signoffs"), {
+      records: nextRecords,
+      updatedAt: serverTimestamp(),
+    });
+    logAuditEvent("REVOKE_SPORT_SIGNOFF", "settings", "daily_signoffs", `ยกเลิกยืนยันผล ${sportGroupName} (${dateStr})`);
+    showToast(`🔓 ยกเลิกการยืนยันผล ${sportGroupName} เรียบร้อย`, "info");
+  } catch (err) {
+    showToast("ยกเลิกไม่สำเร็จ: " + err.message, "error");
+  }
+};
+
 function renderDailyOfficialHtml(data) {
   const cfg = state.certConfig || {};
   const ev = cfg.event_name || "การแข่งขันกีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล";
-  const sg = cfg.signer_name || "ประธานคณะกรรมการจัดการแข่งขัน";
+  const sg = cfg.signer_name || "ประธานศูนย์เครือข่ายการศึกษาอำเภอภักดีชุมพล";
   const dateThai = formatFullThaiDate(data.selectedDate);
+
+  const selectedSignoffGroup =
+    data.sportFilter === "ALL" ? null : data.sportFilter.startsWith("วิ่ง") ? "กรีฑา" : data.sportFilter;
+  const activeSignoff = selectedSignoffGroup ? getDailySportSignoff(data.selectedDate, selectedSignoffGroup) : null;
+  const dateSignoffList = getDailySignoffSummaryForDate(data.selectedDate).filter((r) => r.signoff);
+  const chairSigName = activeSignoff?.chairName
+    ? activeSignoff.chairName
+    : dateSignoffList.length === 1 && data.sportFilter === "ALL"
+      ? dateSignoffList[0].signoff.chairName
+      : "...............................................";
+  const chairSigRole = selectedSignoffGroup
+    ? `ประธานชนิดกีฬา${selectedSignoffGroup} (ผู้ตรวจสอบและยืนยันผล)`
+    : "ประธานชนิดกีฬา (ผู้ตรวจสอบและยืนยันผล)";
 
   const rowsHtml = data.reportMatches.length
     ? data.reportMatches
@@ -11826,11 +11982,27 @@ function renderDailyOfficialHtml(data) {
       </table>`
     : "";
 
+  const confirmedSummaryHtml =
+    dateSignoffList.length > 0
+      ? `<div style="margin-top:14px;padding:8px 12px;border:1px solid #22c55e;background:#f0fdf4;border-radius:6px;font-size:12px;">
+          <strong>✅ รายการที่ผ่านการตรวจสอบและยืนยันผลแล้ว (${dateSignoffList.length} ชนิดกีฬา):</strong>
+          ${dateSignoffList
+            .map((r) => {
+              const dt = r.signoff.confirmedAtMs
+                ? new Date(r.signoff.confirmedAtMs).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })
+                : "";
+              return `${esc(r.sportName)} (โดย ${esc(r.signoff.chairName)}${dt ? ` เวลา ${dt} น.` : ""})`;
+            })
+            .join(" • ")}
+        </div>`
+      : "";
+
   return `
     <div style="text-align:center;margin-bottom:14px;">
       <h2 style="margin:0;">รายงานผลการแข่งขันประจำวันอย่างเป็นทางการ</h2>
       <p style="margin:4px 0;">${esc(ev)}</p>
-      <p style="margin:0;font-size:12px;">ประจำวันที่ ${esc(dateThai)} • แข่งจบแล้ว ${data.counts.finished}/${data.counts.total} คู่ • พิมพ์เมื่อ ${new Date().toLocaleDateString("th-TH")}</p>
+      <p style="margin:0;font-size:12px;">ประจำวันที่ ${esc(dateThai)} • ${data.sportFilter === "ALL" ? "ทุกชนิดกีฬา" : `ชนิดกีฬา: ${esc(data.sportFilter)}`} • แข่งจบแล้ว ${data.counts.finished}/${data.counts.total} คู่ • พิมพ์เมื่อ ${new Date().toLocaleDateString("th-TH")}</p>
+      ${activeSignoff ? `<div style="display:inline-block;margin-top:6px;padding:3px 12px;border:1.5px solid #16a34a;border-radius:999px;font-size:12px;font-weight:700;color:#166534;">✅ ยืนยันผลการแข่งขันอย่างเป็นทางการแล้ว โดย ${esc(activeSignoff.chairName)}</div>` : ""}
     </div>
     <h3>1. รายละเอียดผลการแข่งขัน (${data.reportMatches.length} รายการ)</h3>
     <table>
@@ -11838,14 +12010,22 @@ function renderDailyOfficialHtml(data) {
       <tbody>${rowsHtml}</tbody>
     </table>
     ${medalSectionHtml}
-    <div style="margin-top:34px;display:flex;justify-content:space-around;text-align:center;">
+    ${confirmedSummaryHtml}
+    <div style="margin-top:34px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;text-align:center;font-size:12px;page-break-inside:avoid;">
       <div>
-        <p>ลงชื่อ.......................................................</p>
-        <p>(ผู้รายงานผลประจำวัน / ฝ่ายประมวลผล)</p>
+        <p style="margin:0 0 26px;">ลงชื่อ...................................................</p>
+        <p style="margin:0;">(...............................................)</p>
+        <p style="margin:3px 0 0;">กรรมการผู้บันทึกผล / ฝ่ายประมวลผล</p>
       </div>
       <div>
-        <p>ลงชื่อ.......................................................</p>
-        <p>(${esc(sg)})</p>
+        <p style="margin:0 0 26px;">ลงชื่อ...................................................</p>
+        <p style="margin:0;">(${esc(chairSigName)})</p>
+        <p style="margin:3px 0 0;">${esc(chairSigRole)}</p>
+      </div>
+      <div>
+        <p style="margin:0 0 26px;">ลงชื่อ...................................................</p>
+        <p style="margin:0;">(${esc(sg)})</p>
+        <p style="margin:3px 0 0;">ประธานศูนย์เครือข่ายฯ (ผู้อนุมัติ)</p>
       </div>
     </div>
   `;
@@ -12014,6 +12194,58 @@ function renderDailyReportModalPreview() {
       ${data.counts.upcoming ? `<span class="bulk-ath-pill bulk-ath-pill-dup">⏳ รอแข่ง ${data.counts.upcoming} คู่</span>` : ""}
       <span class="badge badge-info">🏅 แสดง ${data.sportGroups.length} ชนิดกีฬา</span>
     `;
+  }
+
+  const signoffEl = document.getElementById("dailyRepSignoffBox");
+  if (signoffEl) {
+    const isAdmin = state.userProfile?.role === "admin";
+    const summaryRows = getDailySignoffSummaryForDate(data.selectedDate);
+    const confirmedRows = summaryRows.filter((r) => r.signoff);
+    if (isAdmin && summaryRows.length) {
+      signoffEl.innerHTML = `
+        <div class="daily-signoff-header">
+          <strong>✅ ยืนยันผลการแข่งขันรายวันโดยประธานชนิดกีฬา (${esc(formatShortThaiDate(data.selectedDate))}) — ยืนยันแล้ว ${confirmedRows.length}/${summaryRows.length} กีฬา</strong>
+          <span class="muted" style="font-size:0.75rem;">เฉพาะแอดมินกดยืนยัน/ปลดล็อก • ล็อกคะแนนไม่ให้กรรมการทั่วไปแก้ย้อนหลัง</span>
+        </div>
+        <div class="daily-signoff-grid">
+          ${summaryRows
+            .map((r) => {
+              const s = r.signoff;
+              const dtStr = s?.confirmedAtMs
+                ? new Date(s.confirmedAtMs).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })
+                : "";
+              return `
+                <div class="daily-signoff-item ${s ? "is-confirmed" : ""}">
+                  <div style="min-width:0;">
+                    <div style="font-weight:700;">${esc(r.icon)} ${esc(r.sportName)} <span class="muted" style="font-weight:500;">(จบ ${r.finished}/${r.total})</span></div>
+                    ${
+                      s
+                        ? `<div style="font-size:0.74rem;color:#166534;">✅ ยืนยันโดย: ${esc(s.chairName)}${dtStr ? ` (${dtStr} น.)` : ""}</div>`
+                        : `<div class="muted" style="font-size:0.74rem;">⏳ รอประธานชนิดกีฬาตรวจยืนยัน</div>`
+                    }
+                  </div>
+                  <div style="display:flex;gap:4px;flex-shrink:0;">
+                    ${
+                      s
+                        ? `<button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.74rem;" onclick="revokeDailySportSignoff('${esc(data.selectedDate)}', '${esc(r.sportName)}')">🔓 ยกเลิก</button>`
+                        : `<button type="button" class="btn btn-success btn-sm" style="padding:3px 9px;font-size:0.74rem;" onclick="confirmDailySportSignoff('${esc(data.selectedDate)}', '${esc(r.sportName)}')">✅ ยืนยันผล</button>`
+                    }
+                  </div>
+                </div>`;
+            })
+            .join("")}
+        </div>`;
+      signoffEl.classList.remove("hidden");
+    } else if (confirmedRows.length) {
+      signoffEl.innerHTML = `
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong>✅ ยืนยันผลอย่างเป็นทางการแล้ว (${esc(formatShortThaiDate(data.selectedDate))}):</strong>
+          ${confirmedRows.map((r) => `<span class="signoff-official-badge">${esc(r.icon)} ${esc(r.sportName)} (${esc(r.signoff.chairName)})</span>`).join("")}
+        </div>`;
+      signoffEl.classList.remove("hidden");
+    } else {
+      signoffEl.classList.add("hidden");
+    }
   }
 
   if (dailyRepPreviewMode === "line") {

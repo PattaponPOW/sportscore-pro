@@ -5554,6 +5554,86 @@ body.tv-mode-active {
   }
 }
 
+/* ==================== DAILY SPORT CHAIR SIGN-OFF BOX ==================== */
+.daily-signoff-box {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #86efac;
+  background: #f0fdf4;
+  font-size: 0.82rem;
+}
+
+.daily-signoff-box.hidden {
+  display: none !important;
+}
+
+.daily-signoff-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.daily-signoff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.daily-signoff-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+}
+
+.daily-signoff-item.is-confirmed {
+  border-color: #22c55e;
+  background: #dcfce7;
+}
+
+.signoff-official-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  border: 1px solid #22c55e;
+  color: #166534;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .daily-signoff-box {
+  background: rgba(20, 83, 45, 0.25);
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
+[data-theme="dark"] .daily-signoff-item {
+  background: rgba(15, 23, 42, 0.75);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+[data-theme="dark"] .daily-signoff-item.is-confirmed {
+  background: rgba(22, 101, 52, 0.45);
+  border-color: rgba(74, 222, 128, 0.6);
+}
+
+[data-theme="dark"] .signoff-official-badge {
+  background: rgba(22, 101, 52, 0.55);
+  color: #86efac;
+  border-color: #22c55e;
+}
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,
