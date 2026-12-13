@@ -42,7 +42,7 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213c";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213d";
 
 // ==================== STATE ====================
 const state = {
@@ -15809,6 +15809,14 @@ try {
     if (["dark", "light", "outdoor"].includes(tvTheme)) tvState.theme = tvTheme;
   }
 } catch (_) {}
+
+document.addEventListener("click", (e) => {
+  document.querySelectorAll("details.adm-action-menu[open]").forEach((det) => {
+    if (!det.contains(e.target) || e.target.closest(".adm-action-menu-panel button")) {
+      det.removeAttribute("open");
+    }
+  });
+});
 
 // ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
 initGlobalModalA11y([

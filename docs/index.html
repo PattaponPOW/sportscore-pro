@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261213c" />
+  <link rel="stylesheet" href="./styles.css?v=20261213d" />
 </head>
 
 <body>
@@ -1223,17 +1223,29 @@
             <div class="card">
               <div class="card-header" style="flex-wrap:wrap;gap:8px;">
                 <h3>📋 รายการแข่งขันทั้งหมด <span id="admMatchCountLabel" class="muted" style="font-size:0.82rem;font-weight:500;"></span></h3>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-success btn-sm" id="admBulkImportScheduleBtn" style="background:linear-gradient(135deg,#059669,#047857);">📥 นำเข้าตารางแข่ง (สูจิบัตร / Excel)</button>
-                  <button type="button" class="btn btn-primary btn-sm" id="admStartSimModeBtn" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);" title="จำลองผลแข่งทั้งทัวร์นาเมนต์ในเครื่อง (ไม่บันทึกจริง)">🧪 โหมดจำลองแข่ง (Dry Run)</button>
-                  <button type="button" class="btn btn-warning btn-sm" id="admAutoFillKnockoutBtn">⚡ ดึงทีมเข้ารอบไขว้สาย</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="admCloneScheduleBtn">📋 โคลนตารางกีฬาทีม</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="admCleanupOrphanBtn" title="ลบคู่แข่ง/นักกีฬาที่ชนิดกีฬาถูกลบไปแล้ว">🧹 ล้างรายการกีฬาถูกลบ</button>
-                  <button type="button" class="btn btn-primary btn-sm" id="admAutoCreateTrackFinalBtn" style="background:linear-gradient(135deg,#0284c7,#0369a1);">🏃‍♂️ สร้างรอบชิงฯ กรีฑาอัตโนมัติ</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 CSV</button>
+                <div class="adm-match-toolbar">
                   <button type="button" class="btn btn-primary btn-sm" id="admDailyReportBtn" style="background:linear-gradient(135deg,#0f766e,#0d9488);">📰 สรุปผลประจำวัน</button>
-                  <button type="button" class="btn btn-success btn-sm" id="admExportExcelBtn">📊 รายงาน Excel</button>
-                  <button type="button" class="btn btn-primary btn-sm" id="admPrintReportBtn">🖨️ พิมพ์สรุปผล</button>
+                  <button type="button" class="btn btn-warning btn-sm" id="admAutoFillKnockoutBtn">⚡ ดึงทีมเข้ารอบไขว้สาย</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="admAutoCreateTrackFinalBtn" style="background:linear-gradient(135deg,#0284c7,#0369a1);">🏃‍♂️ สร้างรอบชิงฯ กรีฑาอัตโนมัติ</button>
+
+                  <details class="adm-action-menu">
+                    <summary class="btn btn-outline btn-sm">📊 พิมพ์ &amp; ส่งออก ▾</summary>
+                    <div class="adm-action-menu-panel">
+                      <button type="button" class="btn btn-success btn-sm" id="admExportExcelBtn">📊 รายงาน Excel</button>
+                      <button type="button" class="btn btn-primary btn-sm" id="admPrintReportBtn">🖨️ พิมพ์สรุปผล (ทั้งทัวร์นาเมนต์)</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="exportMatchesCsvBtn">📥 ส่งออก CSV</button>
+                    </div>
+                  </details>
+
+                  <details class="adm-action-menu">
+                    <summary class="btn btn-outline btn-sm">⚙️ เครื่องมือระบบ ▾</summary>
+                    <div class="adm-action-menu-panel">
+                      <button type="button" class="btn btn-success btn-sm" id="admBulkImportScheduleBtn" style="background:linear-gradient(135deg,#059669,#047857);">📥 นำเข้าตารางแข่ง (สูจิบัตร / Excel)</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="admCloneScheduleBtn">📋 โคลนตารางกีฬาทีม</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="admCleanupOrphanBtn" title="ลบคู่แข่ง/นักกีฬาที่ชนิดกีฬาถูกลบไปแล้ว">🧹 ล้างรายการกีฬาถูกลบ</button>
+                      <button type="button" class="btn btn-primary btn-sm" id="admStartSimModeBtn" style="background:linear-gradient(135deg,#7c3aed,#5b21b6);" title="จำลองผลแข่งทั้งทัวร์นาเมนต์ในเครื่อง (ไม่บันทึกจริง)">🧪 โหมดจำลองแข่ง (Dry Run)</button>
+                    </div>
+                  </details>
                 </div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
@@ -2634,7 +2646,7 @@
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=20261213c"></script>
+  <script type="module" src="./app.js?v=20261213d"></script>
 </body>
 
 </html>

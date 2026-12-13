@@ -5634,6 +5634,62 @@ body.tv-mode-active {
   border-color: #22c55e;
 }
 
+/* ==================== ADMIN MATCH TOOLBAR DROPDOWN MENUS ==================== */
+.adm-match-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.adm-action-menu {
+  position: relative;
+}
+
+.adm-action-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.adm-action-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.adm-action-menu[open] > summary {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.adm-action-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 240px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface, #ffffff);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-action-menu-panel .btn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  .adm-action-menu-panel {
+    left: 0;
+    right: auto;
+  }
+}
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,
