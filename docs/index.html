@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214a" />
+  <link rel="stylesheet" href="./styles.css?v=20261214b" />
 </head>
 
 <body>
@@ -432,6 +432,7 @@
             <strong id="refNameDisplay"></strong>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-primary btn-sm" id="refPrintCheckinBtn" title="พิมพ์ใบรายงานตัวนักกีฬา / ใบ Call Room กรีฑา">🖨️ ใบรายงานตัว</button>
             <button type="button" class="btn btn-outline btn-sm" id="refOutdoorThemeBtn" title="สลับโหมดกลางแดดจัด (ตัวอักษรคมชัดพิเศษ)">☀️ โหมดกลางแดด</button>
             <button type="button" class="btn btn-outline btn-sm" id="refWakeLockBtn" title="ป้องกันหน้าจอมือถือดับระหว่างตัดสิน">🔆 เปิดกันจอดับ</button>
             <button type="button" class="btn btn-outline btn-sm ref-focus-btn" id="refFocusModeBtn" title="ขยายแผงคะแนนเต็มจอ">⛶ เต็มจอ</button>
@@ -785,6 +786,19 @@
                   <input type="text" id="athPosition" class="text-input" placeholder="เช่น กองหน้า / ตัวตบ" />
                 </div>
               </div>
+              <div class="form-group">
+                <label>รูปถ่ายติดบัตร 1 นิ้ว <span class="muted" style="font-size:0.78rem;">(ไม่บังคับ — ถ้าไม่อัป ระบบเว้นกรอบติดรูปให้)</span></label>
+                <div class="ath-photo-upload-row">
+                  <div id="athPhotoPreviewBox" class="ath-photo-thumb-preview">ไม่มีรูป</div>
+                  <div class="ath-photo-upload-actions">
+                    <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                      📷 เลือกรูปถ่าย
+                      <input type="file" id="athPhotoFile" accept="image/*" style="display:none;" />
+                    </label>
+                    <button type="button" id="athPhotoClearBtn" class="btn btn-outline btn-sm hidden">✕ ลบรูป</button>
+                  </div>
+                </div>
+              </div>
               <button type="submit" class="btn btn-primary full-width">บันทึกรายชื่อนักกีฬา</button>
             </form>
 
@@ -845,6 +859,7 @@
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap;gap:8px;">
               <h3>📋 รายชื่อนักกีฬาของโรงเรียน (<span id="ownAthleteCount">0</span> คน)</h3>
+              <button type="button" class="btn btn-primary btn-sm" id="schPrintCheckinBtn">🖨️ พิมพ์ใบรายงานตัว (A4)</button>
               <div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">
                 <input type="text" id="ownAthSearch" class="text-input" placeholder="🔍 ค้นหาชื่อนักกีฬา..." style="flex:1;min-width:160px;" />
                 <select id="ownAthSportFilter" class="select-input" style="flex:1;min-width:180px;">
@@ -1579,6 +1594,7 @@
                   <option value="ALL">ทุกชนิดกีฬา</option>
                 </select>
                 <button type="button" class="btn btn-outline btn-sm" id="admExportAthletesBtn">📤 Export CSV</button>
+                <button type="button" class="btn btn-primary btn-sm" id="admPrintCheckinBtn">🖨️ พิมพ์ใบรายงานตัว (A4)</button>
               </div>
             </div>
             <div class="table-wrap">
@@ -2361,6 +2377,19 @@
             <input type="text" id="editAthPosition" class="text-input" placeholder="เช่น กองหน้า, ตัวตบ" />
           </div>
         </div>
+        <div class="form-group">
+          <label>รูปถ่ายติดบัตร 1 นิ้ว <span class="muted" style="font-size:0.78rem;">(ไม่บังคับ)</span></label>
+          <div class="ath-photo-upload-row">
+            <div id="editAthPhotoPreviewBox" class="ath-photo-thumb-preview">ไม่มีรูป</div>
+            <div class="ath-photo-upload-actions">
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                📷 เลือก/เปลี่ยนรูป
+                <input type="file" id="editAthPhotoFile" accept="image/*" style="display:none;" />
+              </label>
+              <button type="button" id="editAthPhotoClearBtn" class="btn btn-outline btn-sm hidden">✕ ลบรูป</button>
+            </div>
+          </div>
+        </div>
         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">
           <button type="button" class="btn btn-outline" id="editAthCancelBtn">ยกเลิก</button>
           <button type="submit" class="btn btn-primary">💾 บันทึกการแก้ไข</button>
@@ -2646,7 +2675,92 @@
     </footer>
   </div>
 
-  <script type="module" src="./app.js?v=20261214a"></script>
+  <div id="athleteCheckinPrintModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="พิมพ์ใบรายงานตัวนักกีฬา (A4)">
+    <div class="card modal-dialog modal-lg modal-flex-shell checkin-modal-shell">
+      <div class="modal-header">
+        <h3>🖨️ พิมพ์ใบรายงานตัวนักกีฬา (A4 มาตรฐาน 1:1)</h3>
+        <button type="button" class="modal-close-btn" id="checkinModalCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div class="checkin-controls-panel">
+        <div class="checkin-controls-grid">
+          <div class="form-group">
+            <label for="checkinDataMode">รูปแบบข้อมูล</label>
+            <select id="checkinDataMode" class="select-input">
+              <option value="hybrid">ดึงรายชื่อ + รูปในระบบ (ถ้าไม่มีรูปจะเว้นกรอบ 1 นิ้วให้)</option>
+              <option value="names_only">ดึงรายชื่ออย่างเดียว (เว้นกรอบติดรูป 1 นิ้วข้างนอกทุกช่อง)</option>
+              <option value="blank">แบบฟอร์มเปล่าเขียนด้วยมือ (โหลดหัวข้อจากตารางแข่งได้)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="checkinSportSelect">ชนิดกีฬา / รุ่น</label>
+            <select id="checkinSportSelect" class="select-input"></select>
+          </div>
+          <div class="form-group">
+            <label for="checkinSchoolSelect">โรงเรียน</label>
+            <select id="checkinSchoolSelect" class="select-input"></select>
+          </div>
+          <div class="form-group">
+            <label for="checkinMatchSelect">โหลดจากตารางจัดการแข่ง <span class="muted" style="font-size:0.75rem;">(ไม่บังคับ)</span></label>
+            <select id="checkinMatchSelect" class="select-input">
+              <option value="">-- ใช้ข้อมูลกีฬา / โรงเรียนด้านซ้าย --</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="checkinFontSelect">ฟอนต์เอกสาร</label>
+            <select id="checkinFontSelect" class="select-input">
+              <option value="Sarabun">Sarabun (สารบรรณ — มาตรฐานราชการ)</option>
+              <option value="Prompt">Prompt (อ่านง่าย ทันสมัย)</option>
+              <option value="Kanit">Kanit (คมชัด หัวข้อเด่น)</option>
+              <option value="Noto Serif Thai">Noto Serif Thai (ทรงราชการคลาสสิก)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="checkinSlotCount">จำนวนช่องในใบ (โควต้า)</label>
+            <input type="number" id="checkinSlotCount" class="text-input" min="1" max="30" value="15" />
+          </div>
+        </div>
+        <details class="checkin-custom-details">
+          <summary>✏️ ปรับแก้ข้อความหัวกระดาษ / ชื่อครูผู้ฝึกสอน / ผู้อำนวยการก่อนพิมพ์</summary>
+          <div class="checkin-controls-grid" style="margin-top:8px;">
+            <div class="form-group" style="grid-column:1 / -1;">
+              <label for="checkinEventTitleInput">ชื่อรายการแข่งขัน (บรรทัดใต้ชื่อโรงเรียน)</label>
+              <input type="text" id="checkinEventTitleInput" class="text-input" />
+            </div>
+            <div class="form-group">
+              <label for="checkinCoachTextInput">ครูผู้ฝึกสอน / เบอร์โทร</label>
+              <input type="text" id="checkinCoachTextInput" class="text-input" placeholder="เช่น ครูสมชาย ใจดี (โทร. 08x-xxx-xxxx)" />
+            </div>
+            <div class="form-group">
+              <label for="checkinRoundVenueInput">รายละเอียดสาย / สนาม / วันเวลา</label>
+              <input type="text" id="checkinRoundVenueInput" class="text-input" placeholder="ดึงจากตารางแข่งอัตโนมัติหรือพิมพ์เพิ่ม" />
+            </div>
+            <div class="form-group" style="grid-column:1 / -1;">
+              <label for="checkinInstructionInput">คำชี้แจงบนแบบฟอร์ม</label>
+              <input type="text" id="checkinInstructionInput" class="text-input" />
+            </div>
+            <div class="form-group">
+              <label for="checkinLeftRoleInput">ตำแหน่งผู้ลงนามซ้าย</label>
+              <input type="text" id="checkinLeftRoleInput" class="text-input" />
+            </div>
+            <div class="form-group">
+              <label for="checkinRightRoleInput">ตำแหน่งผู้ลงนามขวา</label>
+              <input type="text" id="checkinRightRoleInput" class="text-input" />
+            </div>
+          </div>
+        </details>
+      </div>
+      <div class="checkin-actions-bar">
+        <div id="checkinSummaryHint" class="muted" style="font-size:0.82rem;"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="checkinDownloadDocBtn">📝 ดาวน์โหลด Word (.doc)</button>
+          <button type="button" class="btn btn-primary btn-sm" id="checkinPrintBtn">🖨️ สั่งพิมพ์ / บันทึก PDF (A4)</button>
+        </div>
+      </div>
+      <div id="checkinPreviewArea" class="checkin-preview-area"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261214b"></script>
 </body>
 
 </html>

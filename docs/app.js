@@ -5556,7 +5556,7 @@ function renderOwnAthletes() {
         return `
         <tr>
           <td><span class="muted" style="font-size:0.8rem;">${esc(sp.icon)} ${esc(sp.name)}</span></td>
-          <td><strong>${esc(a.fullName)}</strong>${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}
+          <td><strong>${esc(a.fullName)}</strong>${a.photoData ? ` <span class="badge" style="font-size:0.7rem;padding:1px 5px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;" title="มีรูปถ่ายในระบบแล้ว">📷 มีรูป</span>` : ""}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}
             ${
               regSports.size > 1
                 ? `<span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.76rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
@@ -5753,6 +5753,14 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
     }
   }
   try {
+    const athPhotoData = document.getElementById("athPhotoFile")?.dataset.photoData || "";
+    const samePersonPhoto = athPhotoData || (
+      (state.allAthletes || state.ownAthletes || []).find((x) =>
+        x.schoolId === targetSchoolId
+        && normalizeAthleteNameKey(x.fullName) === normalizeAthleteNameKey(document.getElementById("athName").value.trim())
+        && x.photoData
+      )?.photoData || ""
+    );
     await addDoc(collection(db, "athletes"), {
       schoolId: targetSchoolId,
       sportId: keepSport,
@@ -5761,9 +5769,11 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
       grade: keepGrade.trim(),
       jerseyNo: document.getElementById("athJersey").value.trim(),
       position: document.getElementById("athPosition").value.trim(),
+      ...(samePersonPhoto ? { photoData: samePersonPhoto } : {}),
       createdAt: serverTimestamp(),
     });
     e.target.reset();
+    resetAthPhotoInput("athPhotoFile", "athPhotoPreviewBox", "athPhotoClearBtn");
     populateAthSportOptions();
     if (keepSport && document.getElementById("athSport")) document.getElementById("athSport").value = keepSport;
     updateAthSelectedSportDisplay(true);
@@ -6899,7 +6909,7 @@ function renderAdminAthletesTable() {
       <tr>
         <td><strong>${esc(sc ? sc.shortName : a.schoolId)}</strong></td>
         <td>${esc(sp.name)} (${esc(sp.category)})</td>
-        <td>${esc(a.fullName)}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}${
+        <td>${esc(a.fullName)}${a.photoData ? ` <span class="badge" style="font-size:0.7rem;padding:1px 5px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;" title="มีรูปถ่ายในระบบแล้ว">📷 มีรูป</span>` : ""}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}${
           regSports.size > 1
             ? ` <span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.75rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
             : ""
@@ -6963,6 +6973,7 @@ window.openEditAthleteModal = (id) => {
   gradeSel.value = gVal;
   document.getElementById("editAthJersey").value = a.jerseyNo || "";
   document.getElementById("editAthPosition").value = a.position || "";
+  setAthPhotoInputValue("editAthPhotoFile", "editAthPhotoPreviewBox", "editAthPhotoClearBtn", a.photoData || "");
 
   document.getElementById("editAthleteModal").classList.remove("hidden");
 };
@@ -7038,6 +7049,7 @@ document.getElementById("editAthleteForm")?.addEventListener("submit", async (e)
       return showToast(`เพศนักกีฬา (${gender}) ไม่ตรงกับชนิดกีฬาที่เลือก (${sportObj.category})`, "error");
     }
   }
+  const editPhotoInput = document.getElementById("editAthPhotoFile");
   const payload = {
     sportId,
     fullName: document.getElementById("editAthName").value.trim(),
@@ -7045,6 +7057,7 @@ document.getElementById("editAthleteForm")?.addEventListener("submit", async (e)
     grade: document.getElementById("editAthGrade").value.trim(),
     jerseyNo: document.getElementById("editAthJersey").value.trim(),
     position: document.getElementById("editAthPosition").value.trim(),
+    photoData: editPhotoInput ? (editPhotoInput.dataset.photoData || "") : "",
   };
   if (isAdmin) {
     const newSchoolId = document.getElementById("editAthSchool").value;
@@ -8899,6 +8912,8 @@ window.addEventListener("afterprint", () => {
   document.title = DEFAULT_DOC_TITLE;
   document.body.classList.remove("batch-printing");
   document.body.classList.remove("printing-official-report");
+  document.body.classList.remove("printing-checkin-report");
+  document.getElementById("checkinPrintPageStyle")?.remove();
 });
 
 window.updateAdminRefCertSelectedCount = () => {
@@ -15922,6 +15937,624 @@ document.addEventListener("click", (e) => {
   });
 });
 
+// ==================== ATHLETE PHOTO UPLOAD & 1:1 A4 CHECK-IN SHEET ====================
+const CHECKIN_PREFS_KEY = "sportscore_checkin_prefs_v1";
+const CHECKIN_DEFAULT_EVENT = "การแข่งขันกีฬา – กรีฑานักเรียน ศูนย์เครือข่ายพัฒนาคุณภาพการศึกษาอำเภอภักดีชุมพล ประจำปีการศึกษา 2569";
+const CHECKIN_DEFAULT_INSTRUCTION = "คำชี้แจง: ตรวจสอบรายชื่อ-เบอร์เสื้อ ติดรูปถ่ายขนาด 1 นิ้วในกรอบ และประทับตราโรงเรียนทับมุมรูปล่างขวา";
+
+function setAthPhotoInputValue(fileInputId, previewBoxId, clearBtnId, dataUrl) {
+  const input = document.getElementById(fileInputId);
+  const box = document.getElementById(previewBoxId);
+  const clr = document.getElementById(clearBtnId);
+  if (input) input.dataset.photoData = dataUrl || "";
+  if (box) {
+    box.innerHTML = dataUrl ? `<img src="${dataUrl}" alt="รูปนักกีฬา" />` : "ไม่มีรูป";
+  }
+  if (clr) clr.classList.toggle("hidden", !dataUrl);
+}
+
+function resetAthPhotoInput(fileInputId, previewBoxId, clearBtnId) {
+  const input = document.getElementById(fileInputId);
+  if (input) input.value = "";
+  setAthPhotoInputValue(fileInputId, previewBoxId, clearBtnId, "");
+}
+
+function compressAthletePhotoFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("ไม่สามารถอ่านไฟล์รูปภาพได้"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("ไฟล์รูปภาพไม่ถูกต้อง"));
+      img.onload = () => {
+        const targetW = 160;
+        const targetH = 204; // 26:33 aspect ratio (1-inch Thai ID photo)
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, targetW, targetH);
+        const srcRatio = img.width / img.height;
+        const dstRatio = targetW / targetH;
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (srcRatio > dstRatio) {
+          sw = img.height * dstRatio;
+          sx = (img.width - sw) / 2;
+        } else {
+          sh = img.width / dstRatio;
+          sy = (img.height - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function bindAthPhotoPicker(fileInputId, previewBoxId, clearBtnId) {
+  const input = document.getElementById(fileInputId);
+  const clr = document.getElementById(clearBtnId);
+  input?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressAthletePhotoFile(file);
+      setAthPhotoInputValue(fileInputId, previewBoxId, clearBtnId, dataUrl);
+    } catch (err) {
+      showToast(err.message || "อัปโหลดรูปไม่สำเร็จ", "error");
+    }
+  });
+  clr?.addEventListener("click", () => {
+    resetAthPhotoInput(fileInputId, previewBoxId, clearBtnId);
+  });
+}
+
+bindAthPhotoPicker("athPhotoFile", "athPhotoPreviewBox", "athPhotoClearBtn");
+bindAthPhotoPicker("editAthPhotoFile", "editAthPhotoPreviewBox", "editAthPhotoClearBtn");
+
+function isCheckinAthleticsSport(sp) {
+  if (!sp) return false;
+  const txt = `${sp.name || ""} ${sp.scoreUnit || ""}`.toLowerCase();
+  return txt.includes("วิ่ง") || txt.includes("กรีฑา") || txt.includes("วินาที") || txt.includes("พุ่ง") || txt.includes("ขว้าง") || txt.includes("ทุ่ม") || txt.includes("กระโดด");
+}
+
+function getCheckinSportQuota(sp) {
+  if (!sp) return 10;
+  const n = (sp.name || "").toLowerCase();
+  if (n.includes("ฟุตบอล")) return 15;
+  if (n.includes("วอลเลย์")) return 12;
+  if (n.includes("ตะกร้อ") || n.includes("เซปัก")) return 5;
+  if (n.includes("เปตอง")) return 4;
+  if (n.includes("เทเบิล") || n.includes("ปิงปอง")) return 2;
+  if (isCheckinAthleticsSport(sp)) return 10;
+  return 10;
+}
+
+function getCheckinFontCss(fontKey) {
+  switch (fontKey) {
+    case "Prompt": return '"Prompt", "Sarabun", sans-serif';
+    case "Kanit": return '"Kanit", "Sarabun", sans-serif';
+    case "Noto Serif Thai": return '"Noto Serif Thai", "Sarabun", serif';
+    default: return '"Sarabun", "Prompt", sans-serif';
+  }
+}
+
+function loadCheckinPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(CHECKIN_PREFS_KEY) || "{}");
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveCheckinPrefs() {
+  try {
+    localStorage.setItem(CHECKIN_PREFS_KEY, JSON.stringify({
+      font: document.getElementById("checkinFontSelect")?.value || "Sarabun",
+      eventTitle: document.getElementById("checkinEventTitleInput")?.value || CHECKIN_DEFAULT_EVENT,
+      instruction: document.getElementById("checkinInstructionInput")?.value || CHECKIN_DEFAULT_INSTRUCTION,
+      leftRole: document.getElementById("checkinLeftRoleInput")?.value || "",
+      rightRole: document.getElementById("checkinRightRoleInput")?.value || "",
+    }));
+  } catch (_) {}
+}
+
+let checkinPortalRole = "admin";
+
+function populateCheckinMatchesSelect() {
+  const sel = document.getElementById("checkinMatchSelect");
+  if (!sel) return;
+  const sportId = document.getElementById("checkinSportSelect")?.value || "";
+  const schoolId = document.getElementById("checkinSchoolSelect")?.value || "";
+  const prevVal = sel.value;
+
+  const list = (state.matches || []).filter((m) => {
+    if (sportId && m.sportId !== sportId) return false;
+    if (checkinPortalRole === "school" && schoolId) {
+      if (m.matchType === "TRACK") {
+        return (m.lanes || []).some((l) => l.schoolId === schoolId);
+      }
+      return m.teamAId === schoolId || m.teamBId === schoolId;
+    }
+    return true;
+  });
+
+  sel.innerHTML = `<option value="">-- ใช้ข้อมูลกีฬา / โรงเรียนด้านซ้าย (ไม่ต้องผูกคู่) --</option>` + list.map((m) => {
+    const sp = getSport(m.sportId);
+    const num = m.matchNo ? `คู่ที่ ${m.matchNo}` : (m.stage || "รายการ");
+    const dt = [m.dateStr, m.timeStr].filter(Boolean).join(" ");
+    const label = m.matchType === "TRACK"
+      ? `${num} • ${sp.name} (${m.stage || "ลู่วิ่ง"}) ${dt ? "• " + dt : ""}`
+      : `${num} • ${teamLabel(m, "A")} vs ${teamLabel(m, "B")} ${dt ? "• " + dt : ""}`;
+    return `<option value="${m.id}">${esc(label)}</option>`;
+  }).join("");
+
+  if (prevVal && [...sel.options].some((o) => o.value === prevVal)) sel.value = prevVal;
+}
+
+function applySelectedCheckinMatchInfo() {
+  const mId = document.getElementById("checkinMatchSelect")?.value || "";
+  const m = (state.matches || []).find((x) => x.id === mId);
+  const rvInput = document.getElementById("checkinRoundVenueInput");
+  if (!m) return;
+  const parts = [m.pool ? `สาย ${m.pool}` : "", m.stage || "", m.venue || "", m.dateStr || "", m.timeStr ? `${m.timeStr} น.` : ""].filter(Boolean);
+  if (rvInput) rvInput.value = parts.join(" • ");
+  if (checkinPortalRole !== "school" && m.matchType !== "TRACK") {
+    const scSel = document.getElementById("checkinSchoolSelect");
+    if (scSel && !scSel.value && m.teamAId && state.schools.some((s) => s.id === m.teamAId)) {
+      scSel.value = m.teamAId;
+    }
+  }
+}
+
+function getCheckinRosterPool(schoolId, sportId) {
+  const all = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  return all.filter((a) => {
+    if (schoolId && a.schoolId !== schoolId) return false;
+    if (sportId && a.sportId !== sportId) return false;
+    return true;
+  });
+}
+
+function renderCheckinTeamCardHtml(slotNo, athlete, mode) {
+  const isBlank = mode === "blank" || !athlete;
+  const showPhoto = mode === "hybrid" && athlete?.photoData;
+  const jerseyTxt = !isBlank && athlete.jerseyNo ? `เบอร์ ${esc(athlete.jerseyNo)}` : "เบอร์ ......";
+  const photoBox = showPhoto
+    ? `<div class="checkin-photo-frame has-photo"><img src="${athlete.photoData}" alt="${esc(athlete.fullName)}" /><div class="checkin-seal-circle"></div></div>`
+    : `<div class="checkin-photo-frame"><div>ติดรูปถ่าย<br>1 นิ้ว<br><span style="font-size:8px;">(2.6×3.3 ซม.)</span></div><div class="checkin-seal-circle"></div></div>`;
+
+  const fieldsHtml = isBlank
+    ? `
+      <div style="font-size:10px;color:#64748b;margin-bottom:2px;">ชื่อ</div>
+      <div class="checkin-blank-line"></div>
+      <div class="checkin-blank-line"></div>
+      <div style="font-size:10.5px;color:#475569;margin-top:2px;">ชั้น: ........ &nbsp; ตำแหน่ง: ..................</div>
+    `
+    : `
+      <div class="checkin-field-name">${esc(athlete.fullName || "")}</div>
+      <div class="checkin-field-meta">
+        ชั้น: ${esc(athlete.grade || "-")}
+        ${athlete.position ? `<br>ตำแหน่ง: ${esc(athlete.position)}` : ""}
+      </div>
+    `;
+
+  return `
+    <div class="checkin-card">
+      <div class="checkin-card-body">
+        ${photoBox}
+        <div class="checkin-card-fields">
+          <div>
+            <div class="checkin-card-top">
+              <span class="checkin-card-no">คนที่ ${slotNo}</span>
+              <span class="checkin-jersey-pill ${isBlank ? "blank" : ""}">${jerseyTxt}</span>
+            </div>
+            ${fieldsHtml}
+          </div>
+          <div class="checkin-card-bottom">
+            <span><span class="checkin-checkbox"></span>รายงานตัว</span>
+            <span style="color:#64748b;">ลายเซ็น: ..................</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function buildCheckinPagesHtml() {
+  const mode = document.getElementById("checkinDataMode")?.value || "hybrid";
+  const sportId = document.getElementById("checkinSportSelect")?.value || "";
+  const schoolId = document.getElementById("checkinSchoolSelect")?.value || "";
+  const matchId = document.getElementById("checkinMatchSelect")?.value || "";
+  const fontKey = document.getElementById("checkinFontSelect")?.value || "Sarabun";
+  const slotCount = Math.max(1, Math.min(30, Number(document.getElementById("checkinSlotCount")?.value || 10)));
+  const eventTitle = (document.getElementById("checkinEventTitleInput")?.value || CHECKIN_DEFAULT_EVENT).trim();
+  const coachText = (document.getElementById("checkinCoachTextInput")?.value || "").trim();
+  const roundVenue = (document.getElementById("checkinRoundVenueInput")?.value || "").trim();
+  const instruction = (document.getElementById("checkinInstructionInput")?.value || CHECKIN_DEFAULT_INSTRUCTION).trim();
+
+  const sp = sportId ? getSport(sportId) : null;
+  const sc = schoolId ? getSchool(schoolId) : null;
+  const m = matchId ? (state.matches || []).find((x) => x.id === matchId) : null;
+  const fontCss = getCheckinFontCss(fontKey);
+
+  const isAthletics = (m && m.matchType === "TRACK") || isCheckinAthleticsSport(sp);
+  const leftRoleDefault = isAthletics ? "ครูผู้ฝึกสอน / ผู้ส่งตัวนักกีฬา" : "ครูผู้ฝึกสอน / ผู้ควบคุมทีม";
+  const rightRoleDefault = isAthletics ? "เจ้าหน้าที่จุดปล่อยตัว / ผู้รับรายงานตัว" : "ผู้อำนวยการโรงเรียน";
+  const leftRole = (document.getElementById("checkinLeftRoleInput")?.value || leftRoleDefault).trim();
+  const rightRole = (document.getElementById("checkinRightRoleInput")?.value || rightRoleDefault).trim();
+
+  if (isAthletics) {
+    const lanes = m?.lanes?.length
+      ? Array.from({ length: Math.max(10, m.lanes.length) }, (_, i) => {
+          const ln = m.lanes.find((l) => Number(l.lane) === i + 1) || m.lanes[i];
+          const lSc = ln?.schoolId ? getSchool(ln.schoolId) : null;
+          return {
+            lane: i + 1,
+            school: lSc ? lSc.name : (ln?.schoolName || "-"),
+            name: mode === "blank" ? "" : (ln?.athleteName || ""),
+          };
+        })
+      : (() => {
+          const athList = mode === "blank" ? [] : getCheckinRosterPool(schoolId, sportId);
+          return Array.from({ length: slotCount }, (_, i) => {
+            const a = athList[i];
+            const aSc = a?.schoolId ? getSchool(a.schoolId) : sc;
+            return {
+              lane: i + 1,
+              school: aSc ? aSc.name : (mode === "blank" ? "" : "-"),
+              name: a ? a.fullName : "",
+            };
+          });
+        })();
+
+    const sportTitle = sp ? `${sp.name}` : "กรีฑา (ระบุรายการ)";
+    const catTitle = sp?.category ? sp.category : "........................................";
+    const venueDate = roundVenue || (m ? [m.dateStr, m.timeStr ? `${m.timeStr} น.` : "", m.venue].filter(Boolean).join(" • ") : "..............................................................");
+
+    const rowsHtml = lanes.map((row) => `
+      <tr>
+        <td style="text-align:center;font-weight:700;">ลู่ ${row.lane}</td>
+        <td>${row.school ? esc(row.school) : "&nbsp;"}</td>
+        <td style="font-weight:${row.name ? "600" : "400"};color:${row.name ? "#0f172a" : "#94a3b8"};">${row.name ? esc(row.name) : "(ว่าง / เขียนเติมหน้างาน)"}</td>
+        <td style="text-align:center;"><span class="checkin-checkbox"></span>มา</td>
+        <td style="text-align:center;"><span class="checkin-checkbox"></span></td>
+        <td>&nbsp;</td>
+        <td>&nbsp;</td>
+        <td>&nbsp;</td>
+      </tr>
+    `).join("");
+
+    return `
+      <div class="checkin-a4-page" style="font-family:${fontCss};">
+        <div class="checkin-sheet-header" style="border-bottom-color:#0f766e;">
+          <div class="checkin-sheet-title" style="color:#0f766e;">ใบรายงานตัวนักกีฬาจุดปล่อยตัว (Call Room — กรีฑา)</div>
+          <div class="checkin-sheet-event">${esc(eventTitle)}</div>
+        </div>
+        <table class="checkin-info-table">
+          <tr>
+            <td style="width:50%;"><strong>รายการ:</strong> ${esc(sportTitle)} (${esc(catTitle)})</td>
+            <td style="width:50%;"><strong>รอบแข่งขัน:</strong> ${esc(m?.stage || "..................................................")}</td>
+          </tr>
+          <tr>
+            <td colspan="2"><strong>วัน / เวลา / สนาม:</strong> ${esc(venueDate)}</td>
+          </tr>
+        </table>
+        <table class="checkin-callroom-table">
+          <thead>
+            <tr>
+              <th style="width:10%;">ลู่วิ่ง</th>
+              <th style="width:26%;">โรงเรียน</th>
+              <th style="width:24%;">ชื่อ – นามสกุล นักกีฬา</th>
+              <th style="width:9%;">รายงานตัว</th>
+              <th style="width:6%;">DNS</th>
+              <th style="width:8%;">เวลา (วิ)</th>
+              <th style="width:7%;">อันดับ</th>
+              <th style="width:10%;">ลงชื่อเด็ก</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+        <div style="margin-top:8px;font-size:11px;color:#334155;">
+          <strong>หมายเหตุฟาวล์ / ตัดสิทธิ์:</strong>
+          <span class="checkin-checkbox" style="margin-left:8px;"></span>ปกติ (OK)
+          <span class="checkin-checkbox" style="margin-left:10px;"></span>ขาดแข่ง (DNS)
+          <span class="checkin-checkbox" style="margin-left:10px;"></span>ฟาวล์ปล่อยตัว / ผิดลู่ (DQ) ระบุลู่: ...............
+        </div>
+        <table class="checkin-sig-table">
+          <tr>
+            <td>
+              <div>ลงชื่อ .......................................... ครูผู้ฝึกสอน</div>
+              <div style="margin-top:6px;">(....................................................)</div>
+              <div style="margin-top:2px;color:#475569;">${esc(leftRole)}</div>
+            </td>
+            <td>
+              <div>ลงชื่อ .......................................... เจ้าหน้าที่</div>
+              <div style="margin-top:6px;">(....................................................)</div>
+              <div style="margin-top:2px;color:#475569;">${esc(rightRole)}</div>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }
+
+  // Team / Individual Photo Card Check-in (2 columns, max 10 per A4 page, 1:1 26x33mm)
+  const athletes = mode === "blank" ? [] : getCheckinRosterPool(schoolId, sportId);
+  const totalSlots = Math.max(slotCount, athletes.length);
+  const perPage = 10;
+  const pageCount = Math.max(1, Math.ceil(totalSlots / perPage));
+
+  const schoolHeading = sc ? sc.name : "โรงเรียน..............................................................";
+  const sportText = sp ? `${sp.name} (ไม่เกิน ${getCheckinSportQuota(sp)} คน)` : "....................................................";
+  const catText = [sp?.category || "........................................", roundVenue].filter(Boolean).join(" • ");
+  const coachDisplay = coachText || "........................................................................ (โทร. ..............................)";
+
+  const pages = [];
+  for (let p = 0; p < pageCount; p++) {
+    const startIdx = p * perPage;
+    const endIdx = Math.min(totalSlots, startIdx + perPage);
+    const cards = [];
+    for (let idx = startIdx; idx < endIdx; idx++) {
+      cards.push(renderCheckinTeamCardHtml(idx + 1, athletes[idx] || null, mode));
+    }
+    const isLast = p === pageCount - 1;
+    const pageBadge = pageCount > 1 ? ` (แผ่นที่ ${p + 1}/${pageCount})` : "";
+    pages.push(`
+      <div class="checkin-a4-page" style="font-family:${fontCss};">
+        <div class="checkin-sheet-header">
+          <div class="checkin-sheet-title">ใบรายงานตัวนักกีฬา${pageBadge}</div>
+          <div class="checkin-sheet-school">${esc(schoolHeading)}</div>
+          <div class="checkin-sheet-event">${esc(eventTitle)}</div>
+        </div>
+        <table class="checkin-info-table">
+          <tr>
+            <td style="width:46%;"><strong>ชนิดกีฬา:</strong> ${esc(sportText)}</td>
+            <td style="width:54%;"><strong>รุ่น / เพศ:</strong> ${esc(catText)}</td>
+          </tr>
+          <tr>
+            <td colspan="2"><strong>ครูผู้ฝึกสอน:</strong> ${esc(coachDisplay)}</td>
+          </tr>
+        </table>
+        <div class="checkin-instruction">${esc(instruction)}</div>
+        <div class="checkin-cards-grid">${cards.join("")}</div>
+        ${isLast ? `
+          <table class="checkin-sig-table">
+            <tr>
+              <td>
+                <div>ลงชื่อ .......................................... ครูผู้ฝึกสอน</div>
+                <div style="margin-top:6px;">(....................................................)</div>
+                <div style="margin-top:2px;color:#475569;">${esc(leftRole)}</div>
+              </td>
+              <td>
+                <div>ลงชื่อ .......................................... ผู้รับรอง</div>
+                <div style="margin-top:6px;">(....................................................)</div>
+                <div style="margin-top:2px;color:#475569;">${esc(rightRole)}</div>
+              </td>
+            </tr>
+          </table>
+        ` : ""}
+      </div>
+    `);
+  }
+  return pages.join("");
+}
+
+function renderCheckinPreview() {
+  const area = document.getElementById("checkinPreviewArea");
+  if (!area) return;
+  const html = buildCheckinPagesHtml();
+  area.innerHTML = html;
+
+  const mode = document.getElementById("checkinDataMode")?.value || "hybrid";
+  const sportId = document.getElementById("checkinSportSelect")?.value || "";
+  const schoolId = document.getElementById("checkinSchoolSelect")?.value || "";
+  const sp = sportId ? getSport(sportId) : null;
+  const athletes = mode === "blank" ? [] : getCheckinRosterPool(schoolId, sportId);
+  const photoCnt = athletes.filter((a) => a.photoData).length;
+  const pages = area.querySelectorAll(".checkin-a4-page").length;
+  const hint = document.getElementById("checkinSummaryHint");
+  if (hint) {
+    const quotaTxt = sp ? `โควต้า ${getCheckinSportQuota(sp)} คน` : "";
+    hint.textContent = mode === "blank"
+      ? `แบบฟอร์มเขียนมือ • ${pages} แผ่น A4 (กรอบรูป 1 นิ้วจริง 2.6×3.3 ซม.)`
+      : `พบรายชื่อ ${athletes.length} คน (มีรูป ${photoCnt} คน) ${quotaTxt ? "• " + quotaTxt : ""} • จัดหน้า ${pages} แผ่น A4`;
+  }
+}
+
+function downloadCheckinWordDoc() {
+  const fontKey = document.getElementById("checkinFontSelect")?.value || "Sarabun";
+  const fontCss = getCheckinFontCss(fontKey);
+  const pagesHtml = buildCheckinPagesHtml();
+  const wordHtml = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<title>ใบรายงานตัวนักกีฬา</title>
+<style>
+  @page { size: 210mm 297mm; margin: 9mm; }
+  body { font-family: ${fontCss}; color: #0f172a; margin: 0; font-size: 12px; }
+  .checkin-a4-page { page-break-after: always; }
+  .checkin-a4-page:last-child { page-break-after: auto; }
+  .checkin-sheet-header { text-align: center; border-bottom: 2px solid #1e3a8a; padding-bottom: 5px; margin-bottom: 6px; }
+  .checkin-sheet-title { font-size: 17px; font-weight: bold; color: #1e3a8a; }
+  .checkin-sheet-school { font-size: 15px; font-weight: bold; }
+  .checkin-sheet-event { font-size: 11px; color: #334155; }
+  .checkin-info-table, .checkin-callroom-table, .checkin-sig-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+  .checkin-info-table td, .checkin-callroom-table th, .checkin-callroom-table td { border: 1px solid #475569; padding: 4px 6px; font-size: 11px; }
+  .checkin-callroom-table th { background: #f1f5f9; text-align: center; }
+  .checkin-instruction { font-size: 10.5px; color: #334155; margin-bottom: 6px; }
+  .checkin-cards-grid { display: table; width: 100%; }
+  .checkin-card { border: 1px solid #334155; padding: 6px; margin-bottom: 6px; display: inline-block; width: 47%; vertical-align: top; margin-right: 1.5%; }
+  .checkin-photo-frame { width: 26mm; height: 33mm; border: 1px dashed #64748b; text-align: center; font-size: 9px; color: #64748b; float: left; margin-right: 6px; }
+  .checkin-photo-frame img { width: 26mm; height: 33mm; }
+  .checkin-sig-table td { width: 50%; text-align: center; border: none; padding-top: 10px; font-size: 11px; }
+</style>
+</head>
+<body>${pagesHtml}</body>
+</html>`;
+  const blob = new Blob(["\ufeff", wordHtml], { type: "application/msword;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "ใบรายงานตัวนักกีฬา_2569.doc";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+window.openAthleteCheckinModal = (role = "admin") => {
+  checkinPortalRole = role;
+  ensureCertFontsLoaded();
+
+  const modal = document.getElementById("athleteCheckinPrintModal");
+  if (!modal) return;
+
+  const sportSel = document.getElementById("checkinSportSelect");
+  const schoolSel = document.getElementById("checkinSchoolSelect");
+
+  if (sportSel) {
+    const sortedSports = [...(state.sports || [])].sort((a, b) => compareSportsOrder(a, b));
+    sportSel.innerHTML = `<option value="">-- แบบฟอร์มเปล่าไม่ระบุชนิดกีฬา --</option>`
+      + sortedSports.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.category || "")})</option>`).join("");
+    if (role === "school") {
+      const ownFilter = document.getElementById("ownAthSportFilter")?.value || "";
+      if (ownFilter && ownFilter !== "ALL") {
+        const matchSp = sortedSports.find((s) => s.name === ownFilter || s.id === ownFilter);
+        if (matchSp) sportSel.value = matchSp.id;
+      } else if (sortedSports[0]) {
+        sportSel.value = sortedSports[0].id;
+      }
+    } else if (role === "admin") {
+      const admFilter = document.getElementById("admAthSportFilter")?.value || "";
+      if (admFilter && admFilter !== "ALL" && sortedSports.some((s) => s.id === admFilter)) {
+        sportSel.value = admFilter;
+      } else if (sortedSports[0]) {
+        sportSel.value = sortedSports[0].id;
+      }
+    } else if (sortedSports[0]) {
+      sportSel.value = sortedSports[0].id;
+    }
+  }
+
+  if (schoolSel) {
+    const activeScId = role === "school" ? getActiveSchoolIdForPortal() : "";
+    if (role === "school" && activeScId) {
+      const sc = getSchool(activeScId);
+      schoolSel.innerHTML = `<option value="${activeScId}">${esc(sc ? sc.name : activeScId)}</option>`;
+      schoolSel.value = activeScId;
+      schoolSel.disabled = true;
+    } else {
+      schoolSel.disabled = false;
+      schoolSel.innerHTML = `<option value="">-- ไม่ระบุโรงเรียน (เว้นว่างให้เขียนเอง) --</option>`
+        + (state.schools || []).map((s) => `<option value="${s.id}">${esc(s.shortName)} (${esc(s.name)})</option>`).join("");
+      if (role === "admin") {
+        const admSc = document.getElementById("admAthSchoolFilter")?.value || "";
+        if (admSc && admSc !== "ALL") schoolSel.value = admSc;
+      }
+    }
+  }
+
+  const sp = sportSel?.value ? getSport(sportSel.value) : null;
+  const slotInput = document.getElementById("checkinSlotCount");
+  if (slotInput) slotInput.value = getCheckinSportQuota(sp);
+
+  const prefs = loadCheckinPrefs();
+  if (document.getElementById("checkinFontSelect") && prefs.font) {
+    document.getElementById("checkinFontSelect").value = prefs.font;
+  }
+  if (document.getElementById("checkinEventTitleInput")) {
+    document.getElementById("checkinEventTitleInput").value = prefs.eventTitle || CHECKIN_DEFAULT_EVENT;
+  }
+  if (document.getElementById("checkinInstructionInput")) {
+    document.getElementById("checkinInstructionInput").value = prefs.instruction || CHECKIN_DEFAULT_INSTRUCTION;
+  }
+  const isAth = isCheckinAthleticsSport(sp);
+  if (document.getElementById("checkinLeftRoleInput")) {
+    document.getElementById("checkinLeftRoleInput").value = prefs.leftRole || (isAth ? "ครูผู้ฝึกสอน / ผู้ส่งตัวนักกีฬา" : "ครูผู้ฝึกสอน / ผู้ควบคุมทีม");
+  }
+  if (document.getElementById("checkinRightRoleInput")) {
+    document.getElementById("checkinRightRoleInput").value = prefs.rightRole || (isAth ? "เจ้าหน้าที่จุดปล่อยตัว / ผู้รับรายงานตัว" : "ผู้อำนวยการโรงเรียน");
+  }
+
+  populateCheckinMatchesSelect();
+  renderCheckinPreview();
+  modal.classList.remove("hidden");
+};
+
+document.getElementById("schPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("school"));
+document.getElementById("admPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("admin"));
+document.getElementById("refPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("referee"));
+document.getElementById("checkinModalCloseBtn")?.addEventListener("click", () => {
+  document.getElementById("athleteCheckinPrintModal")?.classList.add("hidden");
+});
+
+document.getElementById("checkinSportSelect")?.addEventListener("change", (e) => {
+  const sp = e.target.value ? getSport(e.target.value) : null;
+  const slotInput = document.getElementById("checkinSlotCount");
+  if (slotInput) slotInput.value = getCheckinSportQuota(sp);
+  const isAth = isCheckinAthleticsSport(sp);
+  const leftEl = document.getElementById("checkinLeftRoleInput");
+  const rightEl = document.getElementById("checkinRightRoleInput");
+  if (leftEl) leftEl.value = isAth ? "ครูผู้ฝึกสอน / ผู้ส่งตัวนักกีฬา" : "ครูผู้ฝึกสอน / ผู้ควบคุมทีม";
+  if (rightEl) rightEl.value = isAth ? "เจ้าหน้าที่จุดปล่อยตัว / ผู้รับรายงานตัว" : "ผู้อำนวยการโรงเรียน";
+  populateCheckinMatchesSelect();
+  renderCheckinPreview();
+});
+
+document.getElementById("checkinSchoolSelect")?.addEventListener("change", () => {
+  populateCheckinMatchesSelect();
+  renderCheckinPreview();
+});
+
+document.getElementById("checkinMatchSelect")?.addEventListener("change", () => {
+  applySelectedCheckinMatchInfo();
+  renderCheckinPreview();
+});
+
+[
+  "checkinDataMode",
+  "checkinFontSelect",
+  "checkinSlotCount",
+  "checkinEventTitleInput",
+  "checkinCoachTextInput",
+  "checkinRoundVenueInput",
+  "checkinInstructionInput",
+  "checkinLeftRoleInput",
+  "checkinRightRoleInput",
+].forEach((id) => {
+  const el = document.getElementById(id);
+  el?.addEventListener("change", () => {
+    saveCheckinPrefs();
+    renderCheckinPreview();
+  });
+  el?.addEventListener("input", () => {
+    saveCheckinPrefs();
+    renderCheckinPreview();
+  });
+});
+
+document.getElementById("checkinPrintBtn")?.addEventListener("click", () => {
+  const area = document.getElementById("officialReportPrintArea");
+  if (!area) return;
+  area.innerHTML = buildCheckinPagesHtml();
+  let pageStyle = document.getElementById("checkinPrintPageStyle");
+  if (!pageStyle) {
+    pageStyle = document.createElement("style");
+    pageStyle.id = "checkinPrintPageStyle";
+    document.head.appendChild(pageStyle);
+  }
+  pageStyle.textContent = "@media print { @page { size: A4 portrait; margin: 9mm; } }";
+  document.body.classList.add("printing-official-report", "printing-checkin-report");
+  window.print();
+});
+
+document.getElementById("checkinDownloadDocBtn")?.addEventListener("click", downloadCheckinWordDoc);
+
 // ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
 initGlobalModalA11y([
   "staffChatModal",
@@ -15935,6 +16568,7 @@ initGlobalModalA11y([
   "admBulkScheduleModal",
   "dailyReportModal",
   "admChangePwdModal",
+  "athleteCheckinPrintModal",
 ]);
 initGlobalErrorBoundary((msg) => showToast(msg, "error"));
 registerPwaServiceWorker();

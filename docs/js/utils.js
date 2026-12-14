@@ -33,7 +33,7 @@ export function ensureCertFontsLoaded() {
   const link = document.createElement("link");
   link.rel = "stylesheet";
   link.href =
-    "https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Sarabun:wght@400;600;700;800&display=swap";
+    "https://fonts.googleapis.com/css2?family=Charm:wght@400;700&family=Kanit:wght@400;600;700;800&family=Noto+Serif+Thai:wght@400;600;700&family=Prompt:wght@400;600;700&family=Sarabun:wght@400;600;700;800&display=swap";
   document.head.appendChild(link);
 }
 
