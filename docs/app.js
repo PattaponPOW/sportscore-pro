@@ -5564,14 +5564,21 @@ function renderOwnAthletes() {
         return `
         <tr>
           <td><span class="muted" style="font-size:0.8rem;">${esc(sp.icon)} ${esc(sp.name)}</span></td>
-          <td><strong>${esc(a.fullName)}</strong>${a.photoData ? ` <span class="badge" style="font-size:0.7rem;padding:1px 5px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;" title="มีรูปถ่ายในระบบแล้ว">📷 มีรูป</span>` : ""}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}
-            ${
-              regSports.size > 1
-                ? `<span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.76rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
-                : ""
-            }
-            ${liveNow.length ? `<br><span class="badge badge-live">🔴 กำลังแข่ง: ${esc(liveNow.join(", "))}</span>` : ""}
-            ${a.position ? `<br><span class="muted" style="font-size:0.78rem;">${esc(a.position)}</span>` : ""}</td>
+          <td>
+            <div class="ath-name-cell">
+              ${a.photoData ? `<img src="${a.photoData}" alt="${esc(a.fullName)}" class="ath-table-thumb" onclick="openAthPhotoLightbox('${a.id}')" title="คลิกเพื่อดูรูปใหญ่ / เปลี่ยนหรือลบรูป" />` : ""}
+              <div>
+                <strong>${esc(a.fullName)}</strong>${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}
+                ${
+                  regSports.size > 1
+                    ? `<span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.76rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
+                    : ""
+                }
+                ${liveNow.length ? `<br><span class="badge badge-live">🔴 กำลังแข่ง: ${esc(liveNow.join(", "))}</span>` : ""}
+                ${a.position ? `<br><span class="muted" style="font-size:0.78rem;">${esc(a.position)}</span>` : ""}
+              </div>
+            </div>
+          </td>
           <td>${esc(a.grade)}</td>
           <td>${esc(a.jerseyNo || "-")}</td>
           <td style="display:flex;gap:6px;">
@@ -6918,11 +6925,18 @@ function renderAdminAthletesTable() {
       <tr>
         <td><strong>${esc(sc ? sc.shortName : a.schoolId)}</strong></td>
         <td>${esc(sp.name)} (${esc(sp.category)})</td>
-        <td>${esc(a.fullName)}${a.photoData ? ` <span class="badge" style="font-size:0.7rem;padding:1px 5px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;" title="มีรูปถ่ายในระบบแล้ว">📷 มีรูป</span>` : ""}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}${
-          regSports.size > 1
-            ? ` <span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.75rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
-            : ""
-        }</td>
+        <td>
+          <div class="ath-name-cell">
+            ${a.photoData ? `<img src="${a.photoData}" alt="${esc(a.fullName)}" class="ath-table-thumb" onclick="openAthPhotoLightbox('${a.id}')" title="คลิกเพื่อดูรูปใหญ่ / เปลี่ยนหรือลบรูป" />` : ""}
+            <div>
+              ${esc(a.fullName)}${a.gender ? ` <span class="badge" style="font-size:0.72rem;padding:1px 6px;">${a.gender === "ชาย" ? "👦" : a.gender === "หญิง" ? "👧" : ""} ${esc(a.gender)}</span>` : ""}${
+                regSports.size > 1
+                  ? ` <span class="badge badge-info">ลง ${regSports.size} กีฬา</span><div class="muted" style="font-size:0.75rem;margin-top:2px;">🏅 ${esc(regSportLabels.join(", "))}</div>`
+                  : ""
+              }
+            </div>
+          </div>
+        </td>
         <td>${esc(a.grade)}</td>
         <td>${esc(a.jerseyNo || "-")}</td>
         <td>${esc(a.position || "-")}${a.substitutedFrom ? `<div style="font-size:0.74rem;color:#b45309;margin-top:2px;">🔄 แทน ${esc(a.substitutedFrom)} (${esc(a.subReason || "เปลี่ยนตัวหน้างาน")})</div>` : ""}</td>
@@ -16927,6 +16941,59 @@ document.getElementById("checkinPrintBtn")?.addEventListener("click", () => {
 
 document.getElementById("checkinDownloadDocBtn")?.addEventListener("click", downloadCheckinWordDoc);
 
+let lightboxAthleteId = "";
+
+window.openAthPhotoLightbox = (id) => {
+  const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  const a = pool.find((x) => x.id === id) || (state.ownAthletes || []).find((x) => x.id === id);
+  if (!a || !a.photoData) return;
+  lightboxAthleteId = a.id;
+  const sc = getSchool(a.schoolId);
+  const sp = getSport(a.sportId);
+  const isAdmin = state.userProfile?.role === "admin";
+  const canEdit = isAdmin || !state.registrationLocked;
+
+  const titleEl = document.getElementById("athPhotoLightboxTitle");
+  const imgEl = document.getElementById("athPhotoLightboxImg");
+  const metaEl = document.getElementById("athPhotoLightboxMeta");
+  const actionsEl = document.getElementById("athPhotoLightboxActions");
+  if (titleEl) titleEl.textContent = a.fullName || "รูปถ่ายนักกีฬา";
+  if (imgEl) imgEl.src = a.photoData;
+  if (metaEl) metaEl.textContent = [sc?.shortName || sc?.name, sp?.name, a.grade].filter(Boolean).join(" • ");
+  if (actionsEl) actionsEl.classList.toggle("hidden", !canEdit);
+  document.getElementById("athPhotoLightboxModal")?.classList.remove("hidden");
+};
+
+document.getElementById("athPhotoLightboxCloseBtn")?.addEventListener("click", () => {
+  document.getElementById("athPhotoLightboxModal")?.classList.add("hidden");
+});
+
+document.getElementById("athPhotoLightboxReplaceBtn")?.addEventListener("click", () => {
+  if (!lightboxAthleteId) return;
+  document.getElementById("athPhotoLightboxModal")?.classList.add("hidden");
+  window.triggerQuickAthletePhoto(lightboxAthleteId);
+});
+
+document.getElementById("athPhotoLightboxDeleteBtn")?.addEventListener("click", async () => {
+  if (!lightboxAthleteId) return;
+  const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  const a = pool.find((x) => x.id === lightboxAthleteId) || (state.ownAthletes || []).find((x) => x.id === lightboxAthleteId);
+  if (!a) return;
+  if (!confirm(`ต้องการลบรูปถ่ายของ "${a.fullName}" ออกจากระบบใช่หรือไม่?`)) return;
+  try {
+    const cnt = await savePhotoForStudentAcrossSports(a.schoolId, a.fullName, "", a.id);
+    document.getElementById("athPhotoLightboxModal")?.classList.add("hidden");
+    showToast(
+      cnt > 1
+        ? `ลบรูปถ่ายของ ${a.fullName} เรียบร้อย (อัปเดต ${cnt} รายการกีฬา)`
+        : `ลบรูปถ่ายของ ${a.fullName} เรียบร้อย`,
+      "success"
+    );
+  } catch (err) {
+    showToast("ลบรูปไม่สำเร็จ: " + (err.message || err), "error");
+  }
+});
+
 // ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
 initGlobalModalA11y([
   "staffChatModal",
@@ -16942,6 +17009,7 @@ initGlobalModalA11y([
   "admChangePwdModal",
   "athleteCheckinPrintModal",
   "batchPhotoMatchModal",
+  "athPhotoLightboxModal",
 ]);
 initGlobalErrorBoundary((msg) => showToast(msg, "error"));
 registerPwaServiceWorker();

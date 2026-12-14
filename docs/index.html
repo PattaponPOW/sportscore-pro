@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214e" />
+  <link rel="stylesheet" href="./styles.css?v=20261215a" />
 </head>
 
 <body>
@@ -2818,7 +2818,24 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261214e"></script>
+  <div id="athPhotoLightboxModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="ดูรูปถ่ายนักกีฬา">
+    <div class="card modal-dialog" style="max-width:340px;text-align:center;">
+      <div class="modal-header">
+        <h3 id="athPhotoLightboxTitle" style="font-size:1rem;">📷 รูปถ่ายนักกีฬา</h3>
+        <button type="button" class="modal-close-btn" id="athPhotoLightboxCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 0;">
+        <img id="athPhotoLightboxImg" src="" alt="รูปถ่ายนักกีฬา" class="ath-lightbox-img" />
+        <div id="athPhotoLightboxMeta" class="muted" style="font-size:0.84rem;"></div>
+        <div id="athPhotoLightboxActions" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;width:100%;">
+          <button type="button" class="btn btn-outline btn-sm" id="athPhotoLightboxReplaceBtn">📸 เปลี่ยนรูป</button>
+          <button type="button" class="btn btn-danger btn-sm" id="athPhotoLightboxDeleteBtn">🗑️ ลบรูป</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261215a"></script>
 </body>
 
 </html>

@@ -6499,6 +6499,37 @@ body.tv-mode-active {
   word-break: break-all;
 }
 
+.ath-name-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ath-table-thumb {
+  width: 32px;
+  height: 41px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid #cbd5e1;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.ath-table-thumb:hover {
+  transform: scale(1.08);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.2);
+}
+
+.ath-lightbox-img {
+  width: 176px;
+  height: 224px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 2px solid var(--border);
+  background: #f8fafc;
+}
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,
