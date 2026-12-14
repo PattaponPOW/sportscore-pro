@@ -42,8 +42,8 @@ import {
   renderSkeletonCards,
   renderSkeletonRows,
 } from "./js/utils.js?v=20261205e";
-import { registerPwaServiceWorker } from "./js/pwa.js?v=20261213f";
-import { generateQrSvgDataUrl } from "./js/qr.js?v=20261213f";
+import { registerPwaServiceWorker } from "./js/pwa.js?v=20261214a";
+import { generateQrSvgDataUrl } from "./js/qr.js?v=20261214a";
 
 // ==================== STATE ====================
 const state = {
@@ -14107,19 +14107,53 @@ document.getElementById("admFixHandbook21Btn")?.addEventListener("click", async 
         descs.push(`วอลเลย์บอล ${cat} คู่ที่ 28: 10.20 น. → 09.40 น.`);
       }
 
-      // 5. วอลเลย์บอล ช.3 (22 และ 23 ธ.ค.): เรียงเลขคู่ 8-13 และ 14-18 ตามเวลา
+      // 5. วอลเลย์บอล ช.3 (22 และ 23 ธ.ค.): ย้ายคู่ หนองหญ้าปล้องฯ vs ปรางค์มะค่า (หญิง B) เป็นคู่แรก 22 ธ.ค. (09.00 น. คู่ที่ 8), เรียงคู่ 8–13 และขยับคู่ที่ 15 วันที่ 23 ธ.ค. 10.20 น. -> 09.50 น.
       if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 3") && d === "2026-12-22") {
-        const map22 = { "10.20 น.": "คู่ที่ 8", "11.00 น.": "คู่ที่ 9", "11.40 น.": "คู่ที่ 10", "12.20 น.": "คู่ที่ 11", "13.00 น.": "คู่ที่ 12", "13.40 น.": "คู่ที่ 13" };
-        if (map22[at] && t !== map22[at]) {
-          patch.matchTime = map22[at];
-          descs.push(`วอลเลย์บอล ช.3 (22 ธ.ค. ${at}): ${t} → ${map22[at]}`);
+        const nameA = (m.schoolAId ? getSchool(m.schoolAId)?.name : m.placeholderA) || "";
+        const nameB = (m.schoolBId ? getSchool(m.schoolBId)?.name : m.placeholderB) || "";
+        const isPrangNypGirl =
+          cat.includes("หญิง") &&
+          ((nameA.includes("หนองหญ้าปล้อง") && nameB.includes("ปรางค์มะค่า")) ||
+            (nameB.includes("หนองหญ้าปล้อง") && nameA.includes("ปรางค์มะค่า")));
+        if (isPrangNypGirl) {
+          if (at !== "09.00 น.") {
+            patch.approxTime = "09.00 น.";
+            descs.push(`วอลเลย์บอล ช.3 หญิง (22 ธ.ค.): เวลา ${at} → 09.00 น.`);
+          }
+          if (t !== "คู่ที่ 8") {
+            patch.matchTime = "คู่ที่ 8";
+            descs.push(`วอลเลย์บอล ช.3 หญิง (22 ธ.ค.): ${t} → คู่ที่ 8`);
+          }
+        } else {
+          const map22 = { "10.20 น.": "คู่ที่ 9", "11.00 น.": "คู่ที่ 10", "11.40 น.": "คู่ที่ 11", "12.20 น.": "คู่ที่ 12", "13.00 น.": "คู่ที่ 13" };
+          if (map22[at] && t !== map22[at]) {
+            patch.matchTime = map22[at];
+            descs.push(`วอลเลย์บอล ช.3 (22 ธ.ค. ${at}): ${t} → ${map22[at]}`);
+          }
         }
       }
       if (sn === "วอลเลย์บอล" && cat.includes("ช่วงชั้นที่ 3") && d === "2026-12-23") {
-        const map23 = { "09.00 น.": "คู่ที่ 14", "10.20 น.": "คู่ที่ 15", "10.40 น.": "คู่ที่ 16", "13.00 น.": "คู่ที่ 17", "13.40 น.": "คู่ที่ 18" };
-        if (map23[at] && t !== map23[at]) {
-          patch.matchTime = map23[at];
-          descs.push(`วอลเลย์บอล ช.3 (23 ธ.ค. ${at}): ${t} → ${map23[at]}`);
+        const nameA = (m.schoolAId ? getSchool(m.schoolAId)?.name : m.placeholderA) || "";
+        const nameB = (m.schoolBId ? getSchool(m.schoolBId)?.name : m.placeholderB) || "";
+        const isPrangJaengBoy =
+          cat.includes("ชาย") &&
+          ((nameA.includes("ปรางค์มะค่า") && nameB.includes("แจ้งตราด")) ||
+            (nameB.includes("ปรางค์มะค่า") && nameA.includes("แจ้งตราด")));
+        if (isPrangJaengBoy) {
+          if (at !== "09.50 น.") {
+            patch.approxTime = "09.50 น.";
+            descs.push(`วอลเลย์บอล ช.3 ชาย (23 ธ.ค.): เวลา ${at} → 09.50 น.`);
+          }
+          if (t !== "คู่ที่ 15") {
+            patch.matchTime = "คู่ที่ 15";
+            descs.push(`วอลเลย์บอล ช.3 ชาย (23 ธ.ค.): ${t} → คู่ที่ 15`);
+          }
+        } else {
+          const map23 = { "09.00 น.": "คู่ที่ 14", "10.40 น.": "คู่ที่ 16", "13.00 น.": "คู่ที่ 17", "13.40 น.": "คู่ที่ 18" };
+          if (map23[at] && t !== map23[at]) {
+            patch.matchTime = map23[at];
+            descs.push(`วอลเลย์บอล ช.3 (23 ธ.ค. ${at}): ${t} → ${map23[at]}`);
+          }
         }
       }
 
