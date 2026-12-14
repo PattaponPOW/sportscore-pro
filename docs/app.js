@@ -16238,13 +16238,14 @@ function getBatchPhotoUniqueStudents(schoolId) {
   return [...byKey.values()].sort((a, b) => a.fullName.localeCompare(b.fullName, "th"));
 }
 
-function autoMatchPhotoFilename(filename, students) {
+function autoMatchPhotoFilename(filename, students, usedKeys = new Set()) {
+  const available = students.filter((s) => !usedKeys.has(s.key));
   const cleanFull = normalizeAthleteNameKey(String(filename || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_\-]+/g, " "));
   const cleanStripped = stripThaiNamePrefix(filename);
   if (!cleanStripped) return "";
-  const exact = students.find((s) => s.key === cleanFull || s.stripped === cleanStripped);
+  const exact = available.find((s) => s.key === cleanFull || s.stripped === cleanStripped);
   if (exact) return exact.key;
-  const partials = students.filter((s) =>
+  const partials = available.filter((s) =>
     s.stripped && (s.stripped.includes(cleanStripped) || cleanStripped.includes(s.stripped))
   );
   return partials.length === 1 ? partials[0].key : "";
@@ -16268,18 +16269,29 @@ function renderBatchPhotoMatchList() {
     return;
   }
 
-  const optionsHtml = `<option value="">-- เลือกชื่อนักกีฬา --</option>` + students.map((s) => {
-    const spTxt = [...s.sports].slice(0, 2).join(", ");
-    return `<option value="${esc(s.key)}">${esc(s.fullName)}${spTxt ? ` (${esc(spTxt)})` : ""}${s.hasPhoto ? " [มีรูปแล้ว]" : ""}</option>`;
-  }).join("");
+  // Track which student keys are already taken by which photo row index
+  const takenByKey = new Map();
+  batchPhotoQueue.forEach((item, idx) => {
+    if (item.matchedKey && !takenByKey.has(item.matchedKey)) {
+      takenByKey.set(item.matchedKey, idx);
+    }
+  });
 
   listEl.innerHTML = batchPhotoQueue.map((item, idx) => {
     const matched = Boolean(item.matchedKey);
+    const optionsHtml = `<option value="">-- เลือกชื่อนักกีฬา --</option>` + students.map((s) => {
+      const spTxt = [...s.sports].slice(0, 2).join(", ");
+      const takenIdx = takenByKey.get(s.key);
+      const isTakenByOther = takenIdx !== undefined && takenIdx !== idx;
+      return `<option value="${esc(s.key)}"${isTakenByOther ? " disabled" : ""}>${esc(s.fullName)}${spTxt ? ` (${esc(spTxt)})` : ""}${s.hasPhoto ? " [มีรูปแล้ว]" : ""}${isTakenByOther ? ` — เลือกแล้วในรูปที่ ${takenIdx + 1}` : ""}</option>`;
+    }).join("");
+
     return `
       <div class="batch-photo-row ${matched ? "matched" : "unmatched"}">
         <img src="${item.dataUrl}" alt="${esc(item.filename)}" class="batch-photo-thumb" />
         <div class="batch-photo-meta">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="badge" style="font-size:0.72rem;background:#e2e8f0;color:#334155;">รูปที่ ${idx + 1}</span>
             <span class="badge" style="font-size:0.72rem;background:${matched ? "#dcfce7" : "#fef3c7"};color:${matched ? "#166534" : "#92400e"};">
               ${matched ? "✅ จับคู่แล้ว" : "⚠️ ยังไม่จับคู่"}
             </span>
@@ -16298,8 +16310,17 @@ function renderBatchPhotoMatchList() {
     const idx = Number(sel.dataset.idx);
     if (batchPhotoQueue[idx]) sel.value = batchPhotoQueue[idx].matchedKey || "";
     sel.addEventListener("change", (e) => {
+      const val = e.target.value;
+      if (val) {
+        const dupIdx = batchPhotoQueue.findIndex((x, i) => i !== idx && x.matchedKey === val);
+        if (dupIdx !== -1) {
+          showToast(`นักกีฬาคนนี้ถูกเลือกไว้แล้วในรูปที่ ${dupIdx + 1}`, "error");
+          sel.value = batchPhotoQueue[idx]?.matchedKey || "";
+          return;
+        }
+      }
       if (batchPhotoQueue[idx]) {
-        batchPhotoQueue[idx].matchedKey = e.target.value;
+        batchPhotoQueue[idx].matchedKey = val;
         renderBatchPhotoMatchList();
       }
     });
@@ -16372,8 +16393,11 @@ document.getElementById("batchPhotoClearAllBtn")?.addEventListener("click", () =
 document.getElementById("batchPhotoSchoolSelect")?.addEventListener("change", () => {
   const schoolId = document.getElementById("batchPhotoSchoolSelect")?.value || "";
   const students = getBatchPhotoUniqueStudents(schoolId);
+  const usedKeys = new Set();
   batchPhotoQueue.forEach((item) => {
-    item.matchedKey = autoMatchPhotoFilename(item.filename, students);
+    const key = autoMatchPhotoFilename(item.filename, students, usedKeys);
+    item.matchedKey = key;
+    if (key) usedKeys.add(key);
   });
   renderBatchPhotoMatchList();
 });
@@ -16384,6 +16408,7 @@ document.getElementById("batchPhotoFilesInput")?.addEventListener("change", asyn
   if (!files.length) return;
   const schoolId = document.getElementById("batchPhotoSchoolSelect")?.value || "";
   const students = getBatchPhotoUniqueStudents(schoolId);
+  const usedKeys = new Set(batchPhotoQueue.map((x) => x.matchedKey).filter(Boolean));
   const summaryEl = document.getElementById("batchPhotoSummaryText");
   if (summaryEl) summaryEl.textContent = `⏳ กำลังย่อขนาดรูป ${files.length} รูป...`;
 
@@ -16391,10 +16416,12 @@ document.getElementById("batchPhotoFilesInput")?.addEventListener("change", asyn
   for (const file of files) {
     try {
       const dataUrl = await compressAthletePhotoFile(file);
+      const matchedKey = autoMatchPhotoFilename(file.name, students, usedKeys);
+      if (matchedKey) usedKeys.add(matchedKey);
       batchPhotoQueue.push({
         filename: file.name,
         dataUrl,
-        matchedKey: autoMatchPhotoFilename(file.name, students),
+        matchedKey,
       });
     } catch (_) {
       failCount++;
