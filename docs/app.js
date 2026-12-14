@@ -16111,7 +16111,9 @@ function applySelectedCheckinMatchInfo() {
 }
 
 function getCheckinRosterPool(schoolId, sportId) {
-  const all = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  const all = checkinPortalRole === "school"
+    ? (state.ownAthletes?.length ? state.ownAthletes : (state.allAthletes || []))
+    : (state.allAthletes?.length ? state.allAthletes : (state.ownAthletes || []));
   return all.filter((a) => {
     if (schoolId && a.schoolId !== schoolId) return false;
     if (sportId && a.sportId !== sportId) return false;
@@ -16418,7 +16420,7 @@ window.openAthleteCheckinModal = (role = "admin") => {
   const schoolSel = document.getElementById("checkinSchoolSelect");
 
   if (sportSel) {
-    const sortedSports = [...(state.sports || [])].sort((a, b) => compareSportsOrder(a, b));
+    const sortedSports = sortSportsList(state.sports || []);
     sportSel.innerHTML = `<option value="">-- แบบฟอร์มเปล่าไม่ระบุชนิดกีฬา --</option>`
       + sortedSports.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.category || "")})</option>`).join("");
     if (role === "school") {
