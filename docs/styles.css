@@ -6530,6 +6530,33 @@ body.tv-mode-active {
   background: #f8fafc;
 }
 
+.ath-lightbox-confirm-box {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+  animation: athConfirmPopIn 0.16s ease-out;
+}
+
+.ath-lightbox-confirm-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+@keyframes athConfirmPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,

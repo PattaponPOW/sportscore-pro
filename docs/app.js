@@ -16961,6 +16961,7 @@ window.openAthPhotoLightbox = (id) => {
   if (imgEl) imgEl.src = a.photoData;
   if (metaEl) metaEl.textContent = [sc?.shortName || sc?.name, sp?.name, a.grade].filter(Boolean).join(" • ");
   if (actionsEl) actionsEl.classList.toggle("hidden", !canEdit);
+  document.getElementById("athPhotoLightboxConfirmBox")?.classList.add("hidden");
   document.getElementById("athPhotoLightboxModal")?.classList.remove("hidden");
 };
 
@@ -16974,24 +16975,50 @@ document.getElementById("athPhotoLightboxReplaceBtn")?.addEventListener("click",
   window.triggerQuickAthletePhoto(lightboxAthleteId);
 });
 
-document.getElementById("athPhotoLightboxDeleteBtn")?.addEventListener("click", async () => {
+document.getElementById("athPhotoLightboxDeleteBtn")?.addEventListener("click", () => {
   if (!lightboxAthleteId) return;
   const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
   const a = pool.find((x) => x.id === lightboxAthleteId) || (state.ownAthletes || []).find((x) => x.id === lightboxAthleteId);
   if (!a) return;
-  if (!confirm(`ต้องการลบรูปถ่ายของ "${a.fullName}" ออกจากระบบใช่หรือไม่?`)) return;
-  try {
-    const cnt = await savePhotoForStudentAcrossSports(a.schoolId, a.fullName, "", a.id);
-    document.getElementById("athPhotoLightboxModal")?.classList.add("hidden");
-    showToast(
-      cnt > 1
-        ? `ลบรูปถ่ายของ ${a.fullName} เรียบร้อย (อัปเดต ${cnt} รายการกีฬา)`
-        : `ลบรูปถ่ายของ ${a.fullName} เรียบร้อย`,
-      "success"
-    );
-  } catch (err) {
-    showToast("ลบรูปไม่สำเร็จ: " + (err.message || err), "error");
+  const sameCount = pool.filter((x) =>
+    x.schoolId === a.schoolId && normalizeAthleteNameKey(x.fullName) === normalizeAthleteNameKey(a.fullName)
+  ).length;
+  const txtEl = document.getElementById("athPhotoLightboxConfirmText");
+  if (txtEl) {
+    txtEl.textContent = sameCount > 1
+      ? `⚠️ ยืนยันลบรูปถ่ายของ "${a.fullName}" ออกจากระบบ? (จะลบครบทั้ง ${sameCount} รายการกีฬาของนักเรียนคนนี้)`
+      : `⚠️ ยืนยันลบรูปถ่ายของ "${a.fullName}" ออกจากระบบ?`;
   }
+  document.getElementById("athPhotoLightboxActions")?.classList.add("hidden");
+  document.getElementById("athPhotoLightboxConfirmBox")?.classList.remove("hidden");
+});
+
+document.getElementById("athPhotoLightboxConfirmCancelBtn")?.addEventListener("click", () => {
+  document.getElementById("athPhotoLightboxConfirmBox")?.classList.add("hidden");
+  document.getElementById("athPhotoLightboxActions")?.classList.remove("hidden");
+});
+
+document.getElementById("athPhotoLightboxConfirmOkBtn")?.addEventListener("click", async () => {
+  if (!lightboxAthleteId) return;
+  const btn = document.getElementById("athPhotoLightboxConfirmOkBtn");
+  const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  const a = pool.find((x) => x.id === lightboxAthleteId) || (state.ownAthletes || []).find((x) => x.id === lightboxAthleteId);
+  if (!a) return;
+  await withButtonLoading(btn, "⏳ กำลังลบ...", async () => {
+    try {
+      const cnt = await savePhotoForStudentAcrossSports(a.schoolId, a.fullName, "", a.id);
+      document.getElementById("athPhotoLightboxConfirmBox")?.classList.add("hidden");
+      document.getElementById("athPhotoLightboxModal")?.classList.add("hidden");
+      showToast(
+        cnt > 1
+          ? `ลบรูปถ่ายของ ${a.fullName} เรียบร้อย (อัปเดต ${cnt} รายการกีฬา)`
+          : `ลบรูปถ่ายของ ${a.fullName} เรียบร้อย`,
+        "success"
+      );
+    } catch (err) {
+      showToast("ลบรูปไม่สำเร็จ: " + (err.message || err), "error");
+    }
+  });
 });
 
 // ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
