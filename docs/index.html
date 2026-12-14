@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214c" />
+  <link rel="stylesheet" href="./styles.css?v=20261214d" />
 </head>
 
 <body>
@@ -432,7 +432,6 @@
             <strong id="refNameDisplay"></strong>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn btn-primary btn-sm" id="refPrintCheckinBtn" title="พิมพ์ใบรายงานตัวนักกีฬา / ใบ Call Room กรีฑา">🖨️ ใบรายงานตัว</button>
             <button type="button" class="btn btn-outline btn-sm" id="refOutdoorThemeBtn" title="สลับโหมดกลางแดดจัด (ตัวอักษรคมชัดพิเศษ)">☀️ โหมดกลางแดด</button>
             <button type="button" class="btn btn-outline btn-sm" id="refWakeLockBtn" title="ป้องกันหน้าจอมือถือดับระหว่างตัดสิน">🔆 เปิดกันจอดับ</button>
             <button type="button" class="btn btn-outline btn-sm ref-focus-btn" id="refFocusModeBtn" title="ขยายแผงคะแนนเต็มจอ">⛶ เต็มจอ</button>
@@ -649,6 +648,14 @@
           </div>
           <button type="submit" class="btn btn-primary full-width">เข้าสู่ระบบโรงเรียน</button>
         </form>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border);text-align:center;">
+          <p class="muted" style="font-size:0.82rem;margin-bottom:8px;">
+            ยังไม่มีรหัสผ่านหรือจำรหัสเข้าโรงเรียนไม่ได้? พิมพ์แบบฟอร์มเปล่าไปเขียนด้วยมือได้เลย
+          </p>
+          <button type="button" class="btn btn-outline full-width" id="publicBlankCheckinBtn">
+            📝 พิมพ์ใบรายงานตัวเปล่า (เขียนด้วยมือ — ไม่ต้องใช้รหัส)
+          </button>
+        </div>
       </div>
 
       <div id="schoolWorkspace" class="hidden">
@@ -2678,35 +2685,38 @@
   <div id="athleteCheckinPrintModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="พิมพ์ใบรายงานตัวนักกีฬา (A4)">
     <div class="card modal-dialog modal-lg modal-flex-shell checkin-modal-shell">
       <div class="modal-header">
-        <h3>🖨️ พิมพ์ใบรายงานตัวนักกีฬา (A4 มาตรฐาน 1:1)</h3>
+        <h3 id="checkinModalTitle">🖨️ พิมพ์ใบรายงานตัวนักกีฬา (A4 มาตรฐาน 1:1)</h3>
         <button type="button" class="modal-close-btn" id="checkinModalCloseBtn" aria-label="ปิด">✕</button>
       </div>
       <div class="checkin-controls-panel">
         <div class="checkin-controls-grid">
-          <div class="form-group">
+          <div class="form-group" id="checkinDataModeGroup">
             <label for="checkinDataMode">รูปแบบข้อมูล</label>
             <select id="checkinDataMode" class="select-input">
-              <option value="hybrid">ดึงรายชื่อ + รูปในระบบ (ถ้าไม่มีรูปจะเว้นกรอบ 1 นิ้วให้)</option>
-              <option value="names_only">ดึงรายชื่ออย่างเดียว (เว้นกรอบติดรูป 1 นิ้วข้างนอกทุกช่อง)</option>
-              <option value="blank">แบบฟอร์มเปล่าเขียนด้วยมือ (โหลดหัวข้อจากตารางแข่งได้)</option>
+              <option value="auto">ดึงจากระบบ (มีรูปแสดงรูป ไม่มีรูปเว้นกรอบ 1 นิ้ว)</option>
+              <option value="blank">แบบฟอร์มเปล่า (เขียนด้วยมือ)</option>
             </select>
           </div>
           <div class="form-group">
             <label for="checkinSportSelect">ชนิดกีฬา / รุ่น</label>
             <select id="checkinSportSelect" class="select-input"></select>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="checkinSchoolGroup">
             <label for="checkinSchoolSelect">โรงเรียน</label>
             <select id="checkinSchoolSelect" class="select-input"></select>
           </div>
-          <div class="form-group">
-            <label for="checkinMatchSelect">โหลดจากตารางจัดการแข่ง <span class="muted" style="font-size:0.75rem;">(ไม่บังคับ)</span></label>
+          <div class="form-group" id="checkinMatchGroup">
+            <label for="checkinMatchSelect">โหลดสาย / สนามจากตารางแข่ง <span class="muted" style="font-size:0.75rem;">(ไม่บังคับ)</span></label>
             <select id="checkinMatchSelect" class="select-input">
-              <option value="">-- ใช้ข้อมูลกีฬา / โรงเรียนด้านซ้าย --</option>
+              <option value="">-- ไม่ต้องผูกคู่ (ใช้ข้อมูลกีฬาด้านบน) --</option>
             </select>
           </div>
-          <div class="form-group">
-            <label for="checkinFontSelect">ฟอนต์เอกสาร</label>
+          <div class="form-group" id="checkinCoachQuickGroup">
+            <label for="checkinCoachTextInput">ครูผู้ฝึกสอน / เบอร์โทร <span class="muted" style="font-size:0.75rem;">(ไม่บังคับ)</span></label>
+            <input type="text" id="checkinCoachTextInput" class="text-input" placeholder="เว้นว่างเพื่อเขียนมือ หรือกรอกชื่อ-เบอร์โทร" />
+          </div>
+          <div class="form-group" id="checkinFontGroup">
+            <label for="checkinFontSelect">ฟอนต์เอกสาร (ค่ากลางแอดมิน)</label>
             <select id="checkinFontSelect" class="select-input">
               <option value="Sarabun">Sarabun (สารบรรณ — มาตรฐานราชการ)</option>
               <option value="Prompt">Prompt (อ่านง่าย ทันสมัย)</option>
@@ -2714,24 +2724,20 @@
               <option value="Noto Serif Thai">Noto Serif Thai (ทรงราชการคลาสสิก)</option>
             </select>
           </div>
-          <div class="form-group">
+          <div class="form-group" id="checkinSlotCountGroup">
             <label for="checkinSlotCount">จำนวนช่องในใบ (โควต้า)</label>
             <input type="number" id="checkinSlotCount" class="text-input" min="1" max="30" value="15" />
           </div>
         </div>
-        <details class="checkin-custom-details">
-          <summary>✏️ ปรับแก้ข้อความหัวกระดาษ / ชื่อครูผู้ฝึกสอน / ผู้อำนวยการก่อนพิมพ์</summary>
+        <details id="checkinAdminCustomBox" class="checkin-custom-details">
+          <summary>⚙️ ตั้งค่าแบบฟอร์มมาตรฐานกลาง (แอดมินกำหนดให้ทุกโรงเรียนใช้ร่วมกัน)</summary>
           <div class="checkin-controls-grid" style="margin-top:8px;">
             <div class="form-group" style="grid-column:1 / -1;">
               <label for="checkinEventTitleInput">ชื่อรายการแข่งขัน (บรรทัดใต้ชื่อโรงเรียน)</label>
               <input type="text" id="checkinEventTitleInput" class="text-input" />
             </div>
-            <div class="form-group">
-              <label for="checkinCoachTextInput">ครูผู้ฝึกสอน / เบอร์โทร</label>
-              <input type="text" id="checkinCoachTextInput" class="text-input" placeholder="เช่น ครูสมชาย ใจดี (โทร. 08x-xxx-xxxx)" />
-            </div>
-            <div class="form-group">
-              <label for="checkinRoundVenueInput">รายละเอียดสาย / สนาม / วันเวลา</label>
+            <div class="form-group" style="grid-column:1 / -1;">
+              <label for="checkinRoundVenueInput">รายละเอียดสาย / สนาม / วันเวลา (เฉพาะใบนี้)</label>
               <input type="text" id="checkinRoundVenueInput" class="text-input" placeholder="ดึงจากตารางแข่งอัตโนมัติหรือพิมพ์เพิ่ม" />
             </div>
             <div class="form-group" style="grid-column:1 / -1;">
@@ -2745,6 +2751,9 @@
             <div class="form-group">
               <label for="checkinRightRoleInput">ตำแหน่งผู้ลงนามขวา</label>
               <input type="text" id="checkinRightRoleInput" class="text-input" />
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end;">
+              <button type="button" class="btn btn-success full-width" id="checkinSaveGlobalTplBtn">💾 บันทึกเป็นค่ากลางทั้งศูนย์ฯ</button>
             </div>
           </div>
         </details>
@@ -2760,7 +2769,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261214c"></script>
+  <script type="module" src="./app.js?v=20261214d"></script>
 </body>
 
 </html>

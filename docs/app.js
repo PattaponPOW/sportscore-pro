@@ -488,6 +488,14 @@ function startRealtimePublicListeners() {
     scheduleTabRender(["schedule"]);
   }, onSnapErr("groupTieDraws"));
 
+  onSnapshot(doc(db, "settings", "checkin_template"), (snap) => {
+    state.checkinTemplate = snap.exists() ? snap.data() || {} : {};
+    const modal = document.getElementById("athleteCheckinPrintModal");
+    if (modal && !modal.classList.contains("hidden") && checkinPortalRole !== "admin") {
+      renderCheckinPreview();
+    }
+  }, onSnapErr("checkin_template"));
+
   onSnapshot(collection(db, "sport_coordinators"), (snap) => {
     state.sportCoordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     scheduleTabRender(["contacts"]);
@@ -16121,9 +16129,21 @@ function getCheckinRosterPool(schoolId, sportId) {
   });
 }
 
+function getEffectiveCheckinTemplate() {
+  const remote = state.checkinTemplate || {};
+  const local = loadCheckinPrefs();
+  return {
+    font: remote.font || local.font || "Sarabun",
+    eventTitle: remote.eventTitle || local.eventTitle || CHECKIN_DEFAULT_EVENT,
+    instruction: remote.instruction || local.instruction || CHECKIN_DEFAULT_INSTRUCTION,
+    leftRole: remote.leftRole || local.leftRole || "",
+    rightRole: remote.rightRole || local.rightRole || "",
+  };
+}
+
 function renderCheckinTeamCardHtml(slotNo, athlete, mode) {
   const isBlank = mode === "blank" || !athlete;
-  const showPhoto = mode === "hybrid" && athlete?.photoData;
+  const showPhoto = mode === "auto" && athlete?.photoData;
   const jerseyTxt = !isBlank && athlete.jerseyNo ? `เบอร์ ${esc(athlete.jerseyNo)}` : "เบอร์ ......";
   const photoBox = showPhoto
     ? `<div class="checkin-photo-frame has-photo"><img src="${athlete.photoData}" alt="${esc(athlete.fullName)}" /><div class="checkin-seal-circle"></div></div>`
@@ -16167,27 +16187,39 @@ function renderCheckinTeamCardHtml(slotNo, athlete, mode) {
 }
 
 function buildCheckinPagesHtml() {
-  const mode = document.getElementById("checkinDataMode")?.value || "hybrid";
+  const isAdminMode = checkinPortalRole === "admin";
+  const isGuestBlank = checkinPortalRole === "guest_blank";
+  const mode = isGuestBlank ? "blank" : (document.getElementById("checkinDataMode")?.value || "auto");
   const sportId = document.getElementById("checkinSportSelect")?.value || "";
   const schoolId = document.getElementById("checkinSchoolSelect")?.value || "";
   const matchId = document.getElementById("checkinMatchSelect")?.value || "";
-  const fontKey = document.getElementById("checkinFontSelect")?.value || "Sarabun";
-  const slotCount = Math.max(1, Math.min(30, Number(document.getElementById("checkinSlotCount")?.value || 10)));
-  const eventTitle = (document.getElementById("checkinEventTitleInput")?.value || CHECKIN_DEFAULT_EVENT).trim();
-  const coachText = (document.getElementById("checkinCoachTextInput")?.value || "").trim();
-  const roundVenue = (document.getElementById("checkinRoundVenueInput")?.value || "").trim();
-  const instruction = (document.getElementById("checkinInstructionInput")?.value || CHECKIN_DEFAULT_INSTRUCTION).trim();
+  const tpl = getEffectiveCheckinTemplate();
 
   const sp = sportId ? getSport(sportId) : null;
   const sc = schoolId ? getSchool(schoolId) : null;
   const m = matchId ? (state.matches || []).find((x) => x.id === matchId) : null;
+
+  const fontKey = isAdminMode ? (document.getElementById("checkinFontSelect")?.value || tpl.font) : tpl.font;
+  const slotCount = isAdminMode
+    ? Math.max(1, Math.min(30, Number(document.getElementById("checkinSlotCount")?.value || getCheckinSportQuota(sp))))
+    : getCheckinSportQuota(sp);
+  const eventTitle = (isAdminMode ? (document.getElementById("checkinEventTitleInput")?.value || tpl.eventTitle) : tpl.eventTitle).trim();
+  const coachText = (document.getElementById("checkinCoachTextInput")?.value || "").trim();
+  const roundVenue = (document.getElementById("checkinRoundVenueInput")?.value || "").trim();
+  const instruction = (isAdminMode ? (document.getElementById("checkinInstructionInput")?.value || tpl.instruction) : tpl.instruction).trim();
   const fontCss = getCheckinFontCss(fontKey);
 
   const isAthletics = (m && m.matchType === "TRACK") || isCheckinAthleticsSport(sp);
   const leftRoleDefault = isAthletics ? "ครูผู้ฝึกสอน / ผู้ส่งตัวนักกีฬา" : "ครูผู้ฝึกสอน / ผู้ควบคุมทีม";
   const rightRoleDefault = isAthletics ? "เจ้าหน้าที่จุดปล่อยตัว / ผู้รับรายงานตัว" : "ผู้อำนวยการโรงเรียน";
-  const leftRole = (document.getElementById("checkinLeftRoleInput")?.value || leftRoleDefault).trim();
-  const rightRole = (document.getElementById("checkinRightRoleInput")?.value || rightRoleDefault).trim();
+  const leftRole = (isAdminMode
+    ? (document.getElementById("checkinLeftRoleInput")?.value || leftRoleDefault)
+    : (isAthletics ? leftRoleDefault : (tpl.leftRole || leftRoleDefault))
+  ).trim();
+  const rightRole = (isAdminMode
+    ? (document.getElementById("checkinRightRoleInput")?.value || rightRoleDefault)
+    : (isAthletics ? rightRoleDefault : (tpl.rightRole || rightRoleDefault))
+  ).trim();
 
   if (isAthletics) {
     const lanes = m?.lanes?.length
@@ -16351,7 +16383,8 @@ function renderCheckinPreview() {
   const html = buildCheckinPagesHtml();
   area.innerHTML = html;
 
-  const mode = document.getElementById("checkinDataMode")?.value || "hybrid";
+  const isGuestBlank = checkinPortalRole === "guest_blank";
+  const mode = isGuestBlank ? "blank" : (document.getElementById("checkinDataMode")?.value || "auto");
   const sportId = document.getElementById("checkinSportSelect")?.value || "";
   const schoolId = document.getElementById("checkinSchoolSelect")?.value || "";
   const sp = sportId ? getSport(sportId) : null;
@@ -16362,8 +16395,8 @@ function renderCheckinPreview() {
   if (hint) {
     const quotaTxt = sp ? `โควต้า ${getCheckinSportQuota(sp)} คน` : "";
     hint.textContent = mode === "blank"
-      ? `แบบฟอร์มเขียนมือ • ${pages} แผ่น A4 (กรอบรูป 1 นิ้วจริง 2.6×3.3 ซม.)`
-      : `พบรายชื่อ ${athletes.length} คน (มีรูป ${photoCnt} คน) ${quotaTxt ? "• " + quotaTxt : ""} • จัดหน้า ${pages} แผ่น A4`;
+      ? `แบบฟอร์มเขียนมือ • ${pages} แผ่น A4 (กรอบรูป 1 นิ้วจริง 2.6×3.3 ซม. • ใช้แบบฟอร์มมาตรฐานจากกองกลาง)`
+      : `พบรายชื่อ ${athletes.length} คน (มีรูป ${photoCnt} คน • ไม่มีรูปเว้นกรอบ 1 นิ้วอัตโนมัติ) ${quotaTxt ? "• " + quotaTxt : ""} • จัดหน้า ${pages} แผ่น A4`;
   }
 }
 
@@ -16416,6 +16449,34 @@ window.openAthleteCheckinModal = (role = "admin") => {
   const modal = document.getElementById("athleteCheckinPrintModal");
   if (!modal) return;
 
+  const isAdminMode = role === "admin";
+  const isSchoolMode = role === "school";
+  const isGuestBlank = role === "guest_blank";
+
+  const titleEl = document.getElementById("checkinModalTitle");
+  if (titleEl) {
+    titleEl.textContent = isGuestBlank
+      ? "📝 พิมพ์ใบรายงานตัวเปล่า (แบบเขียนด้วยมือ — A4 มาตรฐาน 1:1)"
+      : isSchoolMode
+        ? "🖨️ พิมพ์ใบรายงานตัวนักกีฬาของโรงเรียน (A4 มาตรฐาน 1:1)"
+        : "🖨️ พิมพ์ใบรายงานตัวนักกีฬา & ตั้งค่าแบบฟอร์มกลาง (A4 มาตรฐาน 1:1)";
+  }
+
+  document.getElementById("checkinDataModeGroup")?.classList.toggle("hidden", isGuestBlank);
+  document.getElementById("checkinSchoolGroup")?.classList.toggle("hidden", isSchoolMode);
+  document.getElementById("checkinFontGroup")?.classList.toggle("hidden", !isAdminMode);
+  document.getElementById("checkinSlotCountGroup")?.classList.toggle("hidden", !isAdminMode);
+  document.getElementById("checkinAdminCustomBox")?.classList.toggle("hidden", !isAdminMode);
+  document.getElementById("checkinDownloadDocBtn")?.classList.toggle("hidden", !isAdminMode);
+
+  const modeSel = document.getElementById("checkinDataMode");
+  if (modeSel) {
+    modeSel.value = isGuestBlank ? "blank" : "auto";
+  }
+
+  const rvInput = document.getElementById("checkinRoundVenueInput");
+  if (rvInput) rvInput.value = "";
+
   const sportSel = document.getElementById("checkinSportSelect");
   const schoolSel = document.getElementById("checkinSchoolSelect");
 
@@ -16423,7 +16484,7 @@ window.openAthleteCheckinModal = (role = "admin") => {
     const sortedSports = sortSportsList(state.sports || []);
     sportSel.innerHTML = `<option value="">-- แบบฟอร์มเปล่าไม่ระบุชนิดกีฬา --</option>`
       + sortedSports.map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.category || "")})</option>`).join("");
-    if (role === "school") {
+    if (isSchoolMode) {
       const ownFilter = document.getElementById("ownAthSportFilter")?.value || "";
       if (ownFilter && ownFilter !== "ALL") {
         const matchSp = sortedSports.find((s) => s.name === ownFilter || s.id === ownFilter);
@@ -16431,7 +16492,7 @@ window.openAthleteCheckinModal = (role = "admin") => {
       } else if (sortedSports[0]) {
         sportSel.value = sortedSports[0].id;
       }
-    } else if (role === "admin") {
+    } else if (isAdminMode) {
       const admFilter = document.getElementById("admAthSportFilter")?.value || "";
       if (admFilter && admFilter !== "ALL" && sortedSports.some((s) => s.id === admFilter)) {
         sportSel.value = admFilter;
@@ -16444,8 +16505,8 @@ window.openAthleteCheckinModal = (role = "admin") => {
   }
 
   if (schoolSel) {
-    const activeScId = role === "school" ? getActiveSchoolIdForPortal() : "";
-    if (role === "school" && activeScId) {
+    const activeScId = isSchoolMode ? getActiveSchoolIdForPortal() : "";
+    if (isSchoolMode && activeScId) {
       const sc = getSchool(activeScId);
       schoolSel.innerHTML = `<option value="${activeScId}">${esc(sc ? sc.name : activeScId)}</option>`;
       schoolSel.value = activeScId;
@@ -16454,7 +16515,7 @@ window.openAthleteCheckinModal = (role = "admin") => {
       schoolSel.disabled = false;
       schoolSel.innerHTML = `<option value="">-- ไม่ระบุโรงเรียน (เว้นว่างให้เขียนเอง) --</option>`
         + (state.schools || []).map((s) => `<option value="${s.id}">${esc(s.shortName)} (${esc(s.name)})</option>`).join("");
-      if (role === "admin") {
+      if (isAdminMode) {
         const admSc = document.getElementById("admAthSchoolFilter")?.value || "";
         if (admSc && admSc !== "ALL") schoolSel.value = admSc;
       }
@@ -16465,22 +16526,22 @@ window.openAthleteCheckinModal = (role = "admin") => {
   const slotInput = document.getElementById("checkinSlotCount");
   if (slotInput) slotInput.value = getCheckinSportQuota(sp);
 
-  const prefs = loadCheckinPrefs();
-  if (document.getElementById("checkinFontSelect") && prefs.font) {
-    document.getElementById("checkinFontSelect").value = prefs.font;
+  const tpl = getEffectiveCheckinTemplate();
+  if (document.getElementById("checkinFontSelect")) {
+    document.getElementById("checkinFontSelect").value = tpl.font;
   }
   if (document.getElementById("checkinEventTitleInput")) {
-    document.getElementById("checkinEventTitleInput").value = prefs.eventTitle || CHECKIN_DEFAULT_EVENT;
+    document.getElementById("checkinEventTitleInput").value = tpl.eventTitle;
   }
   if (document.getElementById("checkinInstructionInput")) {
-    document.getElementById("checkinInstructionInput").value = prefs.instruction || CHECKIN_DEFAULT_INSTRUCTION;
+    document.getElementById("checkinInstructionInput").value = tpl.instruction;
   }
   const isAth = isCheckinAthleticsSport(sp);
   if (document.getElementById("checkinLeftRoleInput")) {
-    document.getElementById("checkinLeftRoleInput").value = prefs.leftRole || (isAth ? "ครูผู้ฝึกสอน / ผู้ส่งตัวนักกีฬา" : "ครูผู้ฝึกสอน / ผู้ควบคุมทีม");
+    document.getElementById("checkinLeftRoleInput").value = tpl.leftRole || (isAth ? "ครูผู้ฝึกสอน / ผู้ส่งตัวนักกีฬา" : "ครูผู้ฝึกสอน / ผู้ควบคุมทีม");
   }
   if (document.getElementById("checkinRightRoleInput")) {
-    document.getElementById("checkinRightRoleInput").value = prefs.rightRole || (isAth ? "เจ้าหน้าที่จุดปล่อยตัว / ผู้รับรายงานตัว" : "ผู้อำนวยการโรงเรียน");
+    document.getElementById("checkinRightRoleInput").value = tpl.rightRole || (isAth ? "เจ้าหน้าที่จุดปล่อยตัว / ผู้รับรายงานตัว" : "ผู้อำนวยการโรงเรียน");
   }
 
   populateCheckinMatchesSelect();
@@ -16490,7 +16551,28 @@ window.openAthleteCheckinModal = (role = "admin") => {
 
 document.getElementById("schPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("school"));
 document.getElementById("admPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("admin"));
-document.getElementById("refPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("referee"));
+document.getElementById("publicBlankCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("guest_blank"));
+document.getElementById("checkinSaveGlobalTplBtn")?.addEventListener("click", async () => {
+  if (state.userProfile?.role !== "admin") {
+    return showToast("เฉพาะแอดมินเท่านั้นที่บันทึกแบบฟอร์มกลางได้", "error");
+  }
+  const payload = {
+    font: document.getElementById("checkinFontSelect")?.value || "Sarabun",
+    eventTitle: (document.getElementById("checkinEventTitleInput")?.value || CHECKIN_DEFAULT_EVENT).trim(),
+    instruction: (document.getElementById("checkinInstructionInput")?.value || CHECKIN_DEFAULT_INSTRUCTION).trim(),
+    leftRole: (document.getElementById("checkinLeftRoleInput")?.value || "ครูผู้ฝึกสอน / ผู้ควบคุมทีม").trim(),
+    rightRole: (document.getElementById("checkinRightRoleInput")?.value || "ผู้อำนวยการโรงเรียน").trim(),
+    updatedAt: Date.now(),
+  };
+  try {
+    await setDoc(doc(db, "settings", "checkin_template"), payload, { merge: true });
+    saveCheckinPrefs();
+    logAuditEvent("CHECKIN_TEMPLATE_UPDATE", "settings", "checkin_template", `บันทึกแบบฟอร์มใบรายงานตัวกลาง (ฟอนต์ ${payload.font})`);
+    showToast("บันทึกแบบฟอร์มกลางเรียบร้อย ทุกโรงเรียนจะใช้รูปแบบเดียวกันนี้ทันที", "success");
+  } catch (err) {
+    showToast("บันทึกไม่สำเร็จ: " + err.message, "error");
+  }
+});
 document.getElementById("checkinModalCloseBtn")?.addEventListener("click", () => {
   document.getElementById("athleteCheckinPrintModal")?.classList.add("hidden");
 });
