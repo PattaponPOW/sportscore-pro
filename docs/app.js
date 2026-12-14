@@ -7263,12 +7263,95 @@ document.getElementById("exportMatchesCsvBtn")?.addEventListener("click", () => 
   showToast("ส่งออกสรุปผลแข่งขันเรียบร้อย", "success");
 });
 
+let _appConfirmResolver = null;
+
+function showConfirmDialog({
+  icon = "🗑️",
+  title = "ยืนยันการลบข้อมูล",
+  message = "",
+  warningText = "",
+  confirmText = "🗑️ ยืนยันลบ",
+  cancelText = "ยกเลิก",
+  previewHtml = "",
+} = {}) {
+  const modal = document.getElementById("appConfirmModal");
+  if (!modal) return Promise.resolve(window.confirm(message || title));
+
+  if (_appConfirmResolver) {
+    _appConfirmResolver(false);
+    _appConfirmResolver = null;
+  }
+
+  const iconEl = document.getElementById("appConfirmIcon");
+  const titleEl = document.getElementById("appConfirmTitle");
+  const prevEl = document.getElementById("appConfirmPreview");
+  const msgEl = document.getElementById("appConfirmMessage");
+  const warnEl = document.getElementById("appConfirmWarning");
+  const cancelBtn = document.getElementById("appConfirmCancelBtn");
+  const okBtn = document.getElementById("appConfirmOkBtn");
+
+  if (iconEl) iconEl.textContent = icon;
+  if (titleEl) titleEl.textContent = title;
+  if (prevEl) {
+    prevEl.innerHTML = previewHtml || "";
+    prevEl.classList.toggle("hidden", !previewHtml);
+  }
+  if (msgEl) {
+    msgEl.textContent = message || "";
+    msgEl.classList.toggle("hidden", !message);
+  }
+  if (warnEl) {
+    warnEl.textContent = warningText || "";
+    warnEl.classList.toggle("hidden", !warningText);
+  }
+  if (cancelBtn) cancelBtn.textContent = cancelText;
+  if (okBtn) okBtn.textContent = confirmText;
+
+  modal.classList.remove("hidden");
+  okBtn?.focus();
+
+  return new Promise((resolve) => {
+    const finish = (result) => {
+      modal.classList.add("hidden");
+      document.removeEventListener("keydown", onKey);
+      modal.removeEventListener("click", onBackdrop);
+      if (cancelBtn) cancelBtn.onclick = null;
+      if (okBtn) okBtn.onclick = null;
+      _appConfirmResolver = null;
+      resolve(result);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") finish(false);
+    };
+    const onBackdrop = (e) => {
+      if (e.target === modal) finish(false);
+    };
+    _appConfirmResolver = finish;
+    if (cancelBtn) cancelBtn.onclick = () => finish(false);
+    if (okBtn) okBtn.onclick = () => finish(true);
+    document.addEventListener("keydown", onKey);
+    modal.addEventListener("click", onBackdrop);
+  });
+}
+
 window.deleteDocByCol = async (colName, id) => {
   const labelMap = { schools: "โรงเรียน", sports: "ชนิดกีฬา", referees: "กรรมการ", matches: "คู่แข่งขัน", athletes: "นักกีฬา" };
   const label = labelMap[colName] || "รายการ";
   const warnings = [];
+  let previewHtml = "";
 
-  if (colName === "schools") {
+  if (colName === "athletes") {
+    const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+    const a = pool.find((x) => x.id === id) || (state.ownAthletes || []).find((x) => x.id === id);
+    if (a) {
+      const sp = getSport(a.sportId);
+      const sc = getSchool(a.schoolId);
+      const sub = [sp?.name, a.grade, sc?.shortName].filter(Boolean).join(" • ");
+      previewHtml = `${a.photoData ? `<img src="${a.photoData}" alt="${esc(a.fullName)}" />` : ""}<div><strong>${esc(a.fullName)}</strong>${sub ? `<div class="muted" style="font-size:0.78rem;">${esc(sub)}</div>` : ""}</div>`;
+    }
+  } else if (colName === "schools") {
+    const sc = getSchool(id);
+    if (sc) previewHtml = `<div><strong>${esc(sc.name || sc.shortName)}</strong></div>`;
     const matchCnt = state.matches.filter(
       (m) => m.schoolAId === id || m.schoolBId === id || (m.lanes || []).some((l) => l.schoolId === id)
     ).length;
@@ -7276,19 +7359,23 @@ window.deleteDocByCol = async (colName, id) => {
     if (matchCnt > 0) warnings.push(`คู่แข่งขัน ${matchCnt} คู่`);
     if (athCnt > 0) warnings.push(`รายชื่อนักกีฬา ${athCnt} คน`);
   } else if (colName === "sports") {
+    const sp = getSport(id);
+    if (sp?.name) previewHtml = `<div><strong>${esc(sp.name)}</strong>${sp.category ? `<div class="muted" style="font-size:0.78rem;">${esc(sp.category)}</div>` : ""}</div>`;
     const linkedMatches = state.matches.filter((m) => m.sportId === id);
     const linkedAthletes = (state.allAthletes || []).filter((a) => a.sportId === id);
     if (linkedMatches.length > 0 || linkedAthletes.length > 0) {
       const parts = [];
       if (linkedMatches.length > 0) parts.push(`คู่แข่งขัน ${linkedMatches.length} คู่`);
       if (linkedAthletes.length > 0) parts.push(`รายชื่อนักกีฬา ${linkedAthletes.length} คน`);
-      if (
-        !confirm(
-          `⚠️ คำเตือนสำคัญ: ชนิดกีฬานี้มีข้อมูลผูกอยู่ (${parts.join(" และ ")})\n\nหากยืนยันลบ ระบบจะลบชนิดกีฬานี้ออก "พร้อมลบคู่แข่งขันและรายชื่อนักกีฬาที่ผูกอยู่ทั้งหมดด้วย" เพื่อไม่ให้ค้างเป็น "-"\n\nยืนยันลบทั้งหมดนี้ใช่หรือไม่?`
-        )
-      ) {
-        return;
-      }
+      const ok = await showConfirmDialog({
+        icon: "⚠️",
+        title: "ยืนยันลบชนิดกีฬาและข้อมูลที่ผูกอยู่",
+        previewHtml,
+        message: "หากยืนยัน ระบบจะลบชนิดกีฬานี้พร้อมคู่แข่งขันและรายชื่อนักกีฬาที่ผูกอยู่ทั้งหมด เพื่อไม่ให้ค้างเป็น \"-\"",
+        warningText: `⚠️ ข้อมูลที่จะถูกลบพร้อมกัน: ${parts.join(" และ ")}`,
+        confirmText: "🗑️ ยืนยันลบทั้งหมด",
+      });
+      if (!ok) return;
       try {
         const refsToDelete = [
           doc(db, "sports", id),
@@ -7309,15 +7396,31 @@ window.deleteDocByCol = async (colName, id) => {
       return;
     }
   } else if (colName === "referees") {
+    const ref = (state.referees || []).find((r) => r.id === id);
+    if (ref?.name) previewHtml = `<div><strong>${esc(ref.name)}</strong></div>`;
     const matchCnt = state.matches.filter((m) => m.refereeId === id || m.activeRefereeId === id).length;
     if (matchCnt > 0) warnings.push(`คู่แข่งขันที่รับผิดชอบ/กำลังตัดสิน ${matchCnt} คู่`);
+  } else if (colName === "matches") {
+    const m = (state.matches || []).find((x) => x.id === id);
+    if (m) {
+      const sp = getSport(m.sportId);
+      const mTitle = m.matchType === "TRACK"
+        ? `${sp?.name || "กรีฑา"} (${m.stage || "ลู่วิ่ง"})`
+        : `${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
+      previewHtml = `<div><strong>${esc(mTitle)}</strong>${m.dateStr ? `<div class="muted" style="font-size:0.78rem;">${esc(m.dateStr)} ${esc(m.timeStr || "")}</div>` : ""}</div>`;
+    }
   }
 
-  const msg = warnings.length
-    ? `⚠️ คำเตือนสำคัญ: ${label}นี้มีข้อมูลผูกอยู่ (${warnings.join(" และ ")})\nหากลบแล้ว รายการที่เกี่ยวข้องอาจแสดงข้อมูลไม่สมบูรณ์!\n\nยืนยันจะลบ${label}นี้ใช่หรือไม่?`
-    : `⚠️ ยืนยันการลบข้อมูล${label}นี้ใช่หรือไม่?\n(หากลบแล้วจะไม่สามารถกู้คืนได้)`;
+  const ok = await showConfirmDialog({
+    icon: "🗑️",
+    title: `ยืนยันการลบ${label}`,
+    previewHtml,
+    message: "หากลบแล้วจะไม่สามารถกู้คืนได้",
+    warningText: warnings.length ? `⚠️ ${label}นี้มีข้อมูลผูกอยู่ (${warnings.join(" และ ")}) — หากลบแล้วรายการที่เกี่ยวข้องอาจแสดงไม่สมบูรณ์` : "",
+    confirmText: `🗑️ ยืนยันลบ${label}`,
+  });
 
-  if (!confirm(msg)) return;
+  if (!ok) return;
   try {
     await deleteDoc(doc(db, colName, id));
     logAuditEvent("DELETE_DATA", colName, id, `ลบข้อมูลจาก ${label} (ID: ${id})`);
@@ -9799,7 +9902,7 @@ window.deleteStaffChatMsg = async (id) => {
   if (state.userProfile?.role !== "admin") {
     return showToast("เฉพาะแอดมินเท่านั้นที่ลบข้อความได้", "error");
   }
-  if (!confirm("🗑️ ยืนยันลบข้อความประสานงานนี้?")) return;
+  if (!(await showConfirmDialog({ title: "ยืนยันลบข้อความประสานงาน", message: "ต้องการลบข้อความนี้ออกจากห้องแชตเจ้าหน้าที่ใช่หรือไม่?" }))) return;
   try {
     await deleteDoc(doc(db, "staff_chat", id));
     if (state.editingChatMsgId === id) cancelStaffChatEdit();
@@ -11100,7 +11203,7 @@ window.deleteSchoolMainCoord = async (idx) => {
   const sc = getSchool(targetSchoolId);
   const currentList = getSchoolCoordinatorsList(sc);
   if (idx < 0 || idx >= currentList.length) return;
-  if (!confirm(`ยืนยันลบผู้ประสานงาน "${currentList[idx].name}"?`)) return;
+  if (!(await showConfirmDialog({ title: "ยืนยันลบผู้ประสานงาน", previewHtml: `<div><strong>${esc(currentList[idx].name)}</strong></div>`, message: "ต้องการลบรายชื่อผู้ประสานงานนี้ออกจากโรงเรียนใช่หรือไม่?" }))) return;
   const nextList = currentList.filter((_, i) => i !== idx);
   try {
     await updateDoc(doc(db, "schools", targetSchoolId), {
@@ -11199,7 +11302,7 @@ document.getElementById("schoolSportCoordForm")?.addEventListener("submit", asyn
 });
 
 window.deleteSportCoord = async (id) => {
-  if (!confirm("ยืนยันลบรายชื่อผู้ดูแลกีฬานี้?")) return;
+  if (!(await showConfirmDialog({ title: "ยืนยันลบผู้ดูแลกีฬา", message: "ต้องการลบรายชื่อผู้ดูแลกีฬานี้ออกจากระบบใช่หรือไม่?" }))) return;
   try {
     await deleteDoc(doc(db, "sport_coordinators", id));
     showToast("ลบข้อมูลเรียบร้อย", "info");
@@ -13513,7 +13616,7 @@ document.getElementById("admCleanupOrphanBtn")?.addEventListener("click", async 
   if (orphanMatches.length) parts.push(`คู่แข่งขันที่กีฬาถูกลบ (-) จำนวน ${orphanMatches.length} คู่`);
   if (orphanAthletes.length) parts.push(`รายชื่อนักกีฬาที่กีฬาถูกลบ จำนวน ${orphanAthletes.length} คน`);
 
-  if (!confirm(`🧹 พบข้อมูลตกค้างที่ไม่มีชนิดกีฬาผูกอยู่:\n\n• ${parts.join("\n• ")}\n\nยืนยันลบข้อมูลตกค้างเหล่านี้ทั้งหมดให้สะอาดหรือไม่?`)) {
+  if (!(await showConfirmDialog({ icon: "🧹", title: "ยืนยันล้างข้อมูลตกค้าง", message: "พบข้อมูลที่ไม่มีชนิดกีฬาผูกอยู่ ต้องการลบออกทั้งหมดให้สะอาดใช่หรือไม่?", warningText: `• ${parts.join("\n• ")}`, confirmText: "🧹 ยืนยันล้างทั้งหมด" }))) {
     return;
   }
 
