@@ -5578,7 +5578,8 @@ function renderOwnAthletes() {
             ${
               state.registrationLocked && !isAdmin
                 ? `<span class="muted" style="font-size:0.78rem;">🔒 ล็อกแล้ว</span>`
-                : `<button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
+                : `<button class="btn btn-outline btn-sm" onclick="triggerQuickAthletePhoto('${a.id}')" title="ถ่ายรูปจากกล้องมือถือหรือเลือกรูปและบันทึกทันที">${a.photoData ? "📸 เปลี่ยนรูป" : "📸 ถ่ายรูป"}</button>
+                   <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
                    <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>`
             }
           </td>
@@ -6926,6 +6927,7 @@ function renderAdminAthletesTable() {
         <td>${esc(a.jerseyNo || "-")}</td>
         <td>${esc(a.position || "-")}${a.substitutedFrom ? `<div style="font-size:0.74rem;color:#b45309;margin-top:2px;">🔄 แทน ${esc(a.substitutedFrom)} (${esc(a.subReason || "เปลี่ยนตัวหน้างาน")})</div>` : ""}</td>
         <td style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="triggerQuickAthletePhoto('${a.id}')" title="ถ่ายรูปจากกล้องมือถือหรือเลือกรูปและบันทึกทันที">${a.photoData ? "📸 เปลี่ยนรูป" : "📸 ถ่ายรูป"}</button>
           <button class="btn btn-warning btn-sm" onclick="openSubAthleteModal('${a.id}')" title="เปลี่ยนตัวนักกีฬาหน้างาน">🔄 เปลี่ยนตัว</button>
           <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
           <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>
@@ -16002,10 +16004,11 @@ function compressAthletePhotoFile(file) {
   });
 }
 
-function bindAthPhotoPicker(fileInputId, previewBoxId, clearBtnId) {
+function bindAthPhotoPicker(fileInputId, cameraInputId, previewBoxId, clearBtnId) {
   const input = document.getElementById(fileInputId);
+  const camInput = document.getElementById(cameraInputId);
   const clr = document.getElementById(clearBtnId);
-  input?.addEventListener("change", async (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -16013,15 +16016,300 @@ function bindAthPhotoPicker(fileInputId, previewBoxId, clearBtnId) {
       setAthPhotoInputValue(fileInputId, previewBoxId, clearBtnId, dataUrl);
     } catch (err) {
       showToast(err.message || "อัปโหลดรูปไม่สำเร็จ", "error");
+    } finally {
+      e.target.value = "";
     }
-  });
+  };
+  input?.addEventListener("change", handleFileChange);
+  camInput?.addEventListener("change", handleFileChange);
   clr?.addEventListener("click", () => {
+    if (camInput) camInput.value = "";
     resetAthPhotoInput(fileInputId, previewBoxId, clearBtnId);
   });
 }
 
-bindAthPhotoPicker("athPhotoFile", "athPhotoPreviewBox", "athPhotoClearBtn");
-bindAthPhotoPicker("editAthPhotoFile", "editAthPhotoPreviewBox", "editAthPhotoClearBtn");
+bindAthPhotoPicker("athPhotoFile", "athPhotoCameraFile", "athPhotoPreviewBox", "athPhotoClearBtn");
+bindAthPhotoPicker("editAthPhotoFile", "editAthPhotoCameraFile", "editAthPhotoPreviewBox", "editAthPhotoClearBtn");
+
+async function savePhotoForStudentAcrossSports(schoolId, fullName, photoData, primaryId = "") {
+  const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  const nameKey = normalizeAthleteNameKey(fullName);
+  const targets = pool.filter((x) =>
+    x.schoolId === schoolId && normalizeAthleteNameKey(x.fullName) === nameKey
+  );
+  const idSet = new Set(targets.map((x) => x.id));
+  if (primaryId) idSet.add(primaryId);
+  const ids = [...idSet];
+  await Promise.all(ids.map((docId) => updateDoc(doc(db, "athletes", docId), { photoData })));
+  return ids.length;
+}
+
+window.triggerQuickAthletePhoto = (id) => {
+  const isAdmin = state.userProfile?.role === "admin";
+  if (!isAdmin && state.registrationLocked) {
+    return showToast("ปิดรับสมัครแล้ว ไม่สามารถอัปโหลดรูปได้ (กรุณาติดต่อแอดมิน)", "error");
+  }
+  const input = document.getElementById("quickRowPhotoInput");
+  if (!input) return;
+  input.dataset.athleteId = id;
+  input.value = "";
+  input.click();
+};
+
+document.getElementById("quickRowPhotoInput")?.addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  const id = e.target.dataset.athleteId || "";
+  e.target.value = "";
+  if (!file || !id) return;
+  const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  const a = pool.find((x) => x.id === id);
+  if (!a) return showToast("ไม่พบข้อมูลนักกีฬา", "error");
+  try {
+    const dataUrl = await compressAthletePhotoFile(file);
+    const updatedCnt = await savePhotoForStudentAcrossSports(a.schoolId, a.fullName, dataUrl, a.id);
+    showToast(
+      updatedCnt > 1
+        ? `บันทึกรูปถ่ายของ ${a.fullName} เรียบร้อย (ซิงค์ครบ ${updatedCnt} รายการกีฬา)`
+        : `บันทึกรูปถ่ายของ ${a.fullName} เรียบร้อย`,
+      "success"
+    );
+  } catch (err) {
+    showToast("บันทึกรูปไม่สำเร็จ: " + (err.message || err), "error");
+  }
+});
+
+// ==================== BATCH MULTI-PHOTO UPLOAD & NAME MATCHER ====================
+let batchPhotoRole = "school";
+let batchPhotoQueue = [];
+
+function stripThaiNamePrefix(str) {
+  return String(str || "")
+    .replace(/\.[a-z0-9]{2,5}$/i, "")
+    .replace(/^[\d\s._-]+/, "")
+    .replace(/^(เด็กชาย|เด็กหญิง|นางสาว|ด\.ช\.|ด\.ญ\.|น\.ส\.|นาย|นาง)\s*/i, "")
+    .replace(/[_\-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function getBatchPhotoUniqueStudents(schoolId) {
+  const pool = batchPhotoRole === "school"
+    ? (state.ownAthletes?.length ? state.ownAthletes : (state.allAthletes || []))
+    : (state.allAthletes?.length ? state.allAthletes : (state.ownAthletes || []));
+  const byKey = new Map();
+  pool.forEach((a) => {
+    if (schoolId && a.schoolId !== schoolId) return;
+    const key = normalizeAthleteNameKey(a.fullName);
+    if (!key) return;
+    const sp = getSport(a.sportId);
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        key,
+        schoolId: a.schoolId,
+        fullName: a.fullName,
+        stripped: stripThaiNamePrefix(a.fullName),
+        hasPhoto: Boolean(a.photoData),
+        sports: new Set(sp?.name ? [sp.name] : []),
+      });
+    } else {
+      const entry = byKey.get(key);
+      if (a.photoData) entry.hasPhoto = true;
+      if (sp?.name) entry.sports.add(sp.name);
+    }
+  });
+  return [...byKey.values()].sort((a, b) => a.fullName.localeCompare(b.fullName, "th"));
+}
+
+function autoMatchPhotoFilename(filename, students) {
+  const cleanFull = normalizeAthleteNameKey(String(filename || "").replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_\-]+/g, " "));
+  const cleanStripped = stripThaiNamePrefix(filename);
+  if (!cleanStripped) return "";
+  const exact = students.find((s) => s.key === cleanFull || s.stripped === cleanStripped);
+  if (exact) return exact.key;
+  const partials = students.filter((s) =>
+    s.stripped && (s.stripped.includes(cleanStripped) || cleanStripped.includes(s.stripped))
+  );
+  return partials.length === 1 ? partials[0].key : "";
+}
+
+function renderBatchPhotoMatchList() {
+  const listEl = document.getElementById("batchPhotoMatchList");
+  const summaryEl = document.getElementById("batchPhotoSummaryText");
+  const saveBtn = document.getElementById("batchPhotoSaveBtn");
+  const schoolId = document.getElementById("batchPhotoSchoolSelect")?.value || "";
+  if (!listEl) return;
+
+  const students = getBatchPhotoUniqueStudents(schoolId);
+  if (!batchPhotoQueue.length) {
+    listEl.innerHTML = `<div class="empty-state" style="padding:28px 12px;">กดปุ่ม <strong>📂 เลือกรูปหลายไฟล์พร้อมกัน</strong> ด้านบนเพื่อเริ่มจับคู่รูปกับรายชื่อนักกีฬา${students.length ? ` (พบรายชื่อในโรงเรียนนี้ ${students.length} คน)` : " (ยังไม่มีรายชื่อนักกีฬาในโรงเรียนนี้)"}</div>`;
+    if (summaryEl) summaryEl.textContent = "ยังไม่ได้เลือกรูป";
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "💾 บันทึกรูปที่จับคู่แล้ว (0 คน)";
+    }
+    return;
+  }
+
+  const optionsHtml = `<option value="">-- เลือกชื่อนักกีฬา --</option>` + students.map((s) => {
+    const spTxt = [...s.sports].slice(0, 2).join(", ");
+    return `<option value="${esc(s.key)}">${esc(s.fullName)}${spTxt ? ` (${esc(spTxt)})` : ""}${s.hasPhoto ? " [มีรูปแล้ว]" : ""}</option>`;
+  }).join("");
+
+  listEl.innerHTML = batchPhotoQueue.map((item, idx) => {
+    const matched = Boolean(item.matchedKey);
+    return `
+      <div class="batch-photo-row ${matched ? "matched" : "unmatched"}">
+        <img src="${item.dataUrl}" alt="${esc(item.filename)}" class="batch-photo-thumb" />
+        <div class="batch-photo-meta">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="badge" style="font-size:0.72rem;background:${matched ? "#dcfce7" : "#fef3c7"};color:${matched ? "#166534" : "#92400e"};">
+              ${matched ? "✅ จับคู่แล้ว" : "⚠️ ยังไม่จับคู่"}
+            </span>
+            <span class="batch-photo-filename">${esc(item.filename)}</span>
+          </div>
+          <select class="select-input batch-photo-select" data-idx="${idx}" aria-label="เลือกชื่อนักกีฬา">
+            ${optionsHtml}
+          </select>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm batch-photo-remove-btn" data-idx="${idx}" title="ข้ามรูปนี้">✕ ข้าม</button>
+      </div>
+    `;
+  }).join("");
+
+  listEl.querySelectorAll(".batch-photo-select").forEach((sel) => {
+    const idx = Number(sel.dataset.idx);
+    if (batchPhotoQueue[idx]) sel.value = batchPhotoQueue[idx].matchedKey || "";
+    sel.addEventListener("change", (e) => {
+      if (batchPhotoQueue[idx]) {
+        batchPhotoQueue[idx].matchedKey = e.target.value;
+        renderBatchPhotoMatchList();
+      }
+    });
+  });
+
+  listEl.querySelectorAll(".batch-photo-remove-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.idx);
+      batchPhotoQueue.splice(idx, 1);
+      renderBatchPhotoMatchList();
+    });
+  });
+
+  const matchedCnt = batchPhotoQueue.filter((x) => x.matchedKey).length;
+  const unmatchedCnt = batchPhotoQueue.length - matchedCnt;
+  if (summaryEl) {
+    summaryEl.textContent = `เลือกแล้ว ${batchPhotoQueue.length} รูป • จับคู่แล้ว ${matchedCnt} รูป • ยังไม่จับคู่ ${unmatchedCnt} รูป`;
+  }
+  if (saveBtn) {
+    saveBtn.disabled = matchedCnt === 0;
+    saveBtn.textContent = `💾 บันทึกรูปที่จับคู่แล้ว (${matchedCnt} คน)`;
+  }
+}
+
+window.openBatchPhotoMatchModal = (role = "school") => {
+  const isAdmin = state.userProfile?.role === "admin";
+  if (!isAdmin && state.registrationLocked) {
+    return showToast("ปิดรับสมัครแล้ว ไม่สามารถอัปโหลดรูปได้ (กรุณาติดต่อแอดมิน)", "error");
+  }
+  batchPhotoRole = role;
+  batchPhotoQueue = [];
+  const modal = document.getElementById("batchPhotoMatchModal");
+  const schoolGroup = document.getElementById("batchPhotoSchoolGroup");
+  const schoolSel = document.getElementById("batchPhotoSchoolSelect");
+  if (!modal || !schoolSel) return;
+
+  if (role === "school") {
+    const scId = getActiveSchoolIdForPortal();
+    const sc = getSchool(scId);
+    schoolSel.innerHTML = `<option value="${scId}">${esc(sc ? sc.name : scId)}</option>`;
+    schoolSel.value = scId;
+    schoolSel.disabled = true;
+    schoolGroup?.classList.add("hidden");
+  } else {
+    schoolSel.disabled = false;
+    schoolGroup?.classList.remove("hidden");
+    schoolSel.innerHTML = (state.schools || []).map((s) => `<option value="${s.id}">${esc(s.shortName)} (${esc(s.name)})</option>`).join("");
+    const admSc = document.getElementById("admAthSchoolFilter")?.value || "";
+    if (admSc && admSc !== "ALL" && state.schools.some((s) => s.id === admSc)) {
+      schoolSel.value = admSc;
+    }
+  }
+
+  renderBatchPhotoMatchList();
+  modal.classList.remove("hidden");
+};
+
+document.getElementById("schBatchPhotoBtn")?.addEventListener("click", () => openBatchPhotoMatchModal("school"));
+document.getElementById("admBatchPhotoBtn")?.addEventListener("click", () => openBatchPhotoMatchModal("admin"));
+document.getElementById("batchPhotoCloseBtn")?.addEventListener("click", () => {
+  document.getElementById("batchPhotoMatchModal")?.classList.add("hidden");
+});
+document.getElementById("batchPhotoCancelBtn")?.addEventListener("click", () => {
+  document.getElementById("batchPhotoMatchModal")?.classList.add("hidden");
+});
+document.getElementById("batchPhotoClearAllBtn")?.addEventListener("click", () => {
+  batchPhotoQueue = [];
+  renderBatchPhotoMatchList();
+});
+document.getElementById("batchPhotoSchoolSelect")?.addEventListener("change", () => {
+  const schoolId = document.getElementById("batchPhotoSchoolSelect")?.value || "";
+  const students = getBatchPhotoUniqueStudents(schoolId);
+  batchPhotoQueue.forEach((item) => {
+    item.matchedKey = autoMatchPhotoFilename(item.filename, students);
+  });
+  renderBatchPhotoMatchList();
+});
+
+document.getElementById("batchPhotoFilesInput")?.addEventListener("change", async (e) => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  if (!files.length) return;
+  const schoolId = document.getElementById("batchPhotoSchoolSelect")?.value || "";
+  const students = getBatchPhotoUniqueStudents(schoolId);
+  const summaryEl = document.getElementById("batchPhotoSummaryText");
+  if (summaryEl) summaryEl.textContent = `⏳ กำลังย่อขนาดรูป ${files.length} รูป...`;
+
+  let failCount = 0;
+  for (const file of files) {
+    try {
+      const dataUrl = await compressAthletePhotoFile(file);
+      batchPhotoQueue.push({
+        filename: file.name,
+        dataUrl,
+        matchedKey: autoMatchPhotoFilename(file.name, students),
+      });
+    } catch (_) {
+      failCount++;
+    }
+  }
+  renderBatchPhotoMatchList();
+  if (failCount > 0) showToast(`อ่านไฟล์รูปไม่สำเร็จ ${failCount} ไฟล์`, "error");
+});
+
+document.getElementById("batchPhotoSaveBtn")?.addEventListener("click", async () => {
+  const btn = document.getElementById("batchPhotoSaveBtn");
+  const schoolId = document.getElementById("batchPhotoSchoolSelect")?.value || "";
+  const matchedItems = batchPhotoQueue.filter((x) => x.matchedKey);
+  if (!matchedItems.length) return showToast("กรุณาจับคู่ชื่อนักกีฬาอย่างน้อย 1 รูป", "error");
+
+  const students = getBatchPhotoUniqueStudents(schoolId);
+  const byKey = new Map(students.map((s) => [s.key, s]));
+
+  await withButtonLoading(btn, "⏳ กำลังบันทึกรูป...", async () => {
+    let savedStudents = 0;
+    let updatedDocs = 0;
+    for (const item of matchedItems) {
+      const st = byKey.get(item.matchedKey);
+      if (!st) continue;
+      updatedDocs += await savePhotoForStudentAcrossSports(st.schoolId, st.fullName, item.dataUrl);
+      savedStudents++;
+    }
+    document.getElementById("batchPhotoMatchModal")?.classList.add("hidden");
+    batchPhotoQueue = [];
+    showToast(`บันทึกรูปถ่ายสำเร็จ ${savedStudents} คน (อัปเดต ${updatedDocs} รายการกีฬา)`, "success");
+  });
+});
 
 function isCheckinAthleticsSport(sp) {
   if (!sp) return false;
@@ -16653,6 +16941,7 @@ initGlobalModalA11y([
   "dailyReportModal",
   "admChangePwdModal",
   "athleteCheckinPrintModal",
+  "batchPhotoMatchModal",
 ]);
 initGlobalErrorBoundary((msg) => showToast(msg, "error"));
 registerPwaServiceWorker();

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261214d" />
+  <link rel="stylesheet" href="./styles.css?v=20261214e" />
 </head>
 
 <body>
@@ -799,8 +799,12 @@
                   <div id="athPhotoPreviewBox" class="ath-photo-thumb-preview">ไม่มีรูป</div>
                   <div class="ath-photo-upload-actions">
                     <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                      📷 เลือกรูปถ่าย
+                      📷 เลือกรูปจากเครื่อง
                       <input type="file" id="athPhotoFile" accept="image/*" style="display:none;" />
+                    </label>
+                    <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                      📸 ถ่ายจากกล้อง
+                      <input type="file" id="athPhotoCameraFile" accept="image/*" capture="environment" style="display:none;" />
                     </label>
                     <button type="button" id="athPhotoClearBtn" class="btn btn-outline btn-sm hidden">✕ ลบรูป</button>
                   </div>
@@ -866,7 +870,10 @@
           <div class="card">
             <div class="card-header" style="flex-wrap:wrap;gap:8px;">
               <h3>📋 รายชื่อนักกีฬาของโรงเรียน (<span id="ownAthleteCount">0</span> คน)</h3>
-              <button type="button" class="btn btn-primary btn-sm" id="schPrintCheckinBtn">🖨️ พิมพ์ใบรายงานตัว (A4)</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" id="schBatchPhotoBtn">📷 อัปหลายรูป &amp; จับคู่ชื่อ</button>
+                <button type="button" class="btn btn-primary btn-sm" id="schPrintCheckinBtn">🖨️ พิมพ์ใบรายงานตัว (A4)</button>
+              </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;width:100%;">
                 <input type="text" id="ownAthSearch" class="text-input" placeholder="🔍 ค้นหาชื่อนักกีฬา..." style="flex:1;min-width:160px;" />
                 <select id="ownAthSportFilter" class="select-input" style="flex:1;min-width:180px;">
@@ -1601,6 +1608,7 @@
                   <option value="ALL">ทุกชนิดกีฬา</option>
                 </select>
                 <button type="button" class="btn btn-outline btn-sm" id="admExportAthletesBtn">📤 Export CSV</button>
+                <button type="button" class="btn btn-outline btn-sm" id="admBatchPhotoBtn">📷 อัปหลายรูป &amp; จับคู่ชื่อ</button>
                 <button type="button" class="btn btn-primary btn-sm" id="admPrintCheckinBtn">🖨️ พิมพ์ใบรายงานตัว (A4)</button>
               </div>
             </div>
@@ -2390,8 +2398,12 @@
             <div id="editAthPhotoPreviewBox" class="ath-photo-thumb-preview">ไม่มีรูป</div>
             <div class="ath-photo-upload-actions">
               <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-                📷 เลือก/เปลี่ยนรูป
+                📷 เลือกรูปจากเครื่อง
                 <input type="file" id="editAthPhotoFile" accept="image/*" style="display:none;" />
+              </label>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+                📸 ถ่ายจากกล้อง
+                <input type="file" id="editAthPhotoCameraFile" accept="image/*" capture="environment" style="display:none;" />
               </label>
               <button type="button" id="editAthPhotoClearBtn" class="btn btn-outline btn-sm hidden">✕ ลบรูป</button>
             </div>
@@ -2769,7 +2781,44 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261214d"></script>
+  <input type="file" id="quickRowPhotoInput" accept="image/*" capture="environment" style="display:none;" />
+
+  <div id="batchPhotoMatchModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="อัปโหลดหลายรูปและจับคู่ชื่อนักกีฬา">
+    <div class="card modal-dialog modal-lg modal-flex-shell">
+      <div class="modal-header">
+        <h3>📷 อัปโหลดหลายรูป &amp; จับคู่ชื่อนักกีฬา</h3>
+        <button type="button" class="modal-close-btn" id="batchPhotoCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div class="checkin-controls-panel">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+          <div class="form-group" id="batchPhotoSchoolGroup" style="flex:1;min-width:220px;margin-bottom:0;">
+            <label for="batchPhotoSchoolSelect">โรงเรียน</label>
+            <select id="batchPhotoSchoolSelect" class="select-input"></select>
+          </div>
+          <label class="btn btn-primary btn-sm" style="cursor:pointer;white-space:nowrap;">
+            📂 เลือกรูปหลายไฟล์พร้อมกัน (10–30 รูป)
+            <input type="file" id="batchPhotoFilesInput" accept="image/*" multiple style="display:none;" />
+          </label>
+          <button type="button" class="btn btn-outline btn-sm" id="batchPhotoClearAllBtn">🧹 ล้างรายการ</button>
+        </div>
+        <p class="muted" style="font-size:0.8rem;margin:8px 0 0;">
+          💡 ถ้าชื่อไฟล์ตรงกับชื่อนักเรียน (มีหรือไม่มีคำนำหน้า ด.ช./ด.ญ. ก็ได้) ระบบจะจับคู่ให้อัตโนมัติ • ถ้าชื่อไม่ตรงสามารถจิ้มเลือกชื่อจากช่องข้างๆ รูป หรือกด <strong>✕ ข้าม</strong> ได้เลย
+        </p>
+      </div>
+      <div id="batchPhotoMatchList" class="batch-photo-list">
+        <div class="empty-state" style="padding:28px 12px;">กดปุ่ม <strong>📂 เลือกรูปหลายไฟล์พร้อมกัน</strong> ด้านบนเพื่อเริ่มจับคู่รูปกับรายชื่อนักกีฬา</div>
+      </div>
+      <div class="checkin-actions-bar" style="margin-top:10px;margin-bottom:0;">
+        <div id="batchPhotoSummaryText" class="muted" style="font-size:0.84rem;">ยังไม่ได้เลือกรูป</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" id="batchPhotoCancelBtn">ปิด</button>
+          <button type="button" class="btn btn-success btn-sm" id="batchPhotoSaveBtn" disabled>💾 บันทึกรูปที่จับคู่แล้ว (0 คน)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261214e"></script>
 </body>
 
 </html>

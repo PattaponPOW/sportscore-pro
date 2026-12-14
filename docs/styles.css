@@ -6444,6 +6444,61 @@ body.tv-mode-active {
   }
 }
 
+.batch-photo-list {
+  flex: 1;
+  min-height: 220px;
+  max-height: 52vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px;
+}
+
+.batch-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface, #ffffff);
+  flex-wrap: wrap;
+}
+
+.batch-photo-row.matched {
+  border-color: #86efac;
+  background: #f0fdf4;
+}
+
+.batch-photo-row.unmatched {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.batch-photo-thumb {
+  width: 48px;
+  height: 61px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #cbd5e1;
+  flex-shrink: 0;
+}
+
+.batch-photo-meta {
+  flex: 1;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.batch-photo-filename {
+  font-size: 0.8rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,
