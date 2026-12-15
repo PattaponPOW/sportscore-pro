@@ -6187,7 +6187,7 @@ body.tv-mode-active {
   margin: 0 auto 14px;
   padding: 5mm 6mm;
   background: #ffffff;
-  color: #0f172a;
+  color: #000000;
   border: 1px solid #cbd5e1;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
   box-sizing: border-box;
@@ -6201,7 +6201,7 @@ body.tv-mode-active {
 
 .checkin-sheet-header {
   text-align: center;
-  border-bottom: 2px solid #1e3a8a;
+  border-bottom: 2px solid #000000;
   padding-bottom: 5px;
   margin-bottom: 6px;
 }
@@ -6209,19 +6209,19 @@ body.tv-mode-active {
 .checkin-sheet-title {
   font-size: 17px;
   font-weight: 800;
-  color: #1e3a8a;
+  color: #000000;
 }
 
 .checkin-sheet-school {
   font-size: 15px;
   font-weight: 700;
-  color: #0f172a;
+  color: #000000;
   margin-top: 1px;
 }
 
 .checkin-sheet-event {
   font-size: 11.5px;
-  color: #334155;
+  color: #111111;
   margin-top: 1px;
 }
 
@@ -6233,14 +6233,14 @@ body.tv-mode-active {
 }
 
 .checkin-info-table td {
-  border: 1px solid #475569;
+  border: 1px solid #000000;
   padding: 4px 7px;
-  color: #0f172a;
+  color: #000000;
 }
 
 .checkin-instruction {
   font-size: 10.5px;
-  color: #334155;
+  color: #111111;
   margin-bottom: 6px;
 }
 
@@ -6251,7 +6251,7 @@ body.tv-mode-active {
 }
 
 .checkin-card {
-  border: 1px solid #334155;
+  border: 1px solid #000000;
   border-radius: 5px;
   padding: 2mm 2.5mm;
   display: flex;
@@ -6272,9 +6272,9 @@ body.tv-mode-active {
   position: relative;
   width: 26mm;
   height: 33mm;
-  border: 1.3px dashed #64748b;
+  border: 1.3px dashed #333333;
   border-radius: 3px;
-  background: #f8fafc;
+  background: #ffffff;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6282,14 +6282,14 @@ body.tv-mode-active {
   text-align: center;
   font-size: 9px;
   line-height: 1.25;
-  color: #64748b;
+  color: #333333;
   flex-shrink: 0;
   overflow: hidden;
 }
 
 .checkin-photo-frame.has-photo {
   border-style: solid;
-  border-color: #94a3b8;
+  border-color: #000000;
   background: #ffffff;
 }
 
@@ -6306,7 +6306,7 @@ body.tv-mode-active {
   bottom: -4px;
   width: 18px;
   height: 18px;
-  border: 1px dashed #94a3b8;
+  border: 1px dashed #555555;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.72);
 }
@@ -6330,12 +6330,12 @@ body.tv-mode-active {
 .checkin-card-no {
   font-size: 11px;
   font-weight: 700;
-  color: #1e3a8a;
+  color: #000000;
 }
 
 .checkin-jersey-pill {
-  border: 1px solid #1e3a8a;
-  background: #1e3a8a;
+  border: 1px solid #000000;
+  background: #000000;
   color: #ffffff;
   font-size: 10.5px;
   font-weight: 700;
@@ -6344,27 +6344,27 @@ body.tv-mode-active {
 }
 
 .checkin-jersey-pill.blank {
-  border-color: #64748b;
-  background: #f8fafc;
-  color: #334155;
+  border-color: #333333;
+  background: #ffffff;
+  color: #000000;
 }
 
 .checkin-field-name {
   font-size: 12px;
   font-weight: 700;
-  color: #0f172a;
+  color: #000000;
   margin-bottom: 3px;
   word-break: break-word;
 }
 
 .checkin-field-meta {
   font-size: 11px;
-  color: #334155;
+  color: #111111;
   line-height: 1.45;
 }
 
 .checkin-blank-line {
-  border-bottom: 1px dotted #475569;
+  border-bottom: 1px dotted #000000;
   height: 15px;
   margin-bottom: 3px;
 }
@@ -6372,20 +6372,20 @@ body.tv-mode-active {
 .checkin-card-bottom {
   margin-top: 2.5mm;
   padding-top: 2mm;
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px dashed #555555;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 10.5px;
-  color: #334155;
+  color: #111111;
 }
 
 .checkin-checkbox {
   display: inline-block;
   width: 11px;
   height: 11px;
-  border: 1.3px solid #334155;
+  border: 1.3px solid #000000;
   border-radius: 2px;
   vertical-align: -1.5px;
   margin-right: 4px;
@@ -6397,7 +6397,7 @@ body.tv-mode-active {
   margin-top: 10mm;
   table-layout: fixed;
   font-size: 11px;
-  color: #334155;
+  color: #000000;
   break-inside: avoid;
   page-break-inside: avoid;
 }
@@ -6419,13 +6419,13 @@ body.tv-mode-active {
 
 .checkin-callroom-table th,
 .checkin-callroom-table td {
-  border: 1px solid #334155;
+  border: 1px solid #000000;
   padding: 5px 6px;
-  color: #0f172a;
+  color: #000000;
 }
 
 .checkin-callroom-table th {
-  background: #f1f5f9;
+  background: #f3f4f6;
   text-align: center;
   font-weight: 700;
 }

@@ -16583,10 +16583,10 @@ function renderCheckinTeamCardHtml(slotNo, athlete, mode) {
 
   const fieldsHtml = isBlank
     ? `
-      <div style="font-size:10px;color:#64748b;margin-bottom:2px;">ชื่อ</div>
+      <div style="font-size:10px;color:#333333;margin-bottom:2px;">ชื่อ</div>
       <div class="checkin-blank-line"></div>
       <div class="checkin-blank-line"></div>
-      <div style="font-size:10.5px;color:#475569;margin-top:2px;">ชั้น: ........ &nbsp; ตำแหน่ง: ..................</div>
+      <div style="font-size:10.5px;color:#111111;margin-top:2px;">ชั้น: ........ &nbsp; ตำแหน่ง: ..................</div>
     `
     : `
       <div class="checkin-field-name">${esc(athlete.fullName || "")}</div>
@@ -16610,7 +16610,7 @@ function renderCheckinTeamCardHtml(slotNo, athlete, mode) {
           </div>
           <div class="checkin-card-bottom">
             <span><span class="checkin-checkbox"></span>รายงานตัว</span>
-            <span style="color:#64748b;">ลายเซ็น: ..................</span>
+            <span style="color:#333333;">ลายเซ็น: ..................</span>
           </div>
         </div>
       </div>
@@ -16685,7 +16685,7 @@ function buildCheckinPagesHtml() {
       <tr>
         <td style="text-align:center;font-weight:700;">ลู่ ${row.lane}</td>
         <td>${row.school ? esc(row.school) : "&nbsp;"}</td>
-        <td style="font-weight:${row.name ? "600" : "400"};color:${row.name ? "#0f172a" : "#94a3b8"};">${row.name ? esc(row.name) : "(ว่าง / เขียนเติมหน้างาน)"}</td>
+        <td style="font-weight:${row.name ? "600" : "400"};color:${row.name ? "#000000" : "#555555"};">${row.name ? esc(row.name) : "(ว่าง / เขียนเติมหน้างาน)"}</td>
         <td style="text-align:center;"><span class="checkin-checkbox"></span>มา</td>
         <td style="text-align:center;"><span class="checkin-checkbox"></span></td>
         <td>&nbsp;</td>
@@ -16696,8 +16696,8 @@ function buildCheckinPagesHtml() {
 
     return `
       <div class="checkin-a4-page" style="font-family:${fontCss};">
-        <div class="checkin-sheet-header" style="border-bottom-color:#0f766e;">
-          <div class="checkin-sheet-title" style="color:#0f766e;">ใบรายงานตัวนักกีฬาจุดปล่อยตัว (Call Room — กรีฑา)</div>
+        <div class="checkin-sheet-header">
+          <div class="checkin-sheet-title">ใบรายงานตัวนักกีฬาจุดปล่อยตัว (Call Room — กรีฑา)</div>
           <div class="checkin-sheet-event">${esc(eventTitle)}</div>
         </div>
         <table class="checkin-info-table">
@@ -16724,7 +16724,7 @@ function buildCheckinPagesHtml() {
           </thead>
           <tbody>${rowsHtml}</tbody>
         </table>
-        <div style="margin-top:8px;font-size:11px;color:#334155;">
+        <div style="margin-top:8px;font-size:11px;color:#111111;">
           <strong>หมายเหตุฟาวล์ / ตัดสิทธิ์:</strong>
           <span class="checkin-checkbox" style="margin-left:8px;"></span>ปกติ (OK)
           <span class="checkin-checkbox" style="margin-left:10px;"></span>ขาดแข่ง (DNS)
@@ -16735,12 +16735,12 @@ function buildCheckinPagesHtml() {
             <td>
               <div>ลงชื่อ .......................................... ครูผู้ฝึกสอน</div>
               <div style="margin-top:6px;">(....................................................)</div>
-              <div style="margin-top:2px;color:#475569;">${esc(leftRole)}</div>
+              <div style="margin-top:2px;color:#111111;">${esc(leftRole)}</div>
             </td>
             <td>
               <div>ลงชื่อ .......................................... เจ้าหน้าที่</div>
               <div style="margin-top:6px;">(....................................................)</div>
-              <div style="margin-top:2px;color:#475569;">${esc(rightRole)}</div>
+              <div style="margin-top:2px;color:#111111;">${esc(rightRole)}</div>
             </td>
           </tr>
         </table>
@@ -16793,12 +16793,12 @@ function buildCheckinPagesHtml() {
               <td>
                 <div>ลงชื่อ .......................................... ครูผู้ฝึกสอน</div>
                 <div style="margin-top:6px;">(....................................................)</div>
-                <div style="margin-top:2px;color:#475569;">${esc(leftRole)}</div>
+                <div style="margin-top:2px;color:#111111;">${esc(leftRole)}</div>
               </td>
               <td>
                 <div>ลงชื่อ .......................................... ผู้รับรอง</div>
                 <div style="margin-top:6px;">(....................................................)</div>
-                <div style="margin-top:2px;color:#475569;">${esc(rightRole)}</div>
+                <div style="margin-top:2px;color:#111111;">${esc(rightRole)}</div>
               </td>
             </tr>
           </table>
@@ -16873,20 +16873,20 @@ function downloadCheckinWordDoc() {
 <title>ใบรายงานตัวนักกีฬา</title>
 <style>
   @page { size: 210mm 297mm; margin: 6mm 8mm; }
-  body { font-family: ${fontCss}; color: #0f172a; margin: 0; font-size: 12px; }
+  body { font-family: ${fontCss}; color: #000000; margin: 0; font-size: 12px; }
   .checkin-a4-page { page-break-after: always; }
   .checkin-a4-page:last-child { page-break-after: auto; }
-  .checkin-sheet-header { text-align: center; border-bottom: 2px solid #1e3a8a; padding-bottom: 5px; margin-bottom: 6px; }
-  .checkin-sheet-title { font-size: 17px; font-weight: bold; color: #1e3a8a; }
-  .checkin-sheet-school { font-size: 15px; font-weight: bold; }
-  .checkin-sheet-event { font-size: 11px; color: #334155; }
+  .checkin-sheet-header { text-align: center; border-bottom: 2px solid #000000; padding-bottom: 5px; margin-bottom: 6px; }
+  .checkin-sheet-title { font-size: 17px; font-weight: bold; color: #000000; }
+  .checkin-sheet-school { font-size: 15px; font-weight: bold; color: #000000; }
+  .checkin-sheet-event { font-size: 11px; color: #111111; }
   .checkin-info-table, .checkin-callroom-table, .checkin-sig-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-  .checkin-info-table td, .checkin-callroom-table th, .checkin-callroom-table td { border: 1px solid #475569; padding: 4px 6px; font-size: 11px; }
-  .checkin-callroom-table th { background: #f1f5f9; text-align: center; }
-  .checkin-instruction { font-size: 10.5px; color: #334155; margin-bottom: 6px; }
+  .checkin-info-table td, .checkin-callroom-table th, .checkin-callroom-table td { border: 1px solid #000000; padding: 4px 6px; font-size: 11px; color: #000000; }
+  .checkin-callroom-table th { background: #f3f4f6; text-align: center; }
+  .checkin-instruction { font-size: 10.5px; color: #111111; margin-bottom: 6px; }
   .checkin-cards-grid { display: table; width: 100%; }
-  .checkin-card { border: 1px solid #334155; padding: 6px; margin-bottom: 6px; display: inline-block; width: 47%; vertical-align: top; margin-right: 1.5%; }
-  .checkin-photo-frame { width: 26mm; height: 33mm; border: 1px dashed #64748b; text-align: center; font-size: 9px; color: #64748b; float: left; margin-right: 6px; }
+  .checkin-card { border: 1px solid #000000; padding: 6px; margin-bottom: 6px; display: inline-block; width: 47%; vertical-align: top; margin-right: 1.5%; }
+  .checkin-photo-frame { width: 26mm; height: 33mm; border: 1px dashed #333333; text-align: center; font-size: 9px; color: #333333; float: left; margin-right: 6px; }
   .checkin-photo-frame img { width: 26mm; height: 33mm; }
   .checkin-sig-table { margin-top: 10mm; }
   .checkin-sig-table td { width: 50%; text-align: center; border: none; padding-top: 12px; font-size: 11px; }
