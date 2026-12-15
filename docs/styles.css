@@ -6374,11 +6374,28 @@ body.tv-mode-active {
   padding-top: 2mm;
   border-top: 1px dashed #555555;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-size: 10.5px;
   color: #111111;
+}
+
+.checkin-card-sig-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  color: #111111;
+  white-space: nowrap;
+}
+
+.checkin-card-sig-line {
+  flex: 1;
+  min-width: 24mm;
+  border-bottom: 1px dotted #000000;
+  height: 11px;
 }
 
 .checkin-checkbox {
