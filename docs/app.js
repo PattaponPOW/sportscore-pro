@@ -16609,8 +16609,8 @@ function renderCheckinTeamCardHtml(slotNo, athlete, mode) {
             ${fieldsHtml}
           </div>
           <div class="checkin-card-bottom">
-            <span><span class="checkin-checkbox"></span>รายงานตัว</span>
-            <span style="color:#333333;">ลายเซ็น: ..................</span>
+            <span style="white-space:nowrap;"><span class="checkin-checkbox"></span>รายงานตัว</span>
+            <span class="checkin-card-sig-wrap">ลายเซ็น: <span class="checkin-card-sig-line"></span></span>
           </div>
         </div>
       </div>
@@ -16733,13 +16733,13 @@ function buildCheckinPagesHtml() {
         <table class="checkin-sig-table">
           <tr>
             <td>
-              <div>ลงชื่อ .......................................... ครูผู้ฝึกสอน</div>
-              <div style="margin-top:6px;">(....................................................)</div>
+              <div>ลงชื่อ .................................................... ครูผู้ฝึกสอน</div>
+              <div style="margin-top:8px;">(.................................................................)</div>
               <div style="margin-top:2px;color:#111111;">${esc(leftRole)}</div>
             </td>
             <td>
-              <div>ลงชื่อ .......................................... เจ้าหน้าที่</div>
-              <div style="margin-top:6px;">(....................................................)</div>
+              <div>ลงชื่อ .................................................... เจ้าหน้าที่</div>
+              <div style="margin-top:8px;">(.................................................................)</div>
               <div style="margin-top:2px;color:#111111;">${esc(rightRole)}</div>
             </td>
           </tr>
@@ -16791,13 +16791,13 @@ function buildCheckinPagesHtml() {
           <table class="checkin-sig-table">
             <tr>
               <td>
-                <div>ลงชื่อ .......................................... ครูผู้ฝึกสอน</div>
-                <div style="margin-top:6px;">(....................................................)</div>
+                <div>ลงชื่อ .................................................... ครูผู้ฝึกสอน</div>
+                <div style="margin-top:8px;">(.................................................................)</div>
                 <div style="margin-top:2px;color:#111111;">${esc(leftRole)}</div>
               </td>
               <td>
-                <div>ลงชื่อ .......................................... ผู้รับรอง</div>
-                <div style="margin-top:6px;">(....................................................)</div>
+                <div>ลงชื่อ .................................................... ผู้รับรอง</div>
+                <div style="margin-top:8px;">(.................................................................)</div>
                 <div style="margin-top:2px;color:#111111;">${esc(rightRole)}</div>
               </td>
             </tr>
