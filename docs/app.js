@@ -16888,7 +16888,8 @@ function downloadCheckinWordDoc() {
   .checkin-card { border: 1px solid #334155; padding: 6px; margin-bottom: 6px; display: inline-block; width: 47%; vertical-align: top; margin-right: 1.5%; }
   .checkin-photo-frame { width: 26mm; height: 33mm; border: 1px dashed #64748b; text-align: center; font-size: 9px; color: #64748b; float: left; margin-right: 6px; }
   .checkin-photo-frame img { width: 26mm; height: 33mm; }
-  .checkin-sig-table td { width: 50%; text-align: center; border: none; padding-top: 10px; font-size: 11px; }
+  .checkin-sig-table { margin-top: 12mm; }
+  .checkin-sig-table td { width: 50%; text-align: center; border: none; padding-top: 12px; font-size: 11px; }
 </style>
 </head>
 <body>${pagesHtml}</body>
