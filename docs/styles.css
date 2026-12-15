@@ -6108,6 +6108,19 @@ body.tv-mode-active {
 
 .checkin-modal-shell {
   max-width: 920px;
+  max-height: 92dvh;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.checkin-modal-shell .modal-header {
+  position: sticky;
+  top: -16px;
+  z-index: 6;
+  background: var(--surface, #ffffff);
+  padding: 10px 0 8px;
+  margin: -10px 0 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 .checkin-controls-panel {
@@ -6151,12 +6164,22 @@ body.tv-mode-active {
 }
 
 .checkin-preview-area {
-  flex: 1;
-  min-height: 280px;
-  overflow: auto;
+  flex: none !important;
+  min-height: 0 !important;
+  overflow-x: auto;
+  overflow-y: visible;
   background: #e2e8f0;
   border-radius: 10px;
   padding: 14px;
+}
+
+.checkin-preview-scale-wrap {
+  margin: 0 auto 12px;
+  overflow: hidden;
+}
+
+.checkin-preview-scale-wrap:last-child {
+  margin-bottom: 0;
 }
 
 .checkin-a4-page {
