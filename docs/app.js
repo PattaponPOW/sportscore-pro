@@ -16927,6 +16927,7 @@ window.openAthleteCheckinModal = (role = "admin") => {
 
   document.getElementById("checkinDataModeGroup")?.classList.toggle("hidden", isGuestBlank);
   document.getElementById("checkinSchoolGroup")?.classList.toggle("hidden", isSchoolMode);
+  document.getElementById("checkinMatchGroup")?.classList.toggle("hidden", isGuestBlank);
   document.getElementById("checkinFontGroup")?.classList.toggle("hidden", !isAdminMode);
   document.getElementById("checkinSlotCountGroup")?.classList.toggle("hidden", !isAdminMode);
   document.getElementById("checkinAdminCustomBox")?.classList.toggle("hidden", !isAdminMode);
