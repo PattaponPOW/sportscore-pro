@@ -6224,13 +6224,13 @@ body.tv-mode-active {
 .checkin-cards-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4mm;
+  gap: 2.8mm 3.5mm;
 }
 
 .checkin-card {
   border: 1px solid #334155;
   border-radius: 5px;
-  padding: 3mm;
+  padding: 2mm 2.5mm;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -6371,10 +6371,12 @@ body.tv-mode-active {
 .checkin-sig-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 12mm;
+  margin-top: 10mm;
   table-layout: fixed;
   font-size: 11px;
   color: #334155;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .checkin-sig-table td {
@@ -6407,7 +6409,7 @@ body.tv-mode-active {
 
 @page checkin-portrait {
   size: A4 portrait;
-  margin: 9mm;
+  margin: 6mm 8mm;
 }
 
 @media print {

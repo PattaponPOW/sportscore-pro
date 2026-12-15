@@ -16872,7 +16872,7 @@ function downloadCheckinWordDoc() {
 <meta charset="utf-8" />
 <title>ใบรายงานตัวนักกีฬา</title>
 <style>
-  @page { size: 210mm 297mm; margin: 9mm; }
+  @page { size: 210mm 297mm; margin: 6mm 8mm; }
   body { font-family: ${fontCss}; color: #0f172a; margin: 0; font-size: 12px; }
   .checkin-a4-page { page-break-after: always; }
   .checkin-a4-page:last-child { page-break-after: auto; }
@@ -16888,7 +16888,7 @@ function downloadCheckinWordDoc() {
   .checkin-card { border: 1px solid #334155; padding: 6px; margin-bottom: 6px; display: inline-block; width: 47%; vertical-align: top; margin-right: 1.5%; }
   .checkin-photo-frame { width: 26mm; height: 33mm; border: 1px dashed #64748b; text-align: center; font-size: 9px; color: #64748b; float: left; margin-right: 6px; }
   .checkin-photo-frame img { width: 26mm; height: 33mm; }
-  .checkin-sig-table { margin-top: 12mm; }
+  .checkin-sig-table { margin-top: 10mm; }
   .checkin-sig-table td { width: 50%; text-align: center; border: none; padding-top: 12px; font-size: 11px; }
 </style>
 </head>
@@ -17102,7 +17102,7 @@ document.getElementById("checkinPrintBtn")?.addEventListener("click", () => {
     pageStyle.id = "checkinPrintPageStyle";
     document.head.appendChild(pageStyle);
   }
-  pageStyle.textContent = "@media print { @page { size: A4 portrait; margin: 9mm; } }";
+  pageStyle.textContent = "@media print { @page { size: A4 portrait; margin: 6mm 8mm; } }";
   document.body.classList.add("printing-official-report", "printing-checkin-report");
   window.print();
 });
