@@ -17048,6 +17048,16 @@ document.getElementById("checkinModalCloseBtn")?.addEventListener("click", () =>
 });
 
 document.getElementById("checkinSportSelect")?.addEventListener("change", (e) => {
+  const modeSel = document.getElementById("checkinDataMode");
+  if (modeSel && checkinPortalRole !== "guest_blank") {
+    if (!e.target.value) {
+      if (modeSel.value !== "blank") modeSel.dataset.autoBlank = "1";
+      modeSel.value = "blank";
+    } else if (modeSel.dataset.autoBlank === "1") {
+      modeSel.value = "auto";
+      delete modeSel.dataset.autoBlank;
+    }
+  }
   const sp = e.target.value ? getSport(e.target.value) : null;
   const slotInput = document.getElementById("checkinSlotCount");
   if (slotInput) slotInput.value = getCheckinSportQuota(sp);
