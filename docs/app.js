@@ -16578,8 +16578,8 @@ function renderCheckinTeamCardHtml(slotNo, athlete, mode) {
   const showPhoto = mode === "auto" && athlete?.photoData;
   const jerseyTxt = !isBlank && athlete.jerseyNo ? `เบอร์ ${esc(athlete.jerseyNo)}` : "เบอร์ ......";
   const photoBox = showPhoto
-    ? `<div class="checkin-photo-frame has-photo"><img src="${athlete.photoData}" alt="${esc(athlete.fullName)}" /><div class="checkin-seal-circle"></div></div>`
-    : `<div class="checkin-photo-frame"><div>ติดรูปถ่าย<br>1 นิ้ว<br><span style="font-size:8px;">(2.6×3.3 ซม.)</span></div><div class="checkin-seal-circle"></div></div>`;
+    ? `<div class="checkin-photo-frame has-photo"><img src="${athlete.photoData}" alt="${esc(athlete.fullName)}" /></div>`
+    : `<div class="checkin-photo-frame"><div>ติดรูปถ่าย<br>1 นิ้ว<br><span style="font-size:8px;">(2.6×3.3 ซม.)</span></div></div>`;
 
   const fieldsHtml = isBlank
     ? `
