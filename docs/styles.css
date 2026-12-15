@@ -6439,8 +6439,48 @@ body.tv-mode-active {
 }
 
 @media (max-width: 768px) {
+  .checkin-modal-shell {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    max-height: 92dvh;
+    padding: 12px !important;
+  }
+
+  .checkin-modal-shell .modal-header {
+    position: sticky;
+    top: -12px;
+    z-index: 6;
+    background: var(--surface, #ffffff);
+    padding: 10px 0 8px;
+    margin: -10px 0 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .checkin-controls-panel {
+    padding: 10px;
+    margin-bottom: 8px;
+  }
+
   .checkin-controls-grid {
     grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .checkin-preview-area {
+    flex: none !important;
+    min-height: 0 !important;
+    overflow-x: auto;
+    overflow-y: visible;
+    padding: 8px;
+  }
+
+  .checkin-preview-scale-wrap {
+    margin: 0 auto 10px;
+    overflow: hidden;
+  }
+
+  .checkin-preview-scale-wrap:last-child {
+    margin-bottom: 0;
   }
 }
 

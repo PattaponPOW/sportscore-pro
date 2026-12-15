@@ -16809,11 +16809,41 @@ function buildCheckinPagesHtml() {
   return pages.join("");
 }
 
+function fitCheckinPreviewScale() {
+  const area = document.getElementById("checkinPreviewArea");
+  if (!area) return;
+  const availW = Math.max(240, area.clientWidth - 20);
+  area.querySelectorAll(".checkin-a4-page").forEach((page) => {
+    let wrap = page.parentElement;
+    if (!wrap || !wrap.classList.contains("checkin-preview-scale-wrap")) {
+      wrap = document.createElement("div");
+      wrap.className = "checkin-preview-scale-wrap";
+      page.parentNode.insertBefore(wrap, page);
+      wrap.appendChild(page);
+    }
+    page.style.transform = "";
+    page.style.transformOrigin = "top left";
+    page.style.margin = "0";
+    const naturalW = page.offsetWidth || 726;
+    const naturalH = page.offsetHeight || 1000;
+    const scale = availW < naturalW ? Math.max(0.32, availW / naturalW) : 1;
+    if (scale < 1) {
+      page.style.transform = `scale(${scale})`;
+      wrap.style.width = `${Math.round(naturalW * scale)}px`;
+      wrap.style.height = `${Math.round(naturalH * scale)}px`;
+    } else {
+      wrap.style.width = `${naturalW}px`;
+      wrap.style.height = "auto";
+    }
+  });
+}
+
 function renderCheckinPreview() {
   const area = document.getElementById("checkinPreviewArea");
   if (!area) return;
   const html = buildCheckinPagesHtml();
   area.innerHTML = html;
+  requestAnimationFrame(fitCheckinPreviewScale);
 
   const isGuestBlank = checkinPortalRole === "guest_blank";
   const mode = isGuestBlank ? "blank" : (document.getElementById("checkinDataMode")?.value || "auto");
@@ -16977,9 +17007,16 @@ window.openAthleteCheckinModal = (role = "admin") => {
   }
 
   populateCheckinMatchesSelect();
-  renderCheckinPreview();
   modal.classList.remove("hidden");
+  renderCheckinPreview();
 };
+
+window.addEventListener("resize", () => {
+  const modal = document.getElementById("athleteCheckinPrintModal");
+  if (modal && !modal.classList.contains("hidden")) {
+    fitCheckinPreviewScale();
+  }
+});
 
 document.getElementById("schPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("school"));
 document.getElementById("admPrintCheckinBtn")?.addEventListener("click", () => openAthleteCheckinModal("admin"));
