@@ -6878,8 +6878,8 @@ function renderAdminTables() {
           : `${sp.name}: ${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
         const overlap = isRefSchoolInvolvedInMatch(r, m);
         return `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-          <span class="badge badge-live" style="font-size:0.74rem;">🔴 กำลังตัดสิน: ${esc(matchTxt)}${m.venue ? ` (${esc(m.venue)})` : ""}</span>
-          ${overlap ? `<span class="badge" style="font-size:0.72rem;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">⚠️ สังกัดทีมแข่ง</span>` : ""}
+          <span class="badge badge-live" style="font-size:0.74rem;white-space:normal;text-align:left;line-height:1.35;">🔴 กำลังตัดสิน: ${esc(matchTxt)}${m.venue ? ` (${esc(m.venue)})` : ""}</span>
+          ${overlap ? `<span class="badge" style="font-size:0.72rem;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;white-space:normal;">⚠️ สังกัด ร.ร.ในคู่นี้</span>` : ""}
         </div>`;
       }).join("");
       const idleStatusHtml = !liveMatches.length
@@ -6887,18 +6887,22 @@ function renderAdminTables() {
         : "";
       return `
     <tr>
-      <td>
-        <strong>${esc(r.name)}</strong>
+      <td style="white-space:normal;word-break:break-word;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong>${esc(r.name)}</strong>
+          ${r.specialty ? `<span class="badge" style="font-size:0.7rem;padding:1px 6px;">${esc(r.specialty)}</span>` : ""}
+        </div>
         ${sc ? `<div class="muted" style="font-size:0.76rem;margin-top:2px;">🏫 ${esc(sc.shortName || sc.name)}</div>` : ""}
         <div style="margin-top:3px;">${formatPresenceBadge(r.id)}</div>
         ${liveBadgesHtml}${idleStatusHtml}
       </td>
-      <td>${esc(r.specialty || "-")}</td>
-      <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
-      <td style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn btn-outline btn-sm" onclick="copyRefereeLineInvite('${r.id}')" title="คัดลอกลิงก์หน้ากรรมการและรหัสผ่านสำหรับส่ง LINE">📋 ส่ง LINE</button>
-        <button class="btn btn-outline btn-sm" onclick="editReferee('${r.id}')">✏️ แก้ไข</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('referees', '${r.id}')">ลบ</button>
+      <td>
+        <div style="margin-bottom:6px;"><span class="code-pill">${esc(u?.accessCode || "-")}</span></div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="copyRefereeLineInvite('${r.id}')" title="คัดลอกลิงก์หน้ากรรมการและรหัสผ่านสำหรับส่ง LINE">📋 LINE</button>
+          <button class="btn btn-outline btn-sm" onclick="editReferee('${r.id}')">✏️ แก้ไข</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('referees', '${r.id}')">ลบ</button>
+        </div>
       </td>
     </tr>`;
     })
@@ -6954,7 +6958,7 @@ function renderAdminTables() {
           ${esc(rf ? rf.name : "-")}
           ${
             overlapRf
-              ? `<div style="margin-top:4px;"><span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;" title="กรรมการ ${esc(overlapRf.name)} สังกัด ${esc(overlapSc ? overlapSc.name : overlapRf.schoolId)} ซึ่งลงแข่งในคู่นี้">⚠️ สังกัดทีมแข่ง (${esc(overlapSc ? overlapSc.shortName : "")})</span></div>`
+              ? `<div style="margin-top:4px;"><span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;white-space:normal;" title="กรรมการ ${esc(overlapRf.name)} สังกัด ${esc(overlapSc ? overlapSc.name : overlapRf.schoolId)} ซึ่งลงแข่งในคู่นี้">⚠️ สังกัด ร.ร.ในคู่นี้ (${esc(overlapSc ? overlapSc.shortName : "")})</span></div>`
               : ""
           }
           ${
