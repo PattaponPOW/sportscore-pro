@@ -3560,11 +3560,20 @@ function renderRefMatchList() {
     if (statusFilter === "FINISHED" && m.status !== "FINISHED") return false;
     if (onlyMine && curRef.id && m.refereeId !== curRef.id && m.activeRefereeId !== curRef.id) return false;
     if (searchQuery) {
+      const scA = m.schoolAId ? getSchool(m.schoolAId) : null;
+      const scB = m.schoolBId ? getSchool(m.schoolBId) : null;
       const laneTxt = m.matchType === "TRACK"
         ? (m.lanes || []).map((l) => `${getSchool(l.schoolId)?.shortName || ""} ${getSchool(l.schoolId)?.name || ""} ${l.athleteName || ""}`).join(" ")
         : "";
-      const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${sp.name || ""} ${sp.category || ""} ${m.stage || ""} ${m.venue || ""} ${m.matchTime || ""} ${laneTxt}`.toLowerCase();
-      if (!hay.includes(searchQuery)) return false;
+      const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${scA?.name || ""} ${scA?.shortName || ""} ${scB?.name || ""} ${scB?.shortName || ""} ${m.placeholderA || ""} ${m.placeholderB || ""} ${sp.name || ""} ${sp.category || ""} ${m.stage || ""} ${m.venue || ""} ${m.matchTime || ""} ${m.approxTime || ""} ${laneTxt}`.toLowerCase();
+      const hayCompact = hay.replace(/โรงเรียน|ร\.ร\.|\s+/g, "");
+      const tokens = searchQuery.split(/\s+/).filter(Boolean);
+      const matchedAll = tokens.every((tok) => {
+        if (hay.includes(tok)) return true;
+        const cleanTok = tok.replace(/โรงเรียน|ร\.ร\./g, "").trim();
+        return cleanTok ? (hay.includes(cleanTok) || hayCompact.includes(cleanTok)) : true;
+      });
+      if (!matchedAll) return false;
     }
     return true;
   });
@@ -4066,6 +4075,7 @@ document.getElementById("refStatusFilter")?.addEventListener("change", () => {
   renderRefMatchList();
 });
 document.getElementById("refSearchInput")?.addEventListener("input", renderRefMatchList);
+document.getElementById("refSearchInput")?.addEventListener("search", renderRefMatchList);
 document.getElementById("refOnlyMineCheckbox")?.addEventListener("change", () => {
   saveRefFilterState();
   populateRefSportFilterOptions();
