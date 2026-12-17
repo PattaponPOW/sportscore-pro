@@ -4165,6 +4165,25 @@ function syncActiveRefConsole(matchObj) {
   document.getElementById("consoleTeamA").textContent = teamLabel(m, "A");
   document.getElementById("consoleTeamB").textContent = teamLabel(m, "B");
 
+  const refScBanner = document.getElementById("consoleRefSchoolConflictBanner");
+  if (refScBanner) {
+    const refObj = curRef?.id ? getReferee(curRef.id) : null;
+    const refScId = refObj?.schoolId || "";
+    const involvedInMatch = Boolean(refScId) && (
+      m.schoolAId === refScId
+      || m.schoolBId === refScId
+      || (m.lanes || []).some((l) => l.schoolId === refScId)
+    );
+    if (involvedInMatch) {
+      const refSc = getSchool(refScId);
+      const scLabel = refSc ? refSc.name : refScId;
+      refScBanner.innerHTML = `⚠️ <strong>หมายเหตุความเป็นกลาง:</strong> คู่นี้มี <strong>${esc(scLabel)}</strong> (โรงเรียนต้นสังกัดของท่าน) ลงแข่งขัน <span style="font-weight:400;">— ระบบไม่ล็อกปุ่ม หากหน้างานจำเป็นสามารถตัดสินต่อได้</span>`;
+      refScBanner.classList.remove("hidden");
+    } else {
+      refScBanner.classList.add("hidden");
+    }
+  }
+
   const setMode = isMatchSetMode(m, sp);
   const setsArr = Array.isArray(m.sets) ? m.sets : [];
   const curSetNum = m.curSetNum || setsArr.length + 1;
@@ -6777,15 +6796,31 @@ function renderAdminTables() {
     )
     .join("");
 
+  const refSchoolSel = document.getElementById("admRefSchool");
+  if (refSchoolSel) {
+    const prevRefSc = refSchoolSel.value;
+    refSchoolSel.innerHTML = `<option value="">-- ไม่ระบุ / กรรมการกลาง --</option>`
+      + (state.schools || []).map((s) => `<option value="${s.id}">${esc(s.shortName)} (${esc(s.name)})</option>`).join("");
+    if (prevRefSc && [...refSchoolSel.options].some((o) => o.value === prevRefSc)) {
+      refSchoolSel.value = prevRefSc;
+    }
+  }
+
   document.getElementById("admRefsBody").innerHTML = state.referees
     .map((r) => {
       const u = (state.allUsers || []).find((x) => x.id === r.id);
+      const sc = r.schoolId ? getSchool(r.schoolId) : null;
       return `
     <tr>
-      <td><strong>${esc(r.name)}</strong><div style="margin-top:3px;">${formatPresenceBadge(r.id)}</div></td>
+      <td>
+        <strong>${esc(r.name)}</strong>
+        ${sc ? `<div class="muted" style="font-size:0.76rem;margin-top:2px;">🏫 ${esc(sc.shortName || sc.name)}</div>` : ""}
+        <div style="margin-top:3px;">${formatPresenceBadge(r.id)}</div>
+      </td>
       <td>${esc(r.specialty || "-")}</td>
       <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
-      <td style="display:flex;gap:6px;">
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="copyRefereeLineInvite('${r.id}')" title="คัดลอกลิงก์หน้ากรรมการและรหัสผ่านสำหรับส่ง LINE">📋 ส่ง LINE</button>
         <button class="btn btn-outline btn-sm" onclick="editReferee('${r.id}')">✏️ แก้ไข</button>
         <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('referees', '${r.id}')">ลบ</button>
       </td>
@@ -7158,6 +7193,41 @@ function resetAdminSchoolForm() {
 
 document.getElementById("admSchoolCancelEditBtn")?.addEventListener("click", resetAdminSchoolForm);
 
+window.copyRefereeLineInvite = async (refId, fallbackPass = "", fallbackName = "", fallbackSchoolId = "") => {
+  const ref = state.referees.find((r) => r.id === refId);
+  const u = (state.allUsers || []).find((x) => x.id === refId);
+  const name = ref?.name || fallbackName || "กรรมการ";
+  const pass = u?.accessCode || fallbackPass || "(สอบถามแอดมิน)";
+  const scId = ref?.schoolId || fallbackSchoolId || "";
+  const sc = scId ? getSchool(scId) : null;
+  const loginUrl = `${window.location.origin}${window.location.pathname}?tab=referee`;
+  const lines = [
+    `🧑‍⚖️ ข้อมูลเข้าสู่ระบบกรรมการผู้ตัดสิน`,
+    `• ชื่อกรรมการ: ${name}${sc ? ` (สังกัด ${sc.name})` : ""}`,
+    `• รหัสผ่าน: ${pass}`,
+    `• ลิงก์เข้าตัดสิน: ${loginUrl}`,
+    `วิธีใช้: เปิดลิงก์ ➜ เลือกชื่อตัวเอง ➜ ใส่รหัสผ่าน ➜ แตะคู่ที่รับผิดชอบเพื่อกดคะแนนสดได้เลยครับ`,
+  ];
+  const text = lines.join("\n");
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    showToast(`คัดลอกลิงก์และรหัสของ "${name}" สำหรับส่ง LINE แล้ว`, "success");
+  } catch (_) {
+    showToast("ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาคัดลอกรหัสผ่านจากตาราง", "error");
+  }
+};
+
 window.editReferee = (id) => {
   const ref = state.referees.find((r) => r.id === id);
   if (!ref) return;
@@ -7166,6 +7236,8 @@ window.editReferee = (id) => {
   document.getElementById("admRefName").value = ref.name || "";
   document.getElementById("admRefSpec").value = ref.specialty || "";
   document.getElementById("admRefPass").value = u?.accessCode || "";
+  const scSel = document.getElementById("admRefSchool");
+  if (scSel) scSel.value = ref.schoolId || "";
   document.getElementById("admRefFormTitle").textContent = `✏️ แก้ไขข้อมูลกรรมการ (${ref.name})`;
   document.getElementById("admRefSubmitBtn").textContent = "💾 บันทึกการแก้ไข";
   document.getElementById("admRefCancelEditBtn").classList.remove("hidden");
@@ -7601,6 +7673,7 @@ document.getElementById("adminAddRefForm").addEventListener("submit", async (e) 
   const name = document.getElementById("admRefName").value.trim();
   const specialty = document.getElementById("admRefSpec").value.trim();
   const rawPass = document.getElementById("admRefPass").value.trim();
+  const schoolId = document.getElementById("admRefSchool")?.value || "";
 
   if (state.editingRefId) {
     const refId = state.editingRefId;
@@ -7611,7 +7684,7 @@ document.getElementById("adminAddRefForm").addEventListener("submit", async (e) 
       return showToast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "error");
     }
     try {
-      await updateDoc(doc(db, "referees", refId), { name, specialty: specialty || "ทั่วไป" });
+      await updateDoc(doc(db, "referees", refId), { name, specialty: specialty || "ทั่วไป", schoolId });
       const userUpdates = { name };
       let passChanged = false;
       if (rawPass && rawPass !== oldPass) {
@@ -7645,11 +7718,15 @@ document.getElementById("adminAddRefForm").addEventListener("submit", async (e) 
     await signOut(secondaryAuth);
 
     await setDoc(doc(db, "users", uid), { role: "referee", name, refereeId: uid, email, accessCode: pass });
-    await setDoc(doc(db, "referees", uid), { name, specialty, loginEmail: email });
+    await setDoc(doc(db, "referees", uid), { name, specialty, schoolId, loginEmail: email });
     e.target.reset();
     const resBox = document.getElementById("admRefCreateResult");
     if (resBox) {
-      resBox.innerHTML = `<strong>✅ สร้างกรรมการสำเร็จ:</strong> ${esc(name)} | รหัสผ่าน: <code>${esc(pass)}</code>`;
+      const scObj = schoolId ? getSchool(schoolId) : null;
+      resBox.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div><strong>✅ สร้างกรรมการสำเร็จ:</strong> ${esc(name)}${scObj ? ` (${esc(scObj.shortName || scObj.name)})` : ""} | รหัสผ่าน: <code>${esc(pass)}</code></div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="copyRefereeLineInvite('${uid}', '${esc(pass)}', '${esc(name)}', '${esc(schoolId)}')">📋 คัดลอกลิงก์ &amp; รหัสส่ง LINE</button>
+      </div>`;
       resBox.classList.remove("hidden");
     }
     showToast(`เพิ่มกรรมการ ${name} สำเร็จ! (รหัสผ่าน: ${pass})`, "success");
