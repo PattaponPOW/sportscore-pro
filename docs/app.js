@@ -3570,8 +3570,10 @@ function renderRefMatchList() {
       const tokens = searchQuery.split(/\s+/).filter(Boolean);
       const matchedAll = tokens.every((tok) => {
         if (hay.includes(tok)) return true;
-        const cleanTok = tok.replace(/โรงเรียน|ร\.ร\./g, "").trim();
-        return cleanTok ? (hay.includes(cleanTok) || hayCompact.includes(cleanTok)) : true;
+        const cleanTok = tok.replace(/^(โรงเรียน|ร\.ร\.)/g, "").trim();
+        if (cleanTok && (hay.includes(cleanTok) || hayCompact.includes(cleanTok))) return true;
+        const noBanTok = cleanTok.replace(/^บ้าน/, "").trim();
+        return noBanTok.length >= 3 && (hay.includes(noBanTok) || hayCompact.includes(noBanTok));
       });
       if (!matchedAll) return false;
     }
