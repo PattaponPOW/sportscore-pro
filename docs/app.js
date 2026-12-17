@@ -6865,12 +6865,33 @@ function renderAdminTables() {
     .map((r) => {
       const u = (state.allUsers || []).find((x) => x.id === r.id);
       const sc = r.schoolId ? getSchool(r.schoolId) : null;
+      const liveMatches = (state.matches || []).filter(
+        (m) => m.status === "LIVE" && (m.activeRefereeId === r.id || (!m.activeRefereeId && m.refereeId === r.id))
+      );
+      const assignedUpcoming = (state.matches || []).filter(
+        (m) => m.status === "UPCOMING" && m.refereeId === r.id
+      ).length;
+      const liveBadgesHtml = liveMatches.map((m) => {
+        const sp = getSport(m.sportId);
+        const matchTxt = m.matchType === "TRACK"
+          ? `${sp.name} (${m.stage || "ลู่วิ่ง"})`
+          : `${sp.name}: ${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
+        const overlap = isRefSchoolInvolvedInMatch(r, m);
+        return `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+          <span class="badge badge-live" style="font-size:0.74rem;">🔴 กำลังตัดสิน: ${esc(matchTxt)}${m.venue ? ` (${esc(m.venue)})` : ""}</span>
+          ${overlap ? `<span class="badge" style="font-size:0.72rem;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">⚠️ สังกัดทีมแข่ง</span>` : ""}
+        </div>`;
+      }).join("");
+      const idleStatusHtml = !liveMatches.length
+        ? `<div class="muted" style="font-size:0.74rem;margin-top:3px;">${assignedUpcoming ? `📋 รอตัดสิน ${assignedUpcoming} คู่` : "🟢 ว่าง (ไม่ได้ถือคู่ LIVE)"}</div>`
+        : "";
       return `
     <tr>
       <td>
         <strong>${esc(r.name)}</strong>
         ${sc ? `<div class="muted" style="font-size:0.76rem;margin-top:2px;">🏫 ${esc(sc.shortName || sc.name)}</div>` : ""}
         <div style="margin-top:3px;">${formatPresenceBadge(r.id)}</div>
+        ${liveBadgesHtml}${idleStatusHtml}
       </td>
       <td>${esc(r.specialty || "-")}</td>
       <td><span class="code-pill">${esc(u?.accessCode || "-")}</span></td>
