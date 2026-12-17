@@ -6871,15 +6871,20 @@ function renderAdminTables() {
       const assignedUpcoming = (state.matches || []).filter(
         (m) => m.status === "UPCOMING" && m.refereeId === r.id
       ).length;
+      const shortTeamTxt = (txt) => String(txt || "").replace(/^โรงเรียน(บ้าน)?/, "").trim() || txt;
       const liveBadgesHtml = liveMatches.map((m) => {
         const sp = getSport(m.sportId);
-        const matchTxt = m.matchType === "TRACK"
-          ? `${sp.name} (${m.stage || "ลู่วิ่ง"})`
-          : `${sp.name}: ${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
+        const pairTxt = m.matchType === "TRACK"
+          ? `${m.stage || "ลู่วิ่ง"}`
+          : `${shortTeamTxt(teamLabel(m, "A"))} vs ${shortTeamTxt(teamLabel(m, "B"))}`;
         const overlap = isRefSchoolInvolvedInMatch(r, m);
-        return `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-          <span class="badge badge-live" style="font-size:0.74rem;white-space:normal;text-align:left;line-height:1.35;">🔴 กำลังตัดสิน: ${esc(matchTxt)}${m.venue ? ` (${esc(m.venue)})` : ""}</span>
-          ${overlap ? `<span class="badge" style="font-size:0.72rem;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;white-space:normal;">⚠️ สังกัด ร.ร.ในคู่นี้</span>` : ""}
+        return `<div style="margin-top:6px;padding:6px 8px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;white-space:normal;word-break:break-word;line-height:1.35;">
+          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+            <span style="font-size:0.74rem;font-weight:700;color:#b91c1c;">🔴 กำลังตัดสิน • ${esc(sp.name)}</span>
+            ${overlap ? `<span class="badge" style="font-size:0.7rem;padding:1px 6px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;white-space:normal;">⚠️ สังกัด ร.ร.ในคู่นี้</span>` : ""}
+          </div>
+          <div style="font-size:0.8rem;font-weight:700;color:#0f172a;margin-top:2px;">${esc(pairTxt)}</div>
+          ${m.venue ? `<div class="muted" style="font-size:0.72rem;margin-top:1px;">📍 ${esc(m.venue)}</div>` : ""}
         </div>`;
       }).join("");
       const idleStatusHtml = !liveMatches.length
