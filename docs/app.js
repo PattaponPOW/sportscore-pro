@@ -4139,6 +4139,44 @@ window.selectRefMatch = async (matchId) => {
   }
 };
 
+function isRefSchoolInvolvedInMatch(refObj, m) {
+  const refScId = refObj?.schoolId || "";
+  if (!refScId || !m) return false;
+  return (
+    m.schoolAId === refScId
+    || m.schoolBId === refScId
+    || (m.lanes || []).some((l) => l.schoolId === refScId)
+  );
+}
+
+function updateAdmMatchRefConflictHint() {
+  const hintEl = document.getElementById("admMatchRefConflictHint");
+  if (!hintEl) return;
+  const refId = document.getElementById("admMatchRef")?.value || "";
+  const refObj = refId ? getReferee(refId) : null;
+  const refScId = refObj?.schoolId || "";
+  if (!refScId) {
+    hintEl.classList.add("hidden");
+    return;
+  }
+  const teamA = document.getElementById("admMatchTeamA")?.value || "";
+  const teamB = document.getElementById("admMatchTeamB")?.value || "";
+  const laneSchools = [...document.querySelectorAll("#admTrackLanesBuilder select")].map((s) => s.value);
+  const overlap = teamA === refScId || teamB === refScId || laneSchools.includes(refScId);
+  if (overlap) {
+    const sc = getSchool(refScId);
+    hintEl.innerHTML = `⚠️ <strong>แจ้งเตือนความเป็นกลาง:</strong> กรรมการ <strong>${esc(refObj.name)}</strong> สังกัด <strong>${esc(sc ? sc.name : refScId)}</strong> ซึ่งลงแข่งขันในคู่นี้ (แนะนำให้สลับเป็นกรรมการท่านอื่นหากสะดวก)`;
+    hintEl.classList.remove("hidden");
+  } else {
+    hintEl.classList.add("hidden");
+  }
+}
+
+document.getElementById("admMatchRef")?.addEventListener("change", updateAdmMatchRefConflictHint);
+document.getElementById("admMatchTeamA")?.addEventListener("change", updateAdmMatchRefConflictHint);
+document.getElementById("admMatchTeamB")?.addEventListener("change", updateAdmMatchRefConflictHint);
+document.getElementById("admTrackLanesBuilder")?.addEventListener("change", updateAdmMatchRefConflictHint);
+
 function syncActiveRefConsole(matchObj) {
   const m = matchObj || state.matches.find((x) => x.id === state.selectedMatchId);
   if (!m) return;
@@ -4178,15 +4216,9 @@ function syncActiveRefConsole(matchObj) {
   const refScBanner = document.getElementById("consoleRefSchoolConflictBanner");
   if (refScBanner) {
     const refObj = curRef?.id ? getReferee(curRef.id) : null;
-    const refScId = refObj?.schoolId || "";
-    const involvedInMatch = Boolean(refScId) && (
-      m.schoolAId === refScId
-      || m.schoolBId === refScId
-      || (m.lanes || []).some((l) => l.schoolId === refScId)
-    );
-    if (involvedInMatch) {
-      const refSc = getSchool(refScId);
-      const scLabel = refSc ? refSc.name : refScId;
+    if (isRefSchoolInvolvedInMatch(refObj, m)) {
+      const refSc = getSchool(refObj.schoolId);
+      const scLabel = refSc ? refSc.name : refObj.schoolId;
       refScBanner.innerHTML = `⚠️ <strong>หมายเหตุความเป็นกลาง:</strong> คู่นี้มี <strong>${esc(scLabel)}</strong> (โรงเรียนต้นสังกัดของท่าน) ลงแข่งขัน <span style="font-weight:400;">— ระบบไม่ล็อกปุ่ม หากหน้างานจำเป็นสามารถตัดสินต่อได้</span>`;
       refScBanner.classList.remove("hidden");
     } else {
@@ -4489,6 +4521,17 @@ window.startJudgingMatch = async () => {
   }
 
   await saveMatchScore("LIVE");
+  const liveRefObj = curRef?.id ? getReferee(curRef.id) : null;
+  if (isRefSchoolInvolvedInMatch(liveRefObj, m)) {
+    const refSc = getSchool(liveRefObj.schoolId);
+    const matchDesc = m.matchType === "TRACK" ? `${getSport(m.sportId).name} (${m.stage || ""})` : `${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
+    logAuditEvent(
+      "REF_SCHOOL_OVERLAP",
+      "matches",
+      m.id,
+      `กรรมการ ${liveRefObj.name} (สังกัด ${refSc ? refSc.name : liveRefObj.schoolId}) เริ่มตัดสินคู่ที่มีโรงเรียนต้นสังกัดลงแข่ง: ${matchDesc}`
+    );
+  }
   syncActiveRefConsole();
 };
 
@@ -6874,6 +6917,9 @@ function renderAdminTables() {
     .map((m) => {
       const sp = getSport(m.sportId);
       const rf = m.refereeId ? getReferee(m.refereeId) : null;
+      const activeRf = m.activeRefereeId ? getReferee(m.activeRefereeId) : null;
+      const overlapRf = isRefSchoolInvolvedInMatch(activeRf, m) ? activeRf : (isRefSchoolInvolvedInMatch(rf, m) ? rf : null);
+      const overlapSc = overlapRf?.schoolId ? getSchool(overlapRf.schoolId) : null;
       const isTrack = m.matchType === "TRACK";
       const trackFilled = isTrack ? (m.lanes || []).filter((l) => l.schoolId || l.athleteName).length : 0;
       return `
@@ -6883,6 +6929,11 @@ function renderAdminTables() {
         <td>${isTrack ? `🏃‍♂️ <strong>วิ่ง ${trackFilled} ลู่</strong>` : `<strong>${esc(teamLabel(m, "A"))}</strong> (${m.scoreA ?? 0}-${m.scoreB ?? 0}) <strong>${esc(teamLabel(m, "B"))}</strong>${m.walkover ? ` <span class="badge" style="background:#fef3c7;color:#92400e;">W.O.</span>` : ""}`}<br>${statusBadge(m.status)}</td>
         <td>
           ${esc(rf ? rf.name : "-")}
+          ${
+            overlapRf
+              ? `<div style="margin-top:4px;"><span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;" title="กรรมการ ${esc(overlapRf.name)} สังกัด ${esc(overlapSc ? overlapSc.name : overlapRf.schoolId)} ซึ่งลงแข่งในคู่นี้">⚠️ สังกัดทีมแข่ง (${esc(overlapSc ? overlapSc.shortName : "")})</span></div>`
+              : ""
+          }
           ${
             m.status === "LIVE" && m.activeRefereeId
               ? `<div style="margin-top:4px;"><span class="badge" style="background:#fee2e2;color:#991b1b;">🔒 ${esc(m.activeRefereeName || "ล็อค")}</span></div>`
@@ -8451,6 +8502,7 @@ window.editMatch = (id) => {
     document.getElementById("admMatchPlaceB").value = m.placeholderB || "";
   }
   document.getElementById("admMatchRef").value = m.refereeId || "";
+  updateAdmMatchRefConflictHint();
 
   const titleLabel = m.matchType === "TRACK" ? `${getSport(m.sportId).name} - ${m.stage}` : `${teamLabel(m, "A")} vs ${teamLabel(m, "B")}`;
   document.getElementById("admMatchFormTitle").textContent = `✏️ แก้ไขการแข่งขัน (${titleLabel})`;
