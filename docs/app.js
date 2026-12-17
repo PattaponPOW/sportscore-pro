@@ -3565,7 +3565,7 @@ function renderRefMatchList() {
       const laneTxt = m.matchType === "TRACK"
         ? (m.lanes || []).map((l) => `${getSchool(l.schoolId)?.shortName || ""} ${getSchool(l.schoolId)?.name || ""} ${l.athleteName || ""}`).join(" ")
         : "";
-      const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${scA?.name || ""} ${scA?.shortName || ""} ${scB?.name || ""} ${scB?.shortName || ""} ${m.placeholderA || ""} ${m.placeholderB || ""} ${sp.name || ""} ${sp.category || ""} ${m.stage || ""} ${m.venue || ""} ${m.matchTime || ""} ${m.approxTime || ""} ${laneTxt}`.toLowerCase();
+      const hay = `${teamLabel(m, "A")} ${teamLabel(m, "B")} ${scA?.name || ""} ${scA?.shortName || ""} ${scB?.name || ""} ${scB?.shortName || ""} ${m.placeholderA || ""} ${m.placeholderB || ""} ${sp.name || ""} ${sp.category || ""} ${m.stage || ""} ${m.matchTime || ""} ${m.approxTime || ""} ${laneTxt}`.toLowerCase();
       const hayCompact = hay.replace(/โรงเรียน|ร\.ร\.|\s+/g, "");
       const tokens = searchQuery.split(/\s+/).filter(Boolean);
       const matchedAll = tokens.every((tok) => {
