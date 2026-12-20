@@ -41,7 +41,7 @@ import {
   initGlobalErrorBoundary,
   renderSkeletonCards,
   renderSkeletonRows,
-} from "./js/utils.js?v=20261205e";
+} from "./js/utils.js?v=20261220c";
 import { registerPwaServiceWorker } from "./js/pwa.js?v=20261214a";
 import { generateQrSvgDataUrl } from "./js/qr.js?v=20261214a";
 
@@ -158,6 +158,19 @@ function esc(str) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function sanitizeTelHref(phone) {
+  const raw = String(phone || "").trim();
+  if (!raw) return "";
+  const match = raw.match(/\+?\d[\d\s-]{5,}\d/);
+  const base = match ? match[0] : raw;
+  const digits = base.replace(/[^\d+]/g, "");
+  return digits.startsWith("+") ? "+" + digits.slice(1).replace(/\+/g, "") : digits.replace(/\+/g, "");
+}
+
+function formatPhoneLabel(phone) {
+  return String(phone || "").replace(/^[\s📞☎️📱]+/, "").trim();
 }
 
 function showToast(msg, type = "info") {
@@ -7221,10 +7234,30 @@ document.getElementById("editAthleteForm")?.addEventListener("submit", async (e)
   if (!payload.fullName || !payload.grade) {
     return showToast("กรุณากรอกชื่อและระดับชั้นให้ครบถ้วน", "error");
   }
+  const pool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+  const prevAth = pool.find((x) => x.id === id);
+  const prevPhoto = prevAth?.photoData || "";
+  const targetSchoolId = payload.schoolId || prevAth?.schoolId || getActiveSchoolIdForPortal() || "";
   try {
     await updateDoc(doc(db, "athletes", id), payload);
+    let syncedCount = 1;
+    if (payload.photoData !== prevPhoto && targetSchoolId && payload.fullName) {
+      const nameKey = normalizeAthleteNameKey(payload.fullName);
+      const siblingIds = pool
+        .filter((x) => x.id !== id && x.schoolId === targetSchoolId && normalizeAthleteNameKey(x.fullName) === nameKey)
+        .map((x) => x.id);
+      if (siblingIds.length) {
+        await Promise.all(siblingIds.map((docId) => updateDoc(doc(db, "athletes", docId), { photoData: payload.photoData })));
+        syncedCount += siblingIds.length;
+      }
+    }
     document.getElementById("editAthleteModal").classList.add("hidden");
-    showToast("แก้ไขข้อมูลนักกีฬาเรียบร้อย", "success");
+    showToast(
+      syncedCount > 1
+        ? `แก้ไขข้อมูลนักกีฬาเรียบร้อย (ซิงก์รูปครบ ${syncedCount} รายการกีฬา)`
+        : "แก้ไขข้อมูลนักกีฬาเรียบร้อย",
+      "success"
+    );
   } catch (err) {
     showToast("แก้ไขไม่สำเร็จ: " + err.message, "error");
   }
@@ -9636,7 +9669,7 @@ function renderContactsTab() {
       <tr>
         <td data-label="ชื่อ / หน้าที่"><div><strong>${esc(c.name)}</strong>${c.roleTitle || c.note ? `<div class="muted" style="font-size:0.78rem;">${esc(c.roleTitle || "")}${c.note ? " • " + esc(c.note) : ""}</div>` : ""}</div></td>
         <td data-label="เบอร์โทร / LINE"><div><strong>${esc(c.phone)}</strong>${c.lineId ? `<div class="muted" style="font-size:0.78rem;">LINE: ${esc(c.lineId)}</div>` : ""}</div></td>
-        <td data-label="ติดต่อ"><a class="btn btn-primary btn-sm" href="tel:${esc(c.phone)}">📞 โทร</a></td>
+        <td data-label="ติดต่อ">${(() => { const tel = sanitizeTelHref(c.phone); return tel ? `<a class="btn btn-primary btn-sm" href="tel:${tel}">📞 โทร</a>` : `<span class="muted">-</span>`; })()}</td>
       </tr>`
           )
           .join("")
@@ -9679,11 +9712,13 @@ function renderContactsTab() {
               : `<span class="muted">-</span>`;
             const phonesHtml = coords.length
               ? coords
-                  .map((c) =>
-                    c.phone
-                      ? `<div style="margin-bottom:4px;"><a class="btn btn-outline btn-sm" href="tel:${esc(c.phone)}">📞 ${esc(c.phone)}</a></div>`
-                      : `<div style="margin-bottom:4px;"><span class="muted">-</span></div>`
-                  )
+                  .map((c) => {
+                    const tel = sanitizeTelHref(c.phone);
+                    const lbl = formatPhoneLabel(c.phone);
+                    if (tel) return `<div style="margin-bottom:4px;"><a class="btn btn-outline btn-sm" href="tel:${tel}">📞 ${esc(lbl || tel)}</a></div>`;
+                    if (lbl) return `<div style="margin-bottom:4px;"><span class="muted">${esc(lbl)}</span></div>`;
+                    return `<div style="margin-bottom:4px;"><span class="muted">-</span></div>`;
+                  })
                   .join("")
               : `<span class="muted">-</span>`;
             const showFullNameSub = s.name && s.shortName && s.name.trim() !== s.shortName.trim();
@@ -9713,7 +9748,7 @@ function renderContactsTab() {
             <td data-label="โรงเรียน"><strong>${esc(sc ? sc.shortName : "-")}</strong></td>
             <td data-label="ครูผู้ดูแล">${esc(c.name)}</td>
             <td data-label="เบอร์โทร / LINE"><div><strong>${esc(c.phone)}</strong>${c.lineId ? `<div class="muted" style="font-size:0.76rem;">LINE: ${esc(c.lineId)}</div>` : ""}</div></td>
-            <td data-label="ติดต่อ"><a class="btn btn-primary btn-sm" href="tel:${esc(c.phone)}">📞 โทร</a></td>
+            <td data-label="ติดต่อ">${(() => { const tel = sanitizeTelHref(c.phone); return tel ? `<a class="btn btn-primary btn-sm" href="tel:${tel}">📞 โทร</a>` : `<span class="muted">-</span>`; })()}</td>
           </tr>`;
           })
           .join("")
@@ -10768,7 +10803,11 @@ function renderConsoleConflictAndCheckIn(m, lockedByOther) {
           const c = (state.sportCoordinators || []).find((x) => x.schoolId === scId && x.sportId === m.sportId);
           if (!c) return "";
           const sc = getSchool(scId);
-          return `<a href="tel:${esc(c.phone)}" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.75rem;">📞 ${esc(sc ? sc.shortName : "")}: ${esc(c.name)} (${esc(c.phone)})</a>`;
+          const tel = sanitizeTelHref(c.phone);
+          const lbl = formatPhoneLabel(c.phone);
+          return tel
+            ? `<a href="tel:${tel}" class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.75rem;">📞 ${esc(sc ? sc.shortName : "")}: ${esc(c.name)} (${esc(lbl || tel)})</a>`
+            : `<span class="btn btn-outline btn-sm" style="padding:3px 8px;font-size:0.75rem;">📞 ${esc(sc ? sc.shortName : "")}: ${esc(c.name)}${lbl ? ` (${esc(lbl)})` : ""}</span>`;
         })
         .filter(Boolean)
         .join(" ");
@@ -11332,7 +11371,7 @@ function renderSchoolMainCoords() {
           (c, idx) => `
       <tr>
         <td><strong>${esc(c.name || "-")}</strong><br><span class="muted" style="font-size:0.75rem;">${esc(c.role || "ผู้ประสานงาน")}</span></td>
-        <td>${c.phone ? `<a class="btn btn-outline btn-sm" href="tel:${esc(c.phone)}">📞 ${esc(c.phone)}</a>` : `<span class="muted">-</span>`}</td>
+        <td>${(() => { const tel = sanitizeTelHref(c.phone); const lbl = formatPhoneLabel(c.phone); return tel ? `<a class="btn btn-outline btn-sm" href="tel:${tel}">📞 ${esc(lbl || tel)}</a>` : (lbl ? `<span>${esc(lbl)}</span>` : `<span class="muted">-</span>`); })()}</td>
         <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteSchoolMainCoord(${idx})">ลบ</button></td>
       </tr>`
         )
@@ -16241,6 +16280,13 @@ function closeTvBoard() {
   if (document.fullscreenElement) {
     document.exitFullscreen?.().catch(() => {});
   }
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("tv")) {
+      url.searchParams.delete("tv");
+      window.history.replaceState({}, "", url.pathname + (url.search || "") + (url.hash || ""));
+    }
+  } catch {}
 }
 
 window.openTvBoard = openTvBoard;
@@ -17246,7 +17292,12 @@ window.openAthleteCheckinModal = (role = "admin") => {
     } else {
       schoolSel.disabled = false;
       schoolSel.innerHTML = `<option value="">-- ไม่ระบุโรงเรียน (เว้นว่างให้เขียนเอง) --</option>`
-        + (state.schools || []).map((s) => `<option value="${s.id}">${esc(s.shortName)} (${esc(s.name)})</option>`).join("");
+        + (state.schools || []).map((s) => {
+          const sn = (s.shortName || "").trim();
+          const fn = (s.name || "").trim();
+          const label = sn && fn && sn !== fn ? `${sn} (${fn})` : (fn || sn || s.id);
+          return `<option value="${s.id}">${esc(label)}</option>`;
+        }).join("");
       if (isAdminMode) {
         const admSc = document.getElementById("admAthSchoolFilter")?.value || "";
         if (admSc && admSc !== "ALL") schoolSel.value = admSc;

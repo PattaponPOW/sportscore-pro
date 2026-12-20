@@ -126,7 +126,8 @@ service cloud.firestore {
     match /athletes/{athleteId} {
       allow read: if isAdmin() || isReferee() || (isSchool() && resource.data.schoolId == request.auth.uid);
       allow create: if isAdmin() || (isSchool() && !isRegistrationLocked() && request.resource.data.schoolId == request.auth.uid);
-      allow update, delete: if isAdmin() || (isSchool() && !isRegistrationLocked() && resource.data.schoolId == request.auth.uid);
+      allow update: if isAdmin() || (isSchool() && !isRegistrationLocked() && resource.data.schoolId == request.auth.uid && request.resource.data.schoolId == resource.data.schoolId);
+      allow delete: if isAdmin() || (isSchool() && !isRegistrationLocked() && resource.data.schoolId == request.auth.uid);
     }
 
     // บันทึกประวัติการใช้งานระบบ (อ่านได้เฉพาะแอดมิน ผู้ใช้ที่ล็อกอินสร้างบันทึกของตัวเองได้ และห้ามแก้ไขหรือลบ)
