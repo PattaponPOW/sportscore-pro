@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261220a" />
+  <link rel="stylesheet" href="./styles.css?v=20261220b" />
 </head>
 
 <body>
@@ -2912,7 +2912,32 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261220a"></script>
+  <div id="addMoreSportsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="เพิ่มชนิดกีฬาให้นักกีฬา">
+    <div class="card modal-dialog modal-flex-shell" style="max-width:560px;">
+      <div class="modal-header">
+        <h3>➕ เพิ่มชนิดกีฬาให้นักกีฬา</h3>
+        <button type="button" class="modal-close-btn" id="addMoreSportsCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div id="addMoreSportsStudentCard" class="app-confirm-preview" style="justify-content:flex-start;margin-bottom:10px;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+        <input type="search" id="addMoreSportsSearch" class="text-input" placeholder="🔍 ค้นหาชื่อกีฬา / รุ่น..." style="flex:1;min-width:160px;" />
+        <label class="bulk-ath-check" style="font-size:0.82rem;white-space:nowrap;">
+          <input type="checkbox" id="addMoreSportsShowAllLevels" />
+          <span>แสดงทุกรุ่น (ส่งข้ามรุ่น)</span>
+        </label>
+      </div>
+      <div id="addMoreSportsList" class="add-more-sports-list"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;">
+        <span id="addMoreSportsCountHint" class="muted" style="font-size:0.82rem;">เลือกเพิ่ม 0 ชนิดกีฬา</span>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" id="addMoreSportsCancelBtn">ยกเลิก</button>
+          <button type="button" class="btn btn-primary btn-sm" id="addMoreSportsSaveBtn" disabled>💾 บันทึกเพิ่มกีฬา (0)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261220b"></script>
 </body>
 
 </html>

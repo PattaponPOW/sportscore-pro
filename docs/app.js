@@ -5660,7 +5660,8 @@ function renderOwnAthletes() {
             ${
               state.registrationLocked && !isAdmin
                 ? `<span class="muted" style="font-size:0.78rem;">🔒 ล็อกแล้ว</span>`
-                : `<button class="btn btn-outline btn-sm" onclick="triggerQuickAthletePhoto('${a.id}')" title="ถ่ายรูปจากกล้องมือถือหรือเลือกรูปและบันทึกทันที">${a.photoData ? "📸 เปลี่ยนรูป" : "📸 ถ่ายรูป"}</button>
+                : `<button class="btn btn-outline btn-sm" onclick="openAddMoreSportsModal('${a.id}')" title="เพิ่มนักกีฬาคนนี้ลงชนิดกีฬาอื่น">➕ เพิ่มกีฬา</button>
+                   <button class="btn btn-outline btn-sm" onclick="triggerQuickAthletePhoto('${a.id}')" title="ถ่ายรูปจากกล้องมือถือหรือเลือกรูปและบันทึกทันที">${a.photoData ? "📸 เปลี่ยนรูป" : "📸 ถ่ายรูป"}</button>
                    <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
                    <button class="btn btn-danger btn-sm" onclick="deleteDocByCol('athletes', '${a.id}')">ลบ</button>`
             }
@@ -7070,6 +7071,7 @@ function renderAdminAthletesTable() {
         <td>${esc(a.jerseyNo || "-")}</td>
         <td>${esc(a.position || "-")}${a.substitutedFrom ? `<div style="font-size:0.74rem;color:#b45309;margin-top:2px;">🔄 แทน ${esc(a.substitutedFrom)} (${esc(a.subReason || "เปลี่ยนตัวหน้างาน")})</div>` : ""}</td>
         <td style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="openAddMoreSportsModal('${a.id}')" title="เพิ่มนักกีฬาคนนี้ลงชนิดกีฬาอื่น">➕ เพิ่มกีฬา</button>
           <button class="btn btn-outline btn-sm" onclick="triggerQuickAthletePhoto('${a.id}')" title="ถ่ายรูปจากกล้องมือถือหรือเลือกรูปและบันทึกทันที">${a.photoData ? "📸 เปลี่ยนรูป" : "📸 ถ่ายรูป"}</button>
           <button class="btn btn-warning btn-sm" onclick="openSubAthleteModal('${a.id}')" title="เปลี่ยนตัวนักกีฬาหน้างาน">🔄 เปลี่ยนตัว</button>
           <button class="btn btn-outline btn-sm" onclick="openEditAthleteModal('${a.id}')">✏️ แก้ไข</button>
@@ -17466,6 +17468,171 @@ document.getElementById("athPhotoLightboxConfirmOkBtn")?.addEventListener("click
   });
 });
 
+// ==================== ADD MORE SPORTS TO EXISTING ATHLETE ====================
+let addMoreSportsTarget = null;
+let addMoreSportsExistingIds = new Set();
+let addMoreSportsSelectedIds = new Set();
+
+function normalizeAthleteGradeToLevel(grade) {
+  const g = String(grade || "").trim();
+  if (g.includes("อนุบาล")) return "อนุบาล";
+  if (g.includes("ช่วงชั้นที่ 1") || /^ป\.?\s*[1-3]\b/.test(g)) return "ช่วงชั้นที่ 1";
+  if (g.includes("ช่วงชั้นที่ 2") || /^ป\.?\s*[4-6]\b/.test(g)) return "ช่วงชั้นที่ 2";
+  if (g.includes("ช่วงชั้นที่ 3") || /^ม\.?\s*[1-3]\b/.test(g)) return "ช่วงชั้นที่ 3";
+  return "";
+}
+
+function renderAddMoreSportsList() {
+  const listEl = document.getElementById("addMoreSportsList");
+  const hintEl = document.getElementById("addMoreSportsCountHint");
+  const saveBtn = document.getElementById("addMoreSportsSaveBtn");
+  if (!listEl || !addMoreSportsTarget) return;
+
+  const showAllLevels = Boolean(document.getElementById("addMoreSportsShowAllLevels")?.checked);
+  const q = (document.getElementById("addMoreSportsSearch")?.value || "").trim().toLowerCase();
+  const athLevel = normalizeAthleteGradeToLevel(addMoreSportsTarget.grade);
+  const athGender = normalizeAthleteGenderInput(addMoreSportsTarget.gender || "");
+
+  const candidates = sortSportsList(state.sports || []).filter((sp) => {
+    if (addMoreSportsExistingIds.has(sp.id)) return false;
+    const isMixed = isMixedAthleteSport(sp);
+    const expectedGender = getExpectedAthleteGenderForSport(sp);
+    if (!isMixed && athGender && expectedGender && expectedGender !== athGender) return false;
+    if (!showAllLevels && athLevel) {
+      const spLevel = extractSportLevel(sp.category);
+      if (spLevel && spLevel !== athLevel) return false;
+    }
+    if (q) {
+      const hay = `${sp.name || ""} ${sp.category || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!candidates.length) {
+    listEl.innerHTML = `<div class="empty-state" style="padding:20px 10px;">ไม่พบชนิดกีฬาเพิ่มเติมที่ตรงเงื่อนไข${!showAllLevels ? " (ลองติ๊ก \"แสดงทุกรุ่น\" เพื่อดูรุ่นอื่น)" : ""}</div>`;
+  } else {
+    listEl.innerHTML = candidates.map((sp) => {
+      const checked = addMoreSportsSelectedIds.has(sp.id);
+      return `
+        <label class="add-more-sport-item ${checked ? "selected" : ""}">
+          <input type="checkbox" class="add-more-sport-chk" value="${esc(sp.id)}" ${checked ? "checked" : ""} />
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;font-size:0.88rem;">${esc(sp.icon || "🏅")} ${esc(sp.name)}</div>
+            <div class="muted" style="font-size:0.78rem;">${esc(sp.category || "")}</div>
+          </div>
+        </label>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll(".add-more-sport-chk").forEach((chk) => {
+      chk.addEventListener("change", (e) => {
+        const sid = e.target.value;
+        if (e.target.checked) addMoreSportsSelectedIds.add(sid);
+        else addMoreSportsSelectedIds.delete(sid);
+        e.target.closest(".add-more-sport-item")?.classList.toggle("selected", e.target.checked);
+        updateAddMoreSportsFooter();
+      });
+    });
+  }
+  updateAddMoreSportsFooter();
+}
+
+function updateAddMoreSportsFooter() {
+  const hintEl = document.getElementById("addMoreSportsCountHint");
+  const saveBtn = document.getElementById("addMoreSportsSaveBtn");
+  const cnt = addMoreSportsSelectedIds.size;
+  if (hintEl) hintEl.textContent = `เลือกเพิ่ม ${cnt} ชนิดกีฬา`;
+  if (saveBtn) {
+    saveBtn.disabled = cnt === 0;
+    saveBtn.textContent = `💾 บันทึกเพิ่มกีฬา (${cnt})`;
+  }
+}
+
+window.openAddMoreSportsModal = (athleteId) => {
+  const isAdmin = state.userProfile?.role === "admin";
+  if (!isAdmin && state.registrationLocked) {
+    return showToast("ปิดรับสมัครแล้ว ไม่สามารถเพิ่มรายชื่อได้ (กรุณาติดต่อแอดมิน)", "error");
+  }
+  const pool = (isAdmin ? state.allAthletes : state.ownAthletes || []).length
+    ? (isAdmin ? state.allAthletes : state.ownAthletes)
+    : (state.allAthletes || state.ownAthletes || []);
+  const a = pool.find((x) => x.id === athleteId)
+    || (state.ownAthletes || []).find((x) => x.id === athleteId)
+    || (state.allAthletes || []).find((x) => x.id === athleteId);
+  if (!a) return;
+
+  addMoreSportsTarget = a;
+  addMoreSportsSelectedIds = new Set();
+  const nameKey = normalizeAthleteNameKey(a.fullName);
+  const siblings = pool.filter((x) => x.schoolId === a.schoolId && normalizeAthleteNameKey(x.fullName) === nameKey);
+  addMoreSportsExistingIds = new Set(siblings.map((x) => x.sportId).filter(Boolean));
+  const existingPhoto = a.photoData || siblings.find((x) => x.photoData)?.photoData || "";
+  addMoreSportsTarget = { ...a, photoData: existingPhoto };
+
+  const existingLabels = [...addMoreSportsExistingIds].map((sid) => {
+    const sp = getSport(sid);
+    return `${sp.name}${sp.category ? ` (${sp.category})` : ""}`;
+  });
+  const sc = getSchool(a.schoolId);
+  const cardEl = document.getElementById("addMoreSportsStudentCard");
+  if (cardEl) {
+    cardEl.innerHTML = `
+      ${existingPhoto ? `<img src="${existingPhoto}" alt="${esc(a.fullName)}" />` : ""}
+      <div style="min-width:0;flex:1;">
+        <div><strong>${esc(a.fullName)}</strong> ${a.gender ? `<span class="badge" style="font-size:0.7rem;">${esc(a.gender)}</span>` : ""} <span class="badge badge-info" style="font-size:0.7rem;">${esc(a.grade || "-")}</span></div>
+        ${sc ? `<div class="muted" style="font-size:0.76rem;margin-top:2px;">🏫 ${esc(sc.shortName || sc.name)}</div>` : ""}
+        <div class="muted" style="font-size:0.75rem;margin-top:3px;">🏅 ลงแล้ว (${existingLabels.length}): ${esc(existingLabels.join(", "))}</div>
+      </div>
+    `;
+  }
+
+  const searchEl = document.getElementById("addMoreSportsSearch");
+  const allLvlEl = document.getElementById("addMoreSportsShowAllLevels");
+  if (searchEl) searchEl.value = "";
+  if (allLvlEl) allLvlEl.checked = false;
+
+  renderAddMoreSportsList();
+  document.getElementById("addMoreSportsModal")?.classList.remove("hidden");
+};
+
+["addMoreSportsCloseBtn", "addMoreSportsCancelBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    document.getElementById("addMoreSportsModal")?.classList.add("hidden");
+  });
+});
+
+document.getElementById("addMoreSportsSearch")?.addEventListener("input", renderAddMoreSportsList);
+document.getElementById("addMoreSportsSearch")?.addEventListener("search", renderAddMoreSportsList);
+document.getElementById("addMoreSportsShowAllLevels")?.addEventListener("change", renderAddMoreSportsList);
+
+document.getElementById("addMoreSportsSaveBtn")?.addEventListener("click", async () => {
+  if (!addMoreSportsTarget || !addMoreSportsSelectedIds.size) return;
+  const btn = document.getElementById("addMoreSportsSaveBtn");
+  const selectedList = [...addMoreSportsSelectedIds];
+  const a = addMoreSportsTarget;
+
+  await withButtonLoading(btn, "⏳ กำลังบันทึก...", async () => {
+    try {
+      await Promise.all(selectedList.map((sportId) => addDoc(collection(db, "athletes"), {
+        schoolId: a.schoolId,
+        sportId,
+        fullName: a.fullName,
+        gender: a.gender || "",
+        grade: a.grade || "",
+        jerseyNo: "",
+        position: "",
+        ...(a.photoData ? { photoData: a.photoData } : {}),
+        createdAt: serverTimestamp(),
+      })));
+      document.getElementById("addMoreSportsModal")?.classList.add("hidden");
+      showToast(`เพิ่ม "${a.fullName}" ลงเพิ่มอีก ${selectedList.length} ชนิดกีฬาเรียบร้อย`, "success");
+    } catch (err) {
+      showToast("เพิ่มกีฬาไม่สำเร็จ: " + (err.message || err), "error");
+    }
+  });
+});
+
 // ==================== PRODUCTION BOOTSTRAP (MODALS A11Y, ERROR BOUNDARY, PWA) ====================
 initGlobalModalA11y([
   "staffChatModal",
@@ -17483,6 +17650,7 @@ initGlobalModalA11y([
   "athleteCheckinPrintModal",
   "batchPhotoMatchModal",
   "athPhotoLightboxModal",
+  "addMoreSportsModal",
 ]);
 initGlobalErrorBoundary((msg) => showToast(msg, "error"));
 registerPwaServiceWorker();
