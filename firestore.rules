@@ -27,10 +27,20 @@ service cloud.firestore {
              get(/databases/$(database)/documents/settings/registration).data.locked == true;
     }
 
+    function isValidRefereeAccessCodeUpdate() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys().hasOnly(['accessCode']) &&
+             'accessCode' in data &&
+             data.accessCode is string &&
+             data.accessCode.size() >= 6 &&
+             data.accessCode.size() <= 64;
+    }
+
     // ข้อมูลบทบาทผู้ใช้
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isReferee() && request.auth.uid == userId && isValidRefereeAccessCodeUpdate());
     }
 
     // สถานะการใช้งานออนไลน์ของผู้ใช้

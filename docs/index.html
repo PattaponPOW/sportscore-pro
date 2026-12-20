@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261218a" />
+  <link rel="stylesheet" href="./styles.css?v=20261220a" />
 </head>
 
 <body>
@@ -440,6 +440,7 @@
             <button type="button" class="btn btn-outline btn-sm" id="refOutdoorThemeBtn" title="สลับโหมดกลางแดดจัด (ตัวอักษรคมชัดพิเศษ)">☀️ โหมดกลางแดด</button>
             <button type="button" class="btn btn-outline btn-sm" id="refWakeLockBtn" title="ป้องกันหน้าจอมือถือดับระหว่างตัดสิน">🔆 เปิดกันจอดับ</button>
             <button type="button" class="btn btn-outline btn-sm ref-focus-btn" id="refFocusModeBtn" title="ขยายแผงคะแนนเต็มจอ">⛶ เต็มจอ</button>
+            <button type="button" class="btn btn-outline btn-sm hidden" id="refChangePwdBtn" title="เปลี่ยนรหัสผ่านเข้าสู่ระบบของตนเอง">🔑 เปลี่ยนรหัสผ่าน</button>
             <button class="btn btn-outline btn-sm" id="refLogoutBtn">ออกจากระบบ</button>
           </div>
         </div>
@@ -2870,7 +2871,48 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261218a"></script>
+  <div id="refChangePwdModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="เปลี่ยนรหัสผ่านกรรมการผู้ตัดสิน">
+    <div class="card modal-dialog" style="max-width:460px;">
+      <div class="modal-header">
+        <h3>🔑 เปลี่ยนรหัสผ่านกรรมการ</h3>
+        <button type="button" class="modal-close-btn" id="refChangePwdCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div id="refChangePwdNameLabel" class="demo-hint" style="margin-bottom:10px;font-size:0.84rem;"></div>
+      <div class="demo-hint" style="margin-bottom:12px;background:#fffbeb;border-color:#fcd34d;color:#92400e;font-size:0.82rem;">
+        ⚠️ <strong>คำเตือนด้านความปลอดภัย:</strong> ห้ามใช้รหัสผ่านเดียวกับแอปส่วนตัว (ธนาคาร / LINE / เฟซบุ๊ก / อีเมล) เนื่องจากรหัสนี้จะซิงค์ขึ้นหน้าแอดมินกองกลางเพื่อช่วยดูแลกรณีลืมรหัสหน้างานครับ
+      </div>
+      <form id="refChangePwdForm">
+        <div class="form-group">
+          <label for="refOldPwdInput">รหัสผ่านเดิม (ปัจจุบัน)</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="password" id="refOldPwdInput" class="text-input" placeholder="กรอกรหัสผ่านปัจจุบัน" autocomplete="current-password" required style="flex:1;" />
+            <button type="button" class="btn btn-outline btn-sm ref-toggle-pwd-btn" data-target="refOldPwdInput" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="white-space:nowrap;">👁️</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="refNewPwdInput">รหัสผ่านใหม่ (6–64 ตัวอักษร)</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="password" id="refNewPwdInput" class="text-input" placeholder="ตั้งรหัสผ่านใหม่ที่จำง่าย (เฉพาะงานนี้)" minlength="6" maxlength="64" autocomplete="new-password" required style="flex:1;" />
+            <button type="button" class="btn btn-outline btn-sm ref-toggle-pwd-btn" data-target="refNewPwdInput" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="white-space:nowrap;">👁️</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="refConfirmPwdInput">ยืนยันรหัสผ่านใหม่อีกครั้ง</label>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="password" id="refConfirmPwdInput" class="text-input" placeholder="กรอกรหัสผ่านใหม่อีกครั้ง" minlength="6" maxlength="64" autocomplete="new-password" required style="flex:1;" />
+            <button type="button" class="btn btn-outline btn-sm ref-toggle-pwd-btn" data-target="refConfirmPwdInput" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="white-space:nowrap;">👁️</button>
+          </div>
+        </div>
+        <div id="refChangePwdError" class="demo-hint hidden" style="margin-bottom:10px;background:#fef2f2;border-color:#fca5a5;color:#991b1b;font-size:0.84rem;"></div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+          <button type="button" class="btn btn-outline" id="refChangePwdCancelBtn">ยกเลิก</button>
+          <button type="submit" class="btn btn-primary" id="refChangePwdSubmitBtn">💾 บันทึกรหัสผ่านใหม่</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261220a"></script>
 </body>
 
 </html>

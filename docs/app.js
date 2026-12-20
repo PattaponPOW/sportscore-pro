@@ -3170,6 +3170,7 @@ function updateAuthUI() {
   // Referee UI
   document.getElementById("refLoginBox").classList.toggle("hidden", role === "referee" || role === "admin");
   document.getElementById("refWorkspace").classList.toggle("hidden", role !== "referee" && role !== "admin");
+  document.getElementById("refChangePwdBtn")?.classList.toggle("hidden", role !== "referee");
   if (role === "referee" || role === "admin") {
     document.getElementById("refNameDisplay").textContent = `${state.userProfile.name || state.user.email} (${role})`;
     const refGrid = document.getElementById("refWorkspaceGrid");
@@ -15544,6 +15545,100 @@ document.getElementById("admKickOtherDevicesBtn")?.addEventListener("click", asy
   });
 });
 
+document.getElementById("refChangePwdBtn")?.addEventListener("click", () => {
+  if (state.userProfile?.role !== "referee" || !auth.currentUser?.email) {
+    return showToast("เฉพาะกรรมการที่เข้าสู่ระบบแล้วเท่านั้น", "error");
+  }
+  const form = document.getElementById("refChangePwdForm");
+  form?.reset();
+  ["refOldPwdInput", "refNewPwdInput", "refConfirmPwdInput"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.type = "password";
+  });
+  document.querySelectorAll("#refChangePwdModal .ref-toggle-pwd-btn").forEach((b) => {
+    b.textContent = "👁️";
+  });
+  const errEl = document.getElementById("refChangePwdError");
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+  const lbl = document.getElementById("refChangePwdNameLabel");
+  if (lbl) lbl.innerHTML = `🧑‍⚖️ บัญชีกรรมการ: <strong>${esc(state.userProfile?.name || auth.currentUser.email)}</strong>`;
+  document.getElementById("refChangePwdModal")?.classList.remove("hidden");
+  setTimeout(() => document.getElementById("refOldPwdInput")?.focus(), 50);
+});
+
+["refChangePwdCloseBtn", "refChangePwdCancelBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    document.getElementById("refChangePwdForm")?.reset();
+    document.getElementById("refChangePwdModal")?.classList.add("hidden");
+  });
+});
+
+document.querySelectorAll("#refChangePwdModal .ref-toggle-pwd-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const inp = document.getElementById(btn.dataset.target);
+    if (!inp) return;
+    const nextType = inp.type === "password" ? "text" : "password";
+    inp.type = nextType;
+    btn.textContent = nextType === "password" ? "👁️" : "🙈";
+  });
+});
+
+document.getElementById("refChangePwdForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (state.userProfile?.role !== "referee" || !auth.currentUser?.email) {
+    return showToast("เฉพาะกรรมการที่เข้าสู่ระบบแล้วเท่านั้น", "error");
+  }
+  const oldPwd = document.getElementById("refOldPwdInput")?.value || "";
+  const newPwd = (document.getElementById("refNewPwdInput")?.value || "").trim();
+  const confirmPwd = (document.getElementById("refConfirmPwdInput")?.value || "").trim();
+  const errEl = document.getElementById("refChangePwdError");
+  const submitBtn = document.getElementById("refChangePwdSubmitBtn");
+
+  const showErr = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove("hidden");
+    }
+    showToast(msg, "error");
+  };
+
+  if (errEl) errEl.classList.add("hidden");
+  if (!oldPwd) return showErr("กรุณากรอกรหัสผ่านเดิม");
+  if (newPwd.length < 6 || newPwd.length > 64) return showErr("รหัสผ่านใหม่ต้องมี 6–64 ตัวอักษร");
+  if (newPwd !== confirmPwd) return showErr("รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน");
+  if (newPwd === oldPwd) return showErr("รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม");
+
+  await withButtonLoading(submitBtn, "กำลังบันทึก...", async () => {
+    try {
+      const currentUser = auth.currentUser;
+      const credential = EmailAuthProvider.credential(currentUser.email, oldPwd);
+      await reauthenticateWithCredential(currentUser, credential);
+      await updatePassword(currentUser, newPwd);
+      await updateDoc(doc(db, "users", currentUser.uid), { accessCode: newPwd });
+      document.getElementById("refChangePwdForm")?.reset();
+      document.getElementById("refChangePwdModal")?.classList.add("hidden");
+      logAuditEvent("CHANGE_REF_PASSWORD", "users", currentUser.uid, `กรรมการ ${state.userProfile?.name || currentUser.uid} เปลี่ยนรหัสผ่านด้วยตนเอง`);
+      showToast("✅ เปลี่ยนรหัสผ่านเรียบร้อยแล้ว (ซิงค์กับหน้าแอดมินแล้ว)", "success");
+    } catch (err) {
+      const code = err?.code || "";
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+        showErr("รหัสผ่านเดิมไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง");
+      } else if (code === "auth/weak-password") {
+        showErr("รหัสผ่านใหม่ง่ายเกินไป กรุณาตั้งอย่างน้อย 6 ตัวอักษร");
+      } else if (code === "auth/requires-recent-login") {
+        showErr("เซสชันหมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่ก่อนเปลี่ยนรหัสผ่าน");
+      } else if (code === "permission-denied") {
+        showErr("เปลี่ยนรหัสล็อกอินแล้ว แต่ซิงค์กับหน้าแอดมินไม่สำเร็จ กรุณาแจ้งแอดมินให้ตรวจสอบ Firestore Rules");
+      } else {
+        showErr("เปลี่ยนรหัสผ่านไม่สำเร็จ: " + (err?.message || "กรุณาลองใหม่"));
+      }
+    }
+  });
+});
+
 document.getElementById("admChangePwdBtn")?.addEventListener("click", () => {
   if (state.userProfile?.role !== "admin" || !auth.currentUser?.email) {
     return showToast("เฉพาะแอดมินที่เข้าสู่ระบบแล้วเท่านั้น", "error");
@@ -17384,6 +17479,7 @@ initGlobalModalA11y([
   "admBulkScheduleModal",
   "dailyReportModal",
   "admChangePwdModal",
+  "refChangePwdModal",
   "athleteCheckinPrintModal",
   "batchPhotoMatchModal",
   "athPhotoLightboxModal",
