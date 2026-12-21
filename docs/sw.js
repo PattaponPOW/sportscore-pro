@@ -1,10 +1,10 @@
 // SportScore Pro Service Worker — Stale-While-Revalidate App Shell
-const CACHE_NAME = "sportscore-shell-v20261221a";
+const CACHE_NAME = "sportscore-shell-v20261221b";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=20261221a",
-  "./app.js?v=20261221a",
+  "./styles.css?v=20261221b",
+  "./app.js?v=20261221b",
   "./js/utils.js?v=20261220c",
   "./js/pwa.js?v=20261214a",
   "./js/qr.js?v=20261214a",
