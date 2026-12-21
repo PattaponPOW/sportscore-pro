@@ -3198,7 +3198,7 @@ button:disabled {
 
 .certificate-sheet.official-phakdi {
   background-color: #ffffff;
-  background-image: url('./cert-template-phakdi.jpg?v=20261210b');
+  background-image: url('./cert-template-phakdi.jpg?v=20261221d');
   background-size: 100% 100%;
   background-position: center;
   background-repeat: no-repeat;
@@ -3206,7 +3206,7 @@ button:disabled {
   outline: none;
   border-radius: 8px;
   padding: 0;
-  aspect-ratio: 1024 / 723;
+  aspect-ratio: 2000 / 1414;
   width: 100%;
   min-height: 0;
   position: relative;
@@ -3221,6 +3221,7 @@ button:disabled {
 .certificate-sheet.official-phakdi .cert-school,
 .certificate-sheet.official-phakdi .cert-event-line,
 .certificate-sheet.official-phakdi .cert-date,
+.certificate-sheet.official-phakdi .cert-sign,
 .certificate-sheet.official-phakdi .cert-sign-line,
 .certificate-sheet.official-phakdi .cert-sign .muted { display: none !important; }
 .certificate-sheet.official-phakdi .cert-recipient { position: absolute; top: 42.3%; left: 14.5%; width: 76%; margin: 0; padding: 0.1em 0; border-bottom: none; text-align: center; font-size: calc(3.85cqw * var(--cert-scale, 1)); font-weight: 800; color: #0b4a9f; line-height: 1.35; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
