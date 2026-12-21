@@ -808,9 +808,28 @@ function populateDailySchedSportOptions() {
     if (!matchesSportGender(s, dailyGender)) return false;
     return true;
   });
+  const groupedMain = [];
+  const seenGrouped = new Set();
+  list.forEach((s) => {
+    if (s.name && !seenGrouped.has(s.name)) {
+      seenGrouped.add(s.name);
+      groupedMain.push({ name: s.name, icon: s.icon || "🏅" });
+    }
+  });
+  const groupedHtml = groupedMain.length
+    ? `<optgroup label="รวมชาย+หญิง / ตามตัวกรองด้านข้าง">${groupedMain
+        .map((u) => `<option value="NAME::${esc(u.name)}">${esc(u.icon)} ${esc(u.name)} (รวมทุกเพศ)</option>`)
+        .join("")}</optgroup>`
+    : "";
+  const specificHtml = list.length
+    ? `<optgroup label="เจาะจงรุ่นย่อย">${list
+        .map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`)
+        .join("")}</optgroup>`
+    : "";
   dailySchedSel.innerHTML =
-    `<option value="ALL">🏅 ทุกชนิดกีฬา (${list.length})</option>` +
-    list.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+    `<option value="ALL">🏅 ทุกชนิดกีฬา (${groupedMain.length} กีฬา)</option>` +
+    groupedHtml +
+    specificHtml;
   dailySchedSel.value = [...dailySchedSel.options].some((o) => o.value === prevDaily) ? prevDaily : "ALL";
 }
 
@@ -2265,7 +2284,13 @@ function getFilteredScheduleMatches() {
     if (dailyLevel !== "ALL" && extractSportLevel(sp.category) !== dailyLevel) return false;
     if (!matchesSportGender(sp, dailyGender)) return false;
     if (state.selectedDate !== "ALL" && m.matchDate !== state.selectedDate) return false;
-    if (dailySportId !== "ALL" && m.sportId !== dailySportId) return false;
+    if (dailySportId !== "ALL") {
+      if (dailySportId.startsWith("NAME::")) {
+        if (sp.name !== dailySportId.slice(6)) return false;
+      } else if (m.sportId !== dailySportId) {
+        return false;
+      }
+    }
     if (dailySchoolId !== "ALL" && !matchInvolvesSchool(m, dailySchoolId)) return false;
     if (dailyVenueKey !== "ALL" && normalizeVenueKey(m.venue) !== dailyVenueKey) return false;
     if (search) {
@@ -2453,8 +2478,14 @@ function renderScheduleTab() {
       chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('gender')">เพศ: ${esc(dailyGender)} ✕</button>`);
     }
     if (dailySportId !== "ALL") {
-      const sp = getSport(dailySportId);
-      chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('sport')">${esc(sp.icon || "🏅")} ${esc(sp.name)} ✕</button>`);
+      if (dailySportId.startsWith("NAME::")) {
+        const nm = dailySportId.slice(6);
+        const matchSp = (state.sports || []).find((s) => s.name === nm);
+        chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('sport')">${esc(matchSp?.icon || "🏅")} ${esc(nm)} (รวม) ✕</button>`);
+      } else {
+        const sp = getSport(dailySportId);
+        chips.push(`<button type="button" class="active-filter-chip" onclick="clearSchedDailyFilter('sport')">${esc(sp.icon || "🏅")} ${esc(sp.name)} ✕</button>`);
+      }
     }
     if (dailySearchRaw) {
       const scopeLbl = dailySearchScope === "VENUE" ? "สนาม" : dailySearchScope === "ALL" ? "ทั้งหมด" : "ทีม/กีฬา";
