@@ -5858,9 +5858,10 @@ document.getElementById("addAthleteForm").addEventListener("submit", async (e) =
     }
   }
   try {
+    const athPool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
     const athPhotoData = document.getElementById("athPhotoFile")?.dataset.photoData || "";
     const samePersonPhoto = athPhotoData || (
-      (state.allAthletes || state.ownAthletes || []).find((x) =>
+      athPool.find((x) =>
         x.schoolId === targetSchoolId
         && normalizeAthleteNameKey(x.fullName) === normalizeAthleteNameKey(document.getElementById("athName").value.trim())
         && x.photoData
@@ -5896,6 +5897,13 @@ function normalizeAthleteNameKey(fullName) {
   return String(fullName || "")
     .trim()
     .replace(/\s+/g, " ")
+    .replace(/^ด\s*\.\s*ช\s*\.\s*/, "ด.ช.")
+    .replace(/^เด็กชาย\s*/, "ด.ช.")
+    .replace(/^ด\s*\.\s*ญ\s*\.\s*/, "ด.ญ.")
+    .replace(/^เด็กหญิง\s*/, "ด.ญ.")
+    .replace(/^น\s*\.\s*ส\s*\.\s*/, "น.ส.")
+    .replace(/^นางสาว\s*/, "น.ส.")
+    .replace(/^นาย\s+/, "นาย")
     .replace(/^(ด\.ช\.|ด\.ญ\.|น\.ส\.)\s+/, "$1")
     .toLowerCase();
 }
@@ -6773,12 +6781,21 @@ document.getElementById("bulkImportBtn")?.addEventListener("click", async () => 
   let importedOk = false;
   await withButtonLoading(btn, `⏳ กำลังนำเข้า ${toImport.length} คน...`, async () => {
     try {
+      const existingPool = (state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || [];
+      const photoByNameKey = new Map();
+      for (const ex of existingPool) {
+        if (ex.schoolId === targetSchoolId && ex.photoData) {
+          const k = normalizeAthleteNameKey(ex.fullName);
+          if (k && !photoByNameKey.has(k)) photoByNameKey.set(k, ex.photoData);
+        }
+      }
       const CHUNK_SIZE = 400;
       for (let i = 0; i < toImport.length; i += CHUNK_SIZE) {
         const batch = writeBatch(db);
         const chunk = toImport.slice(i, i + CHUNK_SIZE);
         for (const it of chunk) {
           const ref = doc(collection(db, "athletes"));
+          const existingPhoto = photoByNameKey.get(normalizeAthleteNameKey(it.fullName)) || "";
           batch.set(ref, {
             schoolId: targetSchoolId,
             sportId: it.sportId,
@@ -6787,6 +6804,7 @@ document.getElementById("bulkImportBtn")?.addEventListener("click", async () => 
             grade: it.grade,
             jerseyNo: it.jerseyNo || "",
             position: it.position || "",
+            ...(existingPhoto ? { photoData: existingPhoto } : {}),
             createdAt: serverTimestamp(),
           });
         }
@@ -7241,10 +7259,14 @@ document.getElementById("editAthleteForm")?.addEventListener("submit", async (e)
   try {
     await updateDoc(doc(db, "athletes", id), payload);
     let syncedCount = 1;
-    if (payload.photoData !== prevPhoto && targetSchoolId && payload.fullName) {
-      const nameKey = normalizeAthleteNameKey(payload.fullName);
+    if (payload.photoData !== prevPhoto && targetSchoolId && (payload.fullName || prevAth?.fullName)) {
+      const nameKeys = new Set(
+        [payload.fullName, prevAth?.fullName]
+          .filter(Boolean)
+          .map((n) => normalizeAthleteNameKey(n))
+      );
       const siblingIds = pool
-        .filter((x) => x.id !== id && x.schoolId === targetSchoolId && normalizeAthleteNameKey(x.fullName) === nameKey)
+        .filter((x) => x.id !== id && x.schoolId === targetSchoolId && nameKeys.has(normalizeAthleteNameKey(x.fullName)))
         .map((x) => x.id);
       if (siblingIds.length) {
         await Promise.all(siblingIds.map((docId) => updateDoc(doc(db, "athletes", docId), { photoData: payload.photoData })));
@@ -13926,33 +13948,238 @@ document.getElementById("shareQrNativeBtn")?.addEventListener("click", async () 
 });
 
 document.getElementById("shareQrPrintBtn")?.addEventListener("click", () => {
-  const url = document.getElementById("shareQrUrlInput")?.value || getCurrentShareUrl();
+  // ป้ายติดสนามชี้ไปหน้าหลักคะแนนสดเสมอ (ไม่ติด ?tab=admin หรือแท็บหลังบ้าน)
+  const posterUrlObj = new URL(window.location.href);
+  posterUrlObj.search = "";
+  posterUrlObj.hash = "";
+  const posterUrl = posterUrlObj.toString();
+  const logoUrl = new URL("./logo-512.png", window.location.href).href;
   const qrSrc =
-    generateQrSvgDataUrl(url, 420, 4) ||
-    `https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=10&data=${encodeURIComponent(url)}`;
-  const tabLabel = TAB_SHARE_LABELS[state.activeTab || "live"] || "รายงานผลคะแนนสด";
-  const win = window.open("", "_blank", "width=700,height=900");
+    generateQrSvgDataUrl(posterUrl, 640, 3) ||
+    `https://api.qrserver.com/v1/create-qr-code/?size=640x640&margin=12&data=${encodeURIComponent(posterUrl)}`;
+  const win = window.open("", "_blank", "width=820,height=1050");
   if (!win) return showToast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Popup", "error");
-  win.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>ป้าย QR Code ติดสนาม</title>
+  win.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>ป้าย QR Code ติดสนาม (A4)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <style>
-      body{font-family:"Sarabun","Prompt",sans-serif;text-align:center;padding:40px 24px;color:#0f172a;}
-      .box{max-width:560px;margin:0 auto;border:6px double #1e3a8a;border-radius:20px;padding:36px 28px;}
-      .logo{width:96px;height:96px;border-radius:50%;object-fit:cover;margin-bottom:12px;}
-      h1{font-size:1.75rem;margin:0 0 6px;color:#1e3a8a;}
-      h2{font-size:1.2rem;margin:0 0 20px;color:#475569;font-weight:600;}
-      .qr{width:320px;height:320px;border:2px solid #cbd5e1;border-radius:16px;padding:12px;margin:0 auto 18px;display:block;}
-      .hint{font-size:1.15rem;font-weight:700;color:#dc2626;margin-bottom:8px;}
-      .url{font-size:0.85rem;color:#64748b;word-break:break-all;}
-      @media print{body{padding:10mm;}}
+      @page { size: A4 portrait; margin: 0; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body {
+        width: 210mm;
+        height: 297mm;
+        font-family: "Prompt", "Sarabun", -apple-system, BlinkMacSystemFont, sans-serif;
+        background: #ffffff;
+        color: #0f172a;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .page {
+        width: 210mm;
+        height: 297mm;
+        padding: 9mm;
+        background: #ffffff;
+        display: flex;
+        align-items: stretch;
+        justify-content: stretch;
+      }
+      .poster {
+        flex: 1;
+        width: 100%;
+        height: 100%;
+        background: #ffffff;
+        border: 1.5mm solid #1e3a8a;
+        border-radius: 7mm;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .header {
+        background: #ffffff;
+        color: #0f172a;
+        text-align: center;
+        padding: 7.5mm 10mm 5.5mm;
+        position: relative;
+        flex-shrink: 0;
+      }
+      .header::after {
+        content: "";
+        position: absolute;
+        left: 12mm; right: 12mm; bottom: 0;
+        height: 1.6mm;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #1e3a8a 0%, #f59e0b 50%, #1e3a8a 100%);
+      }
+      .logo-ring {
+        width: 25mm;
+        height: 25mm;
+        margin: 0 auto 3.5mm;
+        border-radius: 50%;
+        padding: 1.3mm;
+        background: linear-gradient(135deg, #fde047, #f59e0b);
+      }
+      .logo {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        object-fit: cover;
+        background: #ffffff;
+        display: block;
+      }
+      .eyebrow {
+        display: inline-block;
+        font-size: 10.5pt;
+        font-weight: 700;
+        color: #1e3a8a;
+        background: #eff6ff;
+        border: 0.5mm solid #93c5fd;
+        border-radius: 999px;
+        padding: 1mm 5mm;
+        margin-bottom: 3mm;
+      }
+      h1 {
+        font-size: 23pt;
+        font-weight: 800;
+        line-height: 1.24;
+        color: #0f2964;
+        margin-bottom: 2mm;
+      }
+      .subtitle {
+        font-size: 12pt;
+        font-weight: 500;
+        color: #475569;
+      }
+      .center {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 5mm 12mm 4mm;
+        background: #ffffff;
+      }
+      .qr-card {
+        position: relative;
+        background: #ffffff;
+        border: 1.5mm solid #1e3a8a;
+        border-radius: 6.5mm;
+        padding: 4.5mm;
+        margin-bottom: 5mm;
+      }
+      .qr-card::before, .qr-card::after {
+        content: "";
+        position: absolute;
+        width: 11mm;
+        height: 11mm;
+        border: 1.9mm solid #f59e0b;
+        pointer-events: none;
+      }
+      .qr-card::before {
+        top: -1.9mm; left: -1.9mm;
+        border-right: none; border-bottom: none;
+        border-radius: 6.5mm 0 0 0;
+      }
+      .qr-card::after {
+        bottom: -1.9mm; right: -1.9mm;
+        border-left: none; border-top: none;
+        border-radius: 0 0 6.5mm 0;
+      }
+      .qr-img {
+        width: 90mm;
+        height: 90mm;
+        display: block;
+      }
+      .cta-pill {
+        background: #dc2626;
+        color: #ffffff;
+        font-size: 18pt;
+        font-weight: 800;
+        padding: 2.8mm 10mm;
+        border-radius: 999px;
+        margin-bottom: 2.5mm;
+      }
+      .cta-sub {
+        font-size: 11.5pt;
+        font-weight: 500;
+        color: #334155;
+        margin-bottom: 4.5mm;
+      }
+      .features {
+        display: flex;
+        gap: 3.5mm;
+        width: 100%;
+        justify-content: center;
+      }
+      .feat {
+        flex: 1;
+        background: #ffffff;
+        border: 0.5mm solid #cbd5e1;
+        border-radius: 3.5mm;
+        padding: 3mm 2mm;
+        text-align: center;
+      }
+      .feat-icon {
+        font-size: 16pt;
+        line-height: 1.1;
+        margin-bottom: 1mm;
+      }
+      .feat-label {
+        font-size: 10pt;
+        font-weight: 700;
+        color: #1e3a8a;
+        line-height: 1.25;
+      }
+      .footer {
+        flex-shrink: 0;
+        background: #ffffff;
+        color: #0f172a;
+        padding: 4mm 10mm 5mm;
+        text-align: center;
+        border-top: 1.2mm solid #f59e0b;
+      }
+      .date-badge {
+        font-size: 15pt;
+        font-weight: 800;
+        color: #0f2964;
+        margin-bottom: 0.6mm;
+      }
+      .footer-note {
+        font-size: 9.8pt;
+        color: #64748b;
+        font-weight: 400;
+      }
     </style></head><body>
-    <div class="box">
-      <img class="logo" src="./logo.jpg" onerror="this.style.display='none'" />
-      <h1>กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล</h1>
-      <h2>${esc(tabLabel)}</h2>
-      <img class="qr" src="${qrSrc}" onload="setTimeout(()=>window.print(),300)" />
-      <div class="hint">📱 สแกน QR Code เพื่อติดตามผลสด &amp; ตารางแข่งขัน</div>
-      <div class="url">${esc(url)}</div>
-    </div></body></html>`);
+    <div class="page">
+      <div class="poster">
+        <div class="header">
+          <div class="logo-ring">
+            <img class="logo" src="${logoUrl}" alt="โลโก้การแข่งขัน" onerror="this.parentElement.style.display='none'" />
+          </div>
+          <div class="eyebrow">🏆 รายงานผลการแข่งขันสดออนไลน์</div>
+          <h1>กีฬาเครือข่ายการศึกษา<br/>อำเภอภักดีชุมพล</h1>
+          <div class="subtitle">ติดตามคะแนนสด • ตารางแข่งขัน • สรุปเหรียญรางวัล</div>
+        </div>
+        <div class="center">
+          <div class="qr-card">
+            <img class="qr-img" src="${qrSrc}" alt="QR Code" onload="setTimeout(()=>window.print(),350)" />
+          </div>
+          <div class="cta-pill">📱 สแกนเพื่อดูผลสดทันที</div>
+          <div class="cta-sub">เปิดกล้องมือถือ หรือแอป LINE สแกนได้เลย</div>
+          <div class="features">
+            <div class="feat"><div class="feat-icon">⚡</div><div class="feat-label">คะแนนสด<br/>เรียลไทม์</div></div>
+            <div class="feat"><div class="feat-icon">📅</div><div class="feat-label">ตารางแข่งขัน<br/>&amp; สายไขว้</div></div>
+            <div class="feat"><div class="feat-icon">🏅</div><div class="feat-label">สรุปเหรียญ<br/>รวมโรงเรียน</div></div>
+          </div>
+        </div>
+        <div class="footer">
+          <div class="date-badge">🗓️ วันที่ 21 – 25 ธันวาคม 2569</div>
+          <div class="footer-note">SportScore Pro • ระบบรายงานผลการแข่งขันกีฬาออนไลน์</div>
+        </div>
+      </div>
+    </div>
+    </body></html>`);
   win.document.close();
 });
 
@@ -17607,7 +17834,7 @@ window.openAddMoreSportsModal = (athleteId) => {
   }
   const pool = (isAdmin ? state.allAthletes : state.ownAthletes || []).length
     ? (isAdmin ? state.allAthletes : state.ownAthletes)
-    : (state.allAthletes || state.ownAthletes || []);
+    : ((state.allAthletes?.length ? state.allAthletes : state.ownAthletes) || []);
   const a = pool.find((x) => x.id === athleteId)
     || (state.ownAthletes || []).find((x) => x.id === athleteId)
     || (state.allAthletes || []).find((x) => x.id === athleteId);
