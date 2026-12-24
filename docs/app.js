@@ -1930,13 +1930,62 @@ function renderLiveTab() {
     .join("");
 }
 
-function computeMedalTallyRows() {
+function computeMedalBreakdownData() {
   const counts = {};
+  const bySportMap = new Map();
   const ensure = (id, name) => {
     if (!id) return null;
-    if (!counts[id]) counts[id] = { id, name: name || "ไม่ระบุ", gold: 0, silver: 0, bronze: 0 };
+    if (!counts[id]) {
+      const sc = getSchool(id);
+      counts[id] = {
+        id,
+        name: name || sc?.shortName || sc?.name || "ไม่ระบุ",
+        fullName: sc?.name || name || "ไม่ระบุ",
+        gold: 0,
+        silver: 0,
+        bronze: 0,
+        items: [],
+      };
+    }
     return counts[id];
   };
+  const ensureSportEntry = (sportId) => {
+    if (!sportId) return null;
+    if (!bySportMap.has(sportId)) {
+      const sp = getSport(sportId);
+      bySportMap.set(sportId, {
+        sportId,
+        sport: sp,
+        gold: [],
+        silver: [],
+        bronze: [],
+      });
+    }
+    return bySportMap.get(sportId);
+  };
+  const addAward = (schoolId, medalType, m, extra = {}) => {
+    if (!schoolId) return;
+    const scObj = getSchool(schoolId);
+    const sc = ensure(schoolId, scObj?.shortName || scObj?.name);
+    const sp = getSport(m.sportId);
+    const spEntry = ensureSportEntry(m.sportId);
+    if (!sc || !spEntry) return;
+    sc[medalType] += 1;
+    const item = {
+      medal: medalType,
+      sportId: m.sportId,
+      sportName: sp?.name || "-",
+      sportCategory: sp?.category || "",
+      sportIcon: sp?.icon || "🏅",
+      schoolId,
+      schoolName: sc.name,
+      athleteName: extra.athleteName || "",
+      shared: Boolean(extra.shared),
+    };
+    sc.items.push(item);
+    spEntry[medalType].push(item);
+  };
+
   state.schools.forEach((s) => ensure(s.id, s.shortName || s.name));
 
   // Track which team sports have an explicit 3rd-place match; sports without one award shared bronze to both SF losers
@@ -1953,11 +2002,10 @@ function computeMedalTallyRows() {
       if (stage.includes("ชิงชนะเลิศ")) {
         (m.lanes || []).forEach((l) => {
           if ((l.dqStatus || "OK") !== "OK" || !l.schoolId) return;
-          const sc = ensure(l.schoolId, getSchool(l.schoolId)?.shortName);
-          if (!sc) return;
-          if (l.rank === 1) sc.gold += 1;
-          else if (l.rank === 2) sc.silver += 1;
-          else if (l.rank === 3) sc.bronze += 1;
+          const athName = (l.athleteName || "").trim();
+          if (l.rank === 1) addAward(l.schoolId, "gold", m, { athleteName: athName });
+          else if (l.rank === 2) addAward(l.schoolId, "silver", m, { athleteName: athName });
+          else if (l.rank === 3) addAward(l.schoolId, "bronze", m, { athleteName: athName });
         });
       }
       return;
@@ -1966,36 +2014,183 @@ function computeMedalTallyRows() {
       if (m.winnerSchoolId) {
         const winId = m.winnerSchoolId;
         const loseId = winId === m.schoolAId ? m.schoolBId : m.schoolAId;
-        const w = ensure(winId, getSchool(winId)?.shortName);
-        if (w) w.gold += 1;
-        const l = ensure(loseId, getSchool(loseId)?.shortName);
-        if (l) l.silver += 1;
+        addAward(winId, "gold", m);
+        addAward(loseId, "silver", m);
       }
     } else if (stage.includes("อันดับ 3") || stage.includes("ที่ 3")) {
       if (m.winnerSchoolId) {
-        const winId = m.winnerSchoolId;
-        const w = ensure(winId, getSchool(winId)?.shortName);
-        if (w) w.bronze += 1;
+        addAward(m.winnerSchoolId, "bronze", m, { shared: false });
       }
     } else if ((stage.includes("รองชนะเลิศ") || stage.includes("4 ทีม")) && !sportsWithThirdMatch.has(m.sportId)) {
       if (m.winnerSchoolId) {
         const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
-        const l = ensure(loseId, getSchool(loseId)?.shortName);
-        if (l) l.bronze += 1;
+        addAward(loseId, "bronze", m, { shared: true });
       }
     }
   });
 
-  return Object.values(counts)
+  const medalWeight = { gold: 1, silver: 2, bronze: 3 };
+  const rows = Object.values(counts)
     .filter((r) => r.gold + r.silver + r.bronze > 0)
     .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze)
-    .map((r, idx) => ({ ...r, rank: idx + 1 }));
+    .map((r, idx) => {
+      r.items.sort(
+        (a, b) =>
+          (medalWeight[a.medal] || 9) - (medalWeight[b.medal] || 9) ||
+          a.sportName.localeCompare(b.sportName, "th") ||
+          a.sportCategory.localeCompare(b.sportCategory, "th", { numeric: true })
+      );
+      return { ...r, rank: idx + 1 };
+    });
+
+  const orderedSports = sortSportsList(state.sports || []);
+  const sportOrderIdx = new Map(orderedSports.map((s, i) => [s.id, i]));
+  const bySport = [...bySportMap.values()]
+    .filter((e) => e.gold.length + e.silver.length + e.bronze.length > 0)
+    .sort((a, b) => {
+      const ia = sportOrderIdx.has(a.sportId) ? sportOrderIdx.get(a.sportId) : 9999;
+      const ib = sportOrderIdx.has(b.sportId) ? sportOrderIdx.get(b.sportId) : 9999;
+      return ia - ib || (a.sport?.name || "").localeCompare(b.sport?.name || "", "th");
+    });
+
+  return { rows, bySport };
 }
+
+function computeMedalTallyRows() {
+  return computeMedalBreakdownData().rows;
+}
+
+let activeMedalSubTab = "schools";
+let activeSchoolMedalModalId = "";
+
+function renderMedalBySportTable(bySport) {
+  const tbody = document.getElementById("medalBySportBody");
+  if (!tbody) return;
+  const typeSel = document.getElementById("medalSportTypeFilter");
+  if (typeSel) {
+    const prev = typeSel.value || "ALL";
+    const uniqueNames = [];
+    const seen = new Set();
+    bySport.forEach((e) => {
+      const nm = e.sport?.name || "";
+      if (nm && !seen.has(nm)) {
+        seen.add(nm);
+        uniqueNames.push({ name: nm, icon: e.sport?.icon || "🏅" });
+      }
+    });
+    typeSel.innerHTML =
+      `<option value="ALL">🏅 ทุกชนิดกีฬา (${uniqueNames.length})</option>` +
+      uniqueNames.map((u) => `<option value="${esc(u.name)}">${esc(u.icon)} ${esc(u.name)}</option>`).join("");
+    typeSel.value = [...typeSel.options].some((o) => o.value === prev) ? prev : "ALL";
+  }
+
+  const filterName = typeSel?.value || "ALL";
+  const q = (document.getElementById("medalSportSearchInput")?.value || "").trim().toLowerCase();
+  const filtered = bySport.filter((e) => {
+    if (filterName !== "ALL" && (e.sport?.name || "") !== filterName) return false;
+    if (!q) return true;
+    const hay = [
+      e.sport?.name || "",
+      e.sport?.category || "",
+      ...e.gold.map((x) => `${x.schoolName} ${x.athleteName}`),
+      ...e.silver.map((x) => `${x.schoolName} ${x.athleteName}`),
+      ...e.bronze.map((x) => `${x.schoolName} ${x.athleteName}`),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(q);
+  });
+
+  const renderWinnerPills = (list, pillCls) => {
+    if (!list.length) return `<span class="muted">-</span>`;
+    return `<div class="medal-sport-winners">${list
+      .map(
+        (x) =>
+          `<button type="button" class="medal-winner-pill ${pillCls}" onclick="openSchoolMedalDetail('${esc(x.schoolId)}')" title="ดูสรุปเหรียญทั้งหมดของ ${esc(x.schoolName)}">${esc(x.schoolName)}${x.athleteName ? `<small class="medal-winner-ath"> (${esc(x.athleteName)})</small>` : ""}</button>`
+      )
+      .join("")}</div>`;
+  };
+
+  tbody.innerHTML = filtered.length
+    ? filtered
+        .map(
+          (e) => `
+      <tr>
+        <td data-label="ชนิดกีฬา / รุ่น">
+          <div class="medal-sport-cell">
+            <strong>${esc(e.sport?.icon || "🏅")} ${esc(e.sport?.name || "-")}</strong>
+            ${e.sport?.category ? `<div class="muted" style="font-size:0.76rem;">${esc(e.sport.category)}</div>` : ""}
+          </div>
+        </td>
+        <td data-label="🥇 ชนะเลิศ">${renderWinnerPills(e.gold, "pill-g")}</td>
+        <td data-label="🥈 รองฯ อันดับ 1">${renderWinnerPills(e.silver, "pill-s")}</td>
+        <td data-label="🥉 รองฯ อันดับ 2">${renderWinnerPills(e.bronze, "pill-b")}</td>
+      </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="4" class="empty-state">${q || filterName !== "ALL" ? "ไม่พบรายการกีฬาที่ตรงกับคำค้นหา" : "ยังไม่มีผลการแข่งขันรอบชิงชนะเลิศ / รอบรองชนะเลิศ"}</td></tr>`;
+}
+
+window.openSchoolMedalDetail = (schoolId) => {
+  if (!schoolId) return;
+  const { rows } = computeMedalBreakdownData();
+  const row = rows.find((r) => r.id === schoolId);
+  if (!row) return;
+  activeSchoolMedalModalId = schoolId;
+
+  const sc = getSchool(schoolId);
+  const total = row.gold + row.silver + row.bronze;
+  const avatarWrap = document.getElementById("schoolMedalAvatarWrap");
+  if (avatarWrap) avatarWrap.innerHTML = schoolAvatarHtml(sc, row.name);
+  const titleEl = document.getElementById("schoolMedalModalName");
+  if (titleEl) titleEl.textContent = row.fullName || row.name;
+  const subEl = document.getElementById("schoolMedalModalSub");
+  if (subEl) subEl.textContent = `${row.rank === 1 ? "👑 " : ""}อันดับ #${row.rank} ของเครือข่ายฯ • รวม ${total} เหรียญรางวัล`;
+
+  const statsEl = document.getElementById("schoolMedalStatsGrid");
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <div class="medal-mstat ms-g"><div class="ms-lbl">🥇 ชนะเลิศ</div><div class="ms-val">${row.gold}</div></div>
+      <div class="medal-mstat ms-s"><div class="ms-lbl">🥈 รองฯ 1</div><div class="ms-val">${row.silver}</div></div>
+      <div class="medal-mstat ms-b"><div class="ms-lbl">🥉 รองฯ 2</div><div class="ms-val">${row.bronze}</div></div>
+      <div class="medal-mstat ms-t"><div class="ms-lbl">🏅 รวม</div><div class="ms-val">${total}</div></div>`;
+  }
+
+  const awardMeta = {
+    gold: { text: "🥇 ชนะเลิศ", cls: "pill-g" },
+    silver: { text: "🥈 รองฯ อันดับ 1", cls: "pill-s" },
+    bronze: { text: "🥉 รองฯ อันดับ 2", cls: "pill-b" },
+  };
+  const listEl = document.getElementById("schoolMedalItemsList");
+  if (listEl) {
+    listEl.innerHTML = row.items.length
+      ? row.items
+          .map((it) => {
+            const meta = awardMeta[it.medal] || awardMeta.bronze;
+            const badgeText = it.medal === "bronze" && it.shared ? "🥉 รองฯ อันดับ 2 ร่วม" : meta.text;
+            return `
+          <div class="medal-modal-item">
+            <div class="medal-modal-item-sport">
+              <span class="medal-modal-icon">${esc(it.sportIcon)}</span>
+              <div>
+                <strong>${esc(it.sportName)}</strong>${it.sportCategory ? ` <span class="muted">(${esc(it.sportCategory)})</span>` : ""}
+                ${it.athleteName ? `<div class="muted" style="font-size:0.76rem;">นักกีฬา: ${esc(it.athleteName)}</div>` : ""}
+              </div>
+            </div>
+            <span class="medal-award-tag ${meta.cls}">${badgeText}</span>
+          </div>`;
+          })
+          .join("")
+      : `<div class="empty-state">ยังไม่มีรายการเหรียญรางวัล</div>`;
+  }
+
+  document.getElementById("schoolMedalDetailModal")?.classList.remove("hidden");
+};
 
 function renderMedalTally() {
   const tbody = document.getElementById("medalTallyBody");
   if (!tbody) return;
-  const rows = computeMedalTallyRows();
+  const { rows, bySport } = computeMedalBreakdownData();
 
   const podiumEl = document.getElementById("medalPodiumGrid");
   if (podiumEl) {
@@ -2005,7 +2200,7 @@ function renderMedalTally() {
       ? top3
           .map(
             (r, idx) => `
-        <div class="medal-podium-card rank-${idx + 1}">
+        <div class="medal-podium-card rank-${idx + 1} is-clickable" onclick="openSchoolMedalDetail('${esc(r.id)}')" role="button" tabindex="0" title="คลิกเพื่อดูรายละเอียดชนิดกีฬาที่ได้เหรียญ">
           <div class="medal-podium-rank">${rankLabels[idx] || `#${r.rank}`}</div>
           <div class="medal-podium-school">${schoolAvatarHtml(getSchool(r.id), r.name)}<span>${esc(r.name)}</span></div>
           <div class="medal-podium-counts">
@@ -2014,6 +2209,7 @@ function renderMedalTally() {
             <span style="color:#c2410c;">🥉 ${r.bronze}</span>
             <span class="medal-podium-total">รวม ${r.gold + r.silver + r.bronze}</span>
           </div>
+          <div class="medal-podium-hint">ดูรายการกีฬาที่ได้รับ ›</div>
         </div>`
           )
           .join("")
@@ -2021,7 +2217,7 @@ function renderMedalTally() {
   }
 
   const q = (document.getElementById("medalSearchInput")?.value || "").trim().toLowerCase();
-  const displayRows = q ? rows.filter((r) => (r.name || "").toLowerCase().includes(q)) : rows;
+  const displayRows = q ? rows.filter((r) => (r.name || "").toLowerCase().includes(q) || (r.fullName || "").toLowerCase().includes(q)) : rows;
   const maxMedals = Math.max(1, ...rows.map((r) => r.gold + r.silver + r.bronze));
 
   tbody.innerHTML = displayRows.length
@@ -2032,13 +2228,16 @@ function renderMedalTally() {
           const pctS = Math.round((r.silver / maxMedals) * 100);
           const pctB = Math.round((r.bronze / maxMedals) * 100);
           return `
-      <tr>
+      <tr class="medal-row-clickable" onclick="openSchoolMedalDetail('${esc(r.id)}')" title="แตะเพื่อดูรายการกีฬาที่ได้เหรียญของ ${esc(r.name)}">
         <td style="text-align:center;"><strong>#${r.rank}</strong></td>
         <td>
           <div style="display:flex;align-items:center;gap:9px;">
             ${schoolAvatarHtml(getSchool(r.id), r.name)}
             <div style="min-width:0;flex:1;">
-              <strong>${esc(r.name)}</strong>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong>${esc(r.name)}</strong>
+                <span class="medal-row-cue">ดูรายการ ›</span>
+              </div>
               <div class="medal-share-bar" aria-hidden="true">
                 <span class="medal-share-g" style="width:${pctG}%;"></span>
                 <span class="medal-share-s" style="width:${pctS}%;"></span>
@@ -2056,6 +2255,13 @@ function renderMedalTally() {
         .join("")
     : `<tr><td colspan="6" class="empty-state">${q ? "ไม่พบโรงเรียนที่ค้นหา" : "ยังไม่มีผลการแข่งขันรอบชิงชนะเลิศ / ชิงอันดับ 3"}</td></tr>`;
 
+  renderMedalBySportTable(bySport);
+
+  const modalEl = document.getElementById("schoolMedalDetailModal");
+  if (activeSchoolMedalModalId && modalEl && !modalEl.classList.contains("hidden")) {
+    window.openSchoolMedalDetail(activeSchoolMedalModalId);
+  }
+
   const sumSubEl = document.getElementById("liveMedalSummarySub");
   const sumBadgeEl = document.getElementById("liveMedalSummaryBadge");
   if (sumSubEl) {
@@ -2070,6 +2276,78 @@ function renderMedalTally() {
     }
   }
 }
+
+document.getElementById("medalSubTabs")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".pill-btn");
+  if (!btn) return;
+  activeMedalSubTab = btn.dataset.medaltab || "schools";
+  document.querySelectorAll("#medalSubTabs .pill-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  document.getElementById("medalTallyCard")?.classList.toggle("hidden", activeMedalSubTab !== "schools");
+  document.getElementById("medalBySportCard")?.classList.toggle("hidden", activeMedalSubTab !== "sports");
+});
+
+document.getElementById("medalSportTypeFilter")?.addEventListener("change", () => {
+  renderMedalBySportTable(computeMedalBreakdownData().bySport);
+});
+
+const debouncedMedalSportSearch = debounce(() => {
+  renderMedalBySportTable(computeMedalBreakdownData().bySport);
+}, 180);
+document.getElementById("medalSportSearchInput")?.addEventListener("input", debouncedMedalSportSearch);
+
+["schoolMedalCloseBtn", "schoolMedalCloseFooterBtn"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    document.getElementById("schoolMedalDetailModal")?.classList.add("hidden");
+    activeSchoolMedalModalId = "";
+  });
+});
+document.getElementById("schoolMedalDetailModal")?.addEventListener("click", (e) => {
+  if (e.target.id === "schoolMedalDetailModal") {
+    e.currentTarget.classList.add("hidden");
+    activeSchoolMedalModalId = "";
+  }
+});
+document.getElementById("schoolMedalCopyLineBtn")?.addEventListener("click", async () => {
+  if (!activeSchoolMedalModalId) return;
+  const { rows } = computeMedalBreakdownData();
+  const row = rows.find((r) => r.id === activeSchoolMedalModalId);
+  if (!row) return;
+  const total = row.gold + row.silver + row.bronze;
+  const lines = [
+    `🏆 สรุปเหรียญรางวัล ${row.fullName || row.name}`,
+    `กีฬาเครือข่ายการศึกษาอำเภอภักดีชุมพล 2569`,
+    `อันดับ #${row.rank} • 🥇 ทอง ${row.gold} | 🥈 เงิน ${row.silver} | 🥉 ทองแดง ${row.bronze} (รวม ${total} เหรียญ)`,
+  ];
+  const groups = [
+    { key: "gold", title: "🥇 รางวัลชนะเลิศ (เหรียญทอง)" },
+    { key: "silver", title: "🥈 รองชนะเลิศ อันดับ 1 (เหรียญเงิน)" },
+    { key: "bronze", title: "🥉 รองชนะเลิศ อันดับ 2 (เหรียญทองแดง)" },
+  ];
+  groups.forEach((g) => {
+    const list = row.items.filter((x) => x.medal === g.key);
+    if (!list.length) return;
+    lines.push("", `${g.title} (${list.length})`);
+    list.forEach((it) => {
+      const cat = it.sportCategory ? ` (${it.sportCategory})` : "";
+      const ath = it.athleteName ? ` - ${it.athleteName}` : "";
+      const shared = it.medal === "bronze" && it.shared ? " [ที่ 3 ร่วม]" : "";
+      lines.push(`• ${it.sportName}${cat}${ath}${shared}`);
+    });
+  });
+  const text = lines.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast("📋 คัดลอกสรุปเหรียญรางวัลเรียบร้อย! นำไปวางส่งใน LINE ได้เลย", "success");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    showToast("📋 คัดลอกสรุปเหรียญรางวัลเรียบร้อย!", "success");
+  }
+});
 
 const debouncedMedalSearch = debounce(renderMedalTally, 180);
 const debouncedLiveSearch = debounce(() => {
@@ -17982,6 +18260,7 @@ initGlobalModalA11y([
   "batchPhotoMatchModal",
   "athPhotoLightboxModal",
   "addMoreSportsModal",
+  "schoolMedalDetailModal",
 ]);
 initGlobalErrorBoundary((msg) => showToast(msg, "error"));
 registerPwaServiceWorker();

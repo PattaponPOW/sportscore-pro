@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261221d" />
+  <link rel="stylesheet" href="./styles.css?v=20261224a" />
 </head>
 
 <body>
@@ -240,9 +240,17 @@
 
       <div id="medalPodiumGrid" class="medal-podium-grid"></div>
 
-      <div class="card" id="medalTallyCard" style="margin-top: 14px;">
+      <div class="pill-tabs segmented-track" id="medalSubTabs" style="margin-top:14px;">
+        <button type="button" class="pill-btn active" data-medaltab="schools">🏫 สรุปเหรียญรวมโรงเรียน</button>
+        <button type="button" class="pill-btn" data-medaltab="sports">🏆 ทำเนียบผู้ชนะแยกตามชนิดกีฬา</button>
+      </div>
+
+      <div class="card" id="medalTallyCard" style="margin-top: 12px;">
         <div class="card-header" style="flex-wrap:wrap;gap:8px;">
-          <h3>ตารางอันดับเหรียญรางวัลทุกโรงเรียน</h3>
+          <div>
+            <h3>ตารางอันดับเหรียญรางวัลทุกโรงเรียน</h3>
+            <p class="muted" style="font-size:0.78rem;margin-top:2px;">👆 แตะที่แถวชื่อโรงเรียนเพื่อดูรายละเอียดชนิดกีฬาที่ได้เหรียญ &amp; คัดลอกส่ง LINE</p>
+          </div>
           <input type="search" id="medalSearchInput" class="text-input medal-search-input" placeholder="ค้นหาชื่อโรงเรียน..." aria-label="ค้นหาชื่อโรงเรียนในตารางเหรียญ" />
         </div>
         <div class="table-wrap">
@@ -258,6 +266,34 @@
               </tr>
             </thead>
             <tbody id="medalTallyBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card hidden" id="medalBySportCard" style="margin-top: 12px;">
+        <div class="card-header" style="flex-wrap:wrap;gap:8px;">
+          <div>
+            <h3>🏆 ทำเนียบผู้ชนะแยกตามชนิดกีฬา</h3>
+            <p class="muted" style="font-size:0.78rem;margin-top:2px;">แสดงเฉพาะรุ่นกีฬาที่มีผลการแข่งขันรอบชิงชนะเลิศ / รอบรองฯ แล้ว (แตะชื่อโรงเรียนเพื่อดูผลงานรวมได้)</p>
+          </div>
+          <div class="medal-sport-filters">
+            <select id="medalSportTypeFilter" class="select-input" aria-label="กรองตามชนิดกีฬา">
+              <option value="ALL">🏅 ทุกชนิดกีฬา</option>
+            </select>
+            <input type="search" id="medalSportSearchInput" class="text-input medal-search-input" placeholder="ค้นหากีฬา / โรงเรียน..." aria-label="ค้นหากีฬาหรือโรงเรียนในทำเนียบแชมป์" />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table medal-by-sport-table">
+            <thead>
+              <tr>
+                <th style="min-width:190px;">ชนิดกีฬา / รุ่น</th>
+                <th>🥇 ชนะเลิศ</th>
+                <th>🥈 รองชนะเลิศ อันดับ 1</th>
+                <th>🥉 รองชนะเลิศ อันดับ 2</th>
+              </tr>
+            </thead>
+            <tbody id="medalBySportBody"></tbody>
           </table>
         </div>
       </div>
@@ -2292,6 +2328,29 @@
     </div>
   </div>
 
+  <div id="schoolMedalDetailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="รายละเอียดเหรียญรางวัลประจำโรงเรียน">
+    <div class="card modal-dialog medal-detail-dialog">
+      <div class="medal-modal-hero">
+        <div class="medal-modal-hero-left">
+          <div id="schoolMedalAvatarWrap"></div>
+          <div style="min-width:0;">
+            <h3 id="schoolMedalModalName" class="medal-modal-title">โรงเรียน</h3>
+            <div id="schoolMedalModalSub" class="medal-modal-sub">สรุปเหรียญรางวัลแยกตามชนิดกีฬา</div>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn medal-modal-close" id="schoolMedalCloseBtn" aria-label="ปิด">✕</button>
+      </div>
+      <div class="medal-modal-body">
+        <div id="schoolMedalStatsGrid" class="medal-modal-stats"></div>
+        <div id="schoolMedalItemsList" class="medal-modal-list"></div>
+      </div>
+      <div class="medal-modal-footer">
+        <button type="button" class="btn btn-success btn-sm" id="schoolMedalCopyLineBtn">📋 คัดลอกสรุปส่ง LINE</button>
+        <button type="button" class="btn btn-outline btn-sm" id="schoolMedalCloseFooterBtn">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
   <div id="shareQrModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="แชร์ลิงก์และ QR Code">
     <div class="card modal-dialog modal-sm" style="text-align:center;">
       <div class="modal-header">
@@ -2940,7 +2999,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261221d"></script>
+  <script type="module" src="./app.js?v=20261224a"></script>
 </body>
 
 </html>

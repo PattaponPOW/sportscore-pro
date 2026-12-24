@@ -6760,6 +6760,295 @@ body.tv-mode-active {
   flex-shrink: 0;
 }
 
+/* ==================== MEDAL BY-SPORT & SCHOOL DETAIL MODAL ==================== */
+.medal-podium-card.is-clickable {
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+.medal-podium-card.is-clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+.medal-podium-hint {
+  margin-top: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+.medal-row-clickable {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.medal-row-clickable:hover {
+  background: var(--primary-soft);
+}
+.medal-row-cue {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.medal-sport-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.medal-sport-filters .select-input {
+  min-width: 170px;
+}
+.medal-sport-winners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.medal-winner-pill {
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.25;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+.medal-winner-pill:hover {
+  filter: brightness(0.96);
+  transform: translateY(-1px);
+}
+.medal-winner-ath {
+  font-weight: 500;
+  opacity: 0.85;
+}
+.medal-winner-pill.pill-g,
+.medal-award-tag.pill-g {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+.medal-winner-pill.pill-s,
+.medal-award-tag.pill-s {
+  background: #f1f5f9;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+.medal-winner-pill.pill-b,
+.medal-award-tag.pill-b {
+  background: #ffedd5;
+  color: #9a3412;
+  border-color: #fdba74;
+}
+.medal-detail-dialog {
+  max-width: 600px;
+  width: 94vw;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+}
+.medal-modal-hero {
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
+  color: #ffffff;
+  padding: 15px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.medal-modal-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.medal-modal-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+  line-height: 1.25;
+}
+.medal-modal-sub {
+  font-size: 0.78rem;
+  color: #dbeafe;
+  margin-top: 2px;
+}
+.medal-modal-close {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  flex-shrink: 0;
+}
+.medal-modal-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+.medal-modal-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.medal-mstat {
+  text-align: center;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.medal-mstat .ms-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.medal-mstat .ms-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+.medal-mstat.ms-g { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.medal-mstat.ms-s { background: #f8fafc; color: #475569; border-color: #cbd5e1; }
+.medal-mstat.ms-b { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.medal-mstat.ms-t { background: #eff6ff; color: #1e40af; border-color: #bfdbfe; }
+.medal-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.medal-modal-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle, #f8fafc);
+  font-size: 0.84rem;
+}
+.medal-modal-item-sport {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.medal-modal-icon {
+  font-size: 1.05rem;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+.medal-award-tag {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.medal-modal-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* Dark theme overrides for Medal pills & stats */
+:root[data-theme="dark"] .medal-winner-pill.pill-g,
+:root[data-theme="dark"] .medal-award-tag.pill-g,
+:root[data-theme="dark"] .medal-mstat.ms-g {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+:root[data-theme="dark"] .medal-winner-pill.pill-s,
+:root[data-theme="dark"] .medal-award-tag.pill-s,
+:root[data-theme="dark"] .medal-mstat.ms-s {
+  background: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+:root[data-theme="dark"] .medal-winner-pill.pill-b,
+:root[data-theme="dark"] .medal-award-tag.pill-b,
+:root[data-theme="dark"] .medal-mstat.ms-b {
+  background: rgba(234, 88, 12, 0.2);
+  color: #fed7aa;
+  border-color: rgba(251, 146, 60, 0.35);
+}
+:root[data-theme="dark"] .medal-mstat.ms-t {
+  background: rgba(59, 130, 246, 0.2);
+  color: #bfdbfe;
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+@media (max-width: 767px) {
+  .medal-sport-filters {
+    width: 100%;
+  }
+  .medal-sport-filters .select-input,
+  .medal-sport-filters .medal-search-input {
+    width: 100%;
+    min-width: 0;
+  }
+  .medal-by-sport-table thead {
+    display: none;
+  }
+  .medal-by-sport-table tr {
+    display: block;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 10px;
+    padding: 8px 10px;
+    background: var(--surface);
+  }
+  .medal-by-sport-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px dashed var(--border-subtle);
+    padding: 6px 2px;
+  }
+  .medal-by-sport-table td:last-child {
+    border-bottom: none;
+  }
+  .medal-by-sport-table td::before {
+    content: attr(data-label);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .medal-by-sport-table td[data-label="ชนิดกีฬา / รุ่น"] {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .medal-by-sport-table td[data-label="ชนิดกีฬา / รุ่น"]::before {
+    display: none;
+  }
+  .medal-modal-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .medal-modal-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .medal-modal-footer .btn {
+    flex: 1;
+  }
+}
+
 /* ==================== REDUCED MOTION ACCESSIBILITY ==================== */
 @media (prefers-reduced-motion: reduce) {
   *,
