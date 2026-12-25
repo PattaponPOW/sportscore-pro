@@ -9280,7 +9280,7 @@ function formatOfficialPhakdiSportLine(rawSportText, spPrefix = "การแข
 
 function getSchoolCoachAwardForSport(schoolId, sportId) {
   const raw = getSchoolAwardForSport(schoolId, sportId);
-  if (!raw || raw.includes("เข้าร่วม")) return "👨‍🏫 ปฏิบัติหน้าที่ครูผู้ฝึกสอน";
+  if (!raw || raw.includes("เข้าร่วม")) return "👨‍🏫 ครูผู้ฝึกสอน";
   return raw;
 }
 
@@ -9397,7 +9397,7 @@ function syncCoachCertPreviewFromInputs() {
   const nameVal = (document.getElementById("certCoachCustomName")?.value || "").trim();
   const sportId = document.getElementById("certCoachCustomSport")?.value || "";
   const sp = sportId ? getSport(sportId) : null;
-  const award = activeSchoolId && sportId ? getSchoolCoachAwardForSport(activeSchoolId, sportId) : "👨‍🏫 ปฏิบัติหน้าที่ครูผู้ฝึกสอน";
+  const award = activeSchoolId && sportId ? getSchoolCoachAwardForSport(activeSchoolId, sportId) : "👨‍🏫 ครูผู้ฝึกสอน";
   const awInp = document.getElementById("certCoachCustomAward");
   if (awInp) awInp.value = award;
   state.certPreviewData = {
