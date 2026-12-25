@@ -9460,12 +9460,12 @@ function populateCertOptions() {
     document.getElementById("certRefSelfName").value = refObj.name;
     document.getElementById("certRefSelfRole").value = "คณะกรรมการตัดสินการแข่งขัน";
     document.getElementById("certRefSelfSport").value = info.sportText;
-    document.getElementById("certRefSelfAward").value = "🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน";
+    document.getElementById("certRefSelfAward").value = "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน";
     state.certPreviewData = {
       recipient: refObj.name,
       school: "คณะกรรมการตัดสินการแข่งขัน",
-      award: "🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน",
-      sport: info.sportText,
+      award: "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน",
+      sport: "",
     };
     updateCertPreview(false);
     return;
@@ -9745,12 +9745,13 @@ function buildCertBatchItemHtml(cfg, { recipient, school, award, sportText }) {
   const sgTitle = cfg.signer_title || "";
   const sigHtml = buildCertSignatureHtml(cfg);
   const displayAward = mode === "OFFICIAL_PHAKDI" ? formatOfficialPhakdiAward(award) : award;
-  const sportLine =
-    mode === "OFFICIAL_PHAKDI"
+  const sportLine = sportText
+    ? mode === "OFFICIAL_PHAKDI"
       ? formatOfficialPhakdiSportLine(sportText, spPrefix)
       : spPrefix
       ? `${spPrefix} ${sportText}`
-      : sportText;
+      : sportText
+    : "";
   const dateLine = dt ? (dtPrefix ? `${dtPrefix} ${dt}` : dt) : "";
   return `
     <div class="certificate-sheet ${modeClass} ${singleLineClass}" style="${styleAttr}">
@@ -9830,8 +9831,8 @@ window.selectRefForCert = (refId) => {
   state.certPreviewData = {
     recipient: r.name,
     school: "คณะกรรมการตัดสินการแข่งขัน",
-    award: "🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน",
-    sport: info.sportText,
+    award: "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน",
+    sport: "",
   };
   updateCertPreview(false);
 };
@@ -9852,8 +9853,8 @@ document.getElementById("certAdminRefBatchPrintBtn")?.addEventListener("click", 
       return buildCertBatchItemHtml(cfg, {
         recipient: r.name,
         school: "คณะกรรมการตัดสินการแข่งขัน",
-        award: "🎖️ ปฏิบัติหน้าที่คณะกรรมการตัดสิน",
-        sportText: info.sportText,
+        award: "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน",
+        sportText: "",
       });
     })
     .join("");
@@ -9921,7 +9922,7 @@ function updateCertPreview(isSample = !["school", "referee", "admin"].includes(s
       : spPrefix
       ? `${spPrefix} ${sp}`
       : sp
-    : "-";
+    : "";
 }
 
 ["certSportSelect", "certAward"].forEach((id) => {
