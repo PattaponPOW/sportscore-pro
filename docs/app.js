@@ -9745,6 +9745,7 @@ function buildCertBatchItemHtml(cfg, { recipient, school, award, sportText }) {
   const sgTitle = cfg.signer_title || "";
   const sigHtml = buildCertSignatureHtml(cfg);
   const displayAward = mode === "OFFICIAL_PHAKDI" ? formatOfficialPhakdiAward(award) : award;
+  const awardShortClass = mode === "OFFICIAL_PHAKDI" && (displayAward === "กรรมการผู้ตัดสิน" || displayAward === "ครูผู้ฝึกสอน") ? "is-award-short" : "";
   const sportLine = sportText
     ? mode === "OFFICIAL_PHAKDI"
       ? formatOfficialPhakdiSportLine(sportText, spPrefix)
@@ -9759,7 +9760,7 @@ function buildCertBatchItemHtml(cfg, { recipient, school, award, sportText }) {
         ${hideHeader ? "" : `<div class="cert-emblem">🏆</div>${titleTxt ? `<div class="cert-title">${esc(titleTxt)}</div>` : ""}${subTxt ? `<div class="cert-subtitle">${esc(subTxt)}</div>` : ""}`}
         <div class="cert-recipient">${esc(recipient)}</div>
         <div class="cert-school">${esc(school)}</div>
-        <div class="cert-award-box">${esc(displayAward)}</div>
+        <div class="cert-award-box ${awardShortClass}">${esc(displayAward)}</div>
         <div class="cert-detail cert-sport-line">${esc(sportLine)}</div>
         ${ev ? `<div class="cert-detail cert-event-line">${esc(ev)}</div>` : ""}
         <div class="cert-date">${esc(dateLine)}</div>
@@ -9899,7 +9900,9 @@ function updateCertPreview(isSample = !["school", "referee", "admin"].includes(s
   if (isSample) {
     document.getElementById("prevCertRecipient").textContent = "เด็กชายพัฒนา สามัคคี";
     document.getElementById("prevCertSchool").textContent = "โรงเรียนตัวอย่าง";
-    document.getElementById("prevCertAward").textContent = isOfficial ? "ได้รับรางวัลชนะเลิศ" : "รางวัลชนะเลิศ (ที่ 1)";
+    const sampleAwardEl = document.getElementById("prevCertAward");
+    sampleAwardEl.textContent = isOfficial ? "ได้รับรางวัลชนะเลิศ" : "รางวัลชนะเลิศ (ที่ 1)";
+    sampleAwardEl.classList.remove("is-award-short");
     document.getElementById("prevCertSport").textContent = isOfficial
       ? formatOfficialPhakdiSportLine("ฟุตบอล 7 คน (ช่วงชั้นที่ 3 ชาย)", spPrefix)
       : spPrefix
@@ -9915,7 +9918,10 @@ function updateCertPreview(isSample = !["school", "referee", "admin"].includes(s
 
   document.getElementById("prevCertRecipient").textContent = rec || "-";
   document.getElementById("prevCertSchool").textContent = sc || "-";
-  document.getElementById("prevCertAward").textContent = isOfficial ? formatOfficialPhakdiAward(aw) : aw || "-";
+  const formattedAward = isOfficial ? formatOfficialPhakdiAward(aw) : aw || "-";
+  const prevAwardEl = document.getElementById("prevCertAward");
+  prevAwardEl.textContent = formattedAward;
+  prevAwardEl.classList.toggle("is-award-short", isOfficial && (formattedAward === "กรรมการผู้ตัดสิน" || formattedAward === "ครูผู้ฝึกสอน"));
   document.getElementById("prevCertSport").textContent = sp
     ? isOfficial
       ? formatOfficialPhakdiSportLine(sp, spPrefix)
