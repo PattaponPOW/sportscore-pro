@@ -9249,7 +9249,7 @@ function formatOfficialPhakdiAward(rawAward) {
   let s = String(rawAward || "").replace(/[🥇🥈🥉🏆🎖️🏅👨‍🏫🧑‍⚖️]/g, "").replace(/\(\s*ที่\s*\d+\s*\)/g, "").trim();
   if (!s || s === "-") return "ได้รับรางวัลชนะเลิศ";
   if (s.includes("เข้าร่วม")) return "เข้าร่วมการแข่งขัน";
-  if (s.includes("ปฏิบัติหน้าที่") || s.startsWith("ครูผู้ฝึกสอน")) return s;
+  if (s.includes("ปฏิบัติหน้าที่") || s.startsWith("ครูผู้ฝึกสอน") || s.startsWith("กรรมการผู้ตัดสิน")) return s;
   if (!s.startsWith("ได้รับ")) s = `ได้รับ${s}`;
   return s;
 }
@@ -9460,11 +9460,11 @@ function populateCertOptions() {
     document.getElementById("certRefSelfName").value = refObj.name;
     document.getElementById("certRefSelfRole").value = "คณะกรรมการตัดสินการแข่งขัน";
     document.getElementById("certRefSelfSport").value = info.sportText;
-    document.getElementById("certRefSelfAward").value = "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน";
+    document.getElementById("certRefSelfAward").value = "🎖️ กรรมการผู้ตัดสิน";
     state.certPreviewData = {
       recipient: refObj.name,
       school: "คณะกรรมการตัดสินการแข่งขัน",
-      award: "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน",
+      award: "🎖️ กรรมการผู้ตัดสิน",
       sport: "",
     };
     updateCertPreview(false);
@@ -9831,7 +9831,7 @@ window.selectRefForCert = (refId) => {
   state.certPreviewData = {
     recipient: r.name,
     school: "คณะกรรมการตัดสินการแข่งขัน",
-    award: "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน",
+    award: "🎖️ กรรมการผู้ตัดสิน",
     sport: "",
   };
   updateCertPreview(false);
@@ -9853,7 +9853,7 @@ document.getElementById("certAdminRefBatchPrintBtn")?.addEventListener("click", 
       return buildCertBatchItemHtml(cfg, {
         recipient: r.name,
         school: "คณะกรรมการตัดสินการแข่งขัน",
-        award: "🎖️ ปฏิบัติหน้าที่กรรมการตัดสิน",
+        award: "🎖️ กรรมการผู้ตัดสิน",
         sportText: "",
       });
     })
