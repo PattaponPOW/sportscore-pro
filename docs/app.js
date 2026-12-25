@@ -12159,14 +12159,30 @@ function buildOfficialReportData() {
         if (l3) third = getSchool(l3.schoolId)?.shortName || l3.athleteName || "-";
       }
     } else {
-      const fm = fin.find((m) => (m.stage || "").includes("ชิงชนะเลิศ"));
+      const fm = fin.find((m) => (m.stage || "").includes("ชิงชนะเลิศ") && !(m.stage || "").includes("อันดับ 3") && !(m.stage || "").includes("ที่ 3"));
       if (fm && fm.winnerSchoolId) {
         first = getSchool(fm.winnerSchoolId)?.shortName || "-";
         const loseId = fm.winnerSchoolId === fm.schoolAId ? fm.schoolBId : fm.schoolAId;
         second = getSchool(loseId)?.shortName || "-";
       }
-      const tm = fin.find((m) => (m.stage || "").includes("อันดับ 3"));
-      if (tm && tm.winnerSchoolId) third = getSchool(tm.winnerSchoolId)?.shortName || "-";
+      const hasThirdMatch = state.matches.some(
+        (x) => x.sportId === sp.id && x.matchType !== "TRACK" && ((x.stage || "").includes("อันดับ 3") || (x.stage || "").includes("ที่ 3"))
+      );
+      if (hasThirdMatch) {
+        const tm = fin.find((m) => (m.stage || "").includes("อันดับ 3") || (m.stage || "").includes("ที่ 3"));
+        if (tm && tm.winnerSchoolId) third = getSchool(tm.winnerSchoolId)?.shortName || "-";
+      } else {
+        const semiLosers = fin
+          .filter((m) => ((m.stage || "").includes("รองชนะเลิศ") || (m.stage || "").includes("4 ทีม")) && m.winnerSchoolId)
+          .map((m) => {
+            const loseId = m.winnerSchoolId === m.schoolAId ? m.schoolBId : m.schoolAId;
+            return getSchool(loseId)?.shortName || "";
+          })
+          .filter(Boolean);
+        if (semiLosers.length) {
+          third = [...new Set(semiLosers)].join(", ");
+        }
+      }
     }
     return { sportName: sp.name, category: sp.category, first, second, third };
   });
