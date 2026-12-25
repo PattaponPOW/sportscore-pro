@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261224a" />
+  <link rel="stylesheet" href="./styles.css?v=20261225a" />
 </head>
 
 <body>
@@ -2113,6 +2113,12 @@
               <select id="certAdminSchoolSelect" class="select-input"></select>
             </div>
 
+            <div class="pill-tabs segmented-track" id="certSchoolTargetTabs" style="margin-bottom:12px;">
+              <button type="button" class="pill-btn active" id="certTargetAthleteBtn" onclick="setSchoolCertTarget('athlete')">🏃 เกียรติบัตรนักกีฬา</button>
+              <button type="button" class="pill-btn" id="certTargetCoachBtn" onclick="setSchoolCertTarget('coach')">👨‍🏫 เกียรติบัตรครูผู้ฝึกสอน</button>
+            </div>
+
+            <div id="certAthleteSection">
             <div class="form-group">
               <label>1. เลือกนักกีฬาของโรงเรียน (ติ๊กเลือกหลายคนเพื่อพิมพ์ทั้งทีม หรือคลิกดูรายคน)</label>
               <select id="certFilterSport" class="select-input" style="margin-bottom:8px;">
@@ -2159,6 +2165,53 @@
                 คน)</button>
               <button type="button" class="btn btn-primary full-width" id="certBatchPrintBtn">🖨️ พิมพ์ที่เลือกทั้งหมด
                 (<span id="certSelectedCount">0</span> คน)</button>
+            </div>
+            </div>
+
+            <div id="certCoachSection" class="hidden">
+              <div class="form-group">
+                <label>1. รายชื่อครูผู้ฝึกสอนของโรงเรียน (ดึงจากระบบอัตโนมัติ พร้อมผูกผลรางวัลจริง)</label>
+                <select id="certCoachFilterSport" class="select-input" style="margin-bottom:8px;">
+                  <option value="ALL">ทุกชนิดกีฬา</option>
+                </select>
+                <div class="table-wrap" style="max-height:210px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th style="width:32px;"><input type="checkbox" id="certCoachSelectAllChk" title="เลือกทั้งหมด" /></th>
+                        <th>ชื่อครูผู้ฝึกสอน</th>
+                        <th>กีฬา / รุ่น</th>
+                        <th>รางวัล</th>
+                        <th>ดู</th>
+                      </tr>
+                    </thead>
+                    <tbody id="certCoachList"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="form-group" style="background:var(--surface-subtle,#f8fafc);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+                <label style="font-weight:700;margin-bottom:6px;display:block;">2. ข้อมูลบนใบเกียรติบัตร (แก้ชื่อหรือพิมพ์ครูผู้ช่วยเพิ่มเองได้)</label>
+                <div class="form-group" style="margin-bottom:8px;">
+                  <label for="certCoachCustomName" style="font-size:0.8rem;">ชื่อ–นามสกุล ครูผู้ฝึกสอน</label>
+                  <input type="text" id="certCoachCustomName" class="text-input" placeholder="เช่น นายสมชาย ใจดี" />
+                </div>
+                <div class="form-grid" style="margin-bottom:8px;">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label for="certCoachCustomSport" style="font-size:0.8rem;">ชนิดกีฬา / รุ่น</label>
+                    <select id="certCoachCustomSport" class="select-input"></select>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label for="certCoachCustomAward" style="font-size:0.8rem;">ข้อความรางวัล (อัตโนมัติจากผลจริง)</label>
+                    <input type="text" id="certCoachCustomAward" class="text-input" value="👨‍🏫 ปฏิบัติหน้าที่ครูผู้ฝึกสอน" readonly />
+                  </div>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <button type="button" class="btn btn-outline full-width" onclick="printSingleCert()">🖨️ พิมพ์ใบนี้ (1 ใบ)</button>
+                <button type="button" class="btn btn-primary full-width" id="certCoachBatchPrintBtn">🖨️ พิมพ์ครูผู้ฝึกสอนที่เลือกทั้งหมด (<span id="certCoachSelectedCount">0</span> ใบ)</button>
+              </div>
             </div>
           </div>
 
@@ -2999,7 +3052,7 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261224a"></script>
+  <script type="module" src="./app.js?v=20261225a"></script>
 </body>
 
 </html>

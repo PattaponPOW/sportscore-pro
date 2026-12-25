@@ -511,7 +511,7 @@ function startRealtimePublicListeners() {
 
   onSnapshot(collection(db, "sport_coordinators"), (snap) => {
     state.sportCoordinators = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    scheduleTabRender(["contacts"]);
+    scheduleTabRender(["contacts", "cert"]);
     renderSchoolSportCoords();
   }, onSnapErr("sport_coordinators"));
 }
@@ -9246,9 +9246,10 @@ function getCertFontCss(fontKey) {
 }
 
 function formatOfficialPhakdiAward(rawAward) {
-  let s = String(rawAward || "").replace(/[🥇🥈🥉🏆🎖️🏅]/g, "").replace(/\(\s*ที่\s*\d+\s*\)/g, "").trim();
+  let s = String(rawAward || "").replace(/[🥇🥈🥉🏆🎖️🏅👨‍🏫🧑‍⚖️]/g, "").replace(/\(\s*ที่\s*\d+\s*\)/g, "").trim();
   if (!s || s === "-") return "ได้รับรางวัลชนะเลิศ";
   if (s.includes("เข้าร่วม")) return "เข้าร่วมการแข่งขัน";
+  if (s.includes("ปฏิบัติหน้าที่") || s.startsWith("ครูผู้ฝึกสอน")) return s;
   if (!s.startsWith("ได้รับ")) s = `ได้รับ${s}`;
   return s;
 }
@@ -9256,6 +9257,7 @@ function formatOfficialPhakdiAward(rawAward) {
 function formatOfficialPhakdiSportLine(rawSportText, spPrefix = "การแข่งขันกีฬา") {
   const txt = String(rawSportText || "").trim();
   if (!txt || txt === "-") return "-";
+  if (txt.startsWith("ครูผู้ฝึกสอน")) return txt;
   const prefix = spPrefix || "การแข่งขันกีฬา";
   const m = txt.match(/^(.+?)\s*\((.+)\)$/);
   if (!m) {
@@ -9274,6 +9276,66 @@ function formatOfficialPhakdiSportLine(rawSportText, spPrefix = "การแข
   if (lv) parts.push(lv);
   else if (!genderTxt && cat) parts.push(cat);
   return parts.join(" ");
+}
+
+function getSchoolCoachAwardForSport(schoolId, sportId) {
+  const raw = getSchoolAwardForSport(schoolId, sportId);
+  if (!raw || raw.includes("เข้าร่วม")) return "👨‍🏫 ปฏิบัติหน้าที่ครูผู้ฝึกสอน";
+  return raw;
+}
+
+function buildCoachCertSportLine(sp, schoolName) {
+  const spName = (sp?.name || "").trim();
+  const cat = (sp?.category || "").trim();
+  const lv = extractSportLevel(cat);
+  let genderTxt = "";
+  if (cat.includes("ชาย") && cat.includes("หญิง")) genderTxt = "ผสม";
+  else if (cat.includes("ผสม") || cat.includes("รวม") || cat.includes("ทั่วไป")) genderTxt = "ผสม";
+  else if (cat.includes("ชาย")) genderTxt = "ชาย";
+  else if (cat.includes("หญิง")) genderTxt = "หญิง";
+  const parts = [`ครูผู้ฝึกสอน ${spName}`];
+  if (genderTxt) parts.push(`ประเภท${genderTxt}`);
+  if (lv) parts.push(lv);
+  else if (!genderTxt && cat) parts.push(cat);
+  if (schoolName) parts.push(schoolName);
+  return parts.join(" ");
+}
+
+function getActiveCertCoachEntries(schoolId) {
+  if (!schoolId) return [];
+  const coords = (state.sportCoordinators || []).filter((c) => c.schoolId === schoolId && (c.name || "").trim());
+  const sortedSports = sortSportsList(state.sports || []);
+  const participatedSportIds = new Set();
+  (state.matches || []).forEach((m) => {
+    if (m.schoolAId === schoolId || m.schoolBId === schoolId) participatedSportIds.add(m.sportId);
+    else if (m.matchType === "TRACK" && Array.isArray(m.lanes) && m.lanes.some((l) => l.schoolId === schoolId)) {
+      participatedSportIds.add(m.sportId);
+    }
+  });
+  getActiveCertAthletes().forEach((a) => {
+    if (a.sportId) participatedSportIds.add(a.sportId);
+  });
+
+  const entries = [];
+  const seen = new Set();
+  for (const c of coords) {
+    const matched = sortedSports.filter((sp) => doesSportCoordMatchSport(c, sp.id));
+    const activeMatched = matched.filter((sp) => participatedSportIds.has(sp.id));
+    const finalSports = activeMatched.length ? activeMatched : matched;
+    for (const sp of finalSports) {
+      const key = `${c.name.trim().toLowerCase()}::${sp.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entries.push({
+        coordId: c.id,
+        name: c.name.trim(),
+        sportId: sp.id,
+        sport: sp,
+        award: getSchoolCoachAwardForSport(schoolId, sp.id),
+      });
+    }
+  }
+  return entries;
 }
 
 function getCertSheetStyleString(cfg) {
@@ -9317,6 +9379,52 @@ window.setAdminCertMode = (mode) => {
   document.getElementById("certAdminModeRefBtn")?.classList.toggle("active", state.adminCertMode === "referee");
   document.getElementById("certAdminModeSchoolBtn")?.classList.toggle("active", state.adminCertMode === "school");
   populateCertOptions();
+};
+
+window.setSchoolCertTarget = (target) => {
+  state.schoolCertTarget = target === "coach" ? "coach" : "athlete";
+  document.getElementById("certTargetAthleteBtn")?.classList.toggle("active", state.schoolCertTarget === "athlete");
+  document.getElementById("certTargetCoachBtn")?.classList.toggle("active", state.schoolCertTarget === "coach");
+  document.getElementById("certAthleteSection")?.classList.toggle("hidden", state.schoolCertTarget !== "athlete");
+  document.getElementById("certCoachSection")?.classList.toggle("hidden", state.schoolCertTarget !== "coach");
+  populateCertOptions();
+};
+
+function syncCoachCertPreviewFromInputs() {
+  const activeSchoolId = getActiveCertSchoolId();
+  const sc = activeSchoolId ? getSchool(activeSchoolId) : null;
+  const scName = sc ? sc.name : state.userProfile?.name || state.user?.email || "";
+  const nameVal = (document.getElementById("certCoachCustomName")?.value || "").trim();
+  const sportId = document.getElementById("certCoachCustomSport")?.value || "";
+  const sp = sportId ? getSport(sportId) : null;
+  const award = activeSchoolId && sportId ? getSchoolCoachAwardForSport(activeSchoolId, sportId) : "👨‍🏫 ปฏิบัติหน้าที่ครูผู้ฝึกสอน";
+  const awInp = document.getElementById("certCoachCustomAward");
+  if (awInp) awInp.value = award;
+  state.certPreviewData = {
+    recipient: nameVal || "กรุณาเลือกหรือกรอกชื่อครูผู้ฝึกสอน",
+    school: scName,
+    award,
+    sport: sp ? buildCoachCertSportLine(sp, scName) : `ครูผู้ฝึกสอน ${scName}`,
+  };
+  updateCertPreview(false);
+}
+
+window.updateCoachCertSelectedCount = () => {
+  const count = document.querySelectorAll(".cert-coach-chk:checked").length;
+  const el = document.getElementById("certCoachSelectedCount");
+  if (el) el.textContent = count;
+};
+
+window.selectCoachForCert = (idx) => {
+  const activeSchoolId = getActiveCertSchoolId();
+  const entries = getActiveCertCoachEntries(activeSchoolId);
+  const item = entries[idx];
+  if (!item) return;
+  const nameEl = document.getElementById("certCoachCustomName");
+  const spEl = document.getElementById("certCoachCustomSport");
+  if (nameEl) nameEl.value = item.name;
+  if (spEl && [...spEl.options].some((o) => o.value === item.sportId)) spEl.value = item.sportId;
+  syncCoachCertPreviewFromInputs();
 };
 
 function populateCertOptions() {
@@ -9433,6 +9541,67 @@ function populateCertOptions() {
   document.getElementById("certSchoolTitle").textContent = sc ? sc.shortName : scName;
   document.getElementById("certSchoolName").value = scName;
 
+  const certTarget = state.schoolCertTarget === "coach" ? "coach" : "athlete";
+  document.getElementById("certTargetAthleteBtn")?.classList.toggle("active", certTarget === "athlete");
+  document.getElementById("certTargetCoachBtn")?.classList.toggle("active", certTarget === "coach");
+  document.getElementById("certAthleteSection")?.classList.toggle("hidden", certTarget !== "athlete");
+  document.getElementById("certCoachSection")?.classList.toggle("hidden", certTarget !== "coach");
+
+  const sortedSportsAll = sortSportsList(state.sports || []);
+
+  if (certTarget === "coach") {
+    const coachEntries = getActiveCertCoachEntries(activeSchoolId);
+    const coachSpFilter = document.getElementById("certCoachFilterSport");
+    if (coachSpFilter) {
+      const prevCF = coachSpFilter.value || "ALL";
+      coachSpFilter.innerHTML =
+        `<option value="ALL">ทุกชนิดกีฬา (${coachEntries.length} รายการ)</option>` +
+        sortedSportsAll.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("");
+      if ([...coachSpFilter.options].some((o) => o.value === prevCF)) coachSpFilter.value = prevCF;
+    }
+    const customSpSel = document.getElementById("certCoachCustomSport");
+    if (customSpSel) {
+      const prevCS = customSpSel.value || "";
+      customSpSel.innerHTML = sortedSportsAll.length
+        ? sortedSportsAll.map((s) => `<option value="${s.id}">${esc(s.icon)} ${esc(s.name)} (${esc(s.category)})</option>`).join("")
+        : `<option value="">ยังไม่มีชนิดกีฬา</option>`;
+      if (prevCS && [...customSpSel.options].some((o) => o.value === prevCS)) customSpSel.value = prevCS;
+    }
+
+    const activeCoachFilter = coachSpFilter?.value || "ALL";
+    const visibleCoaches = coachEntries
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => activeCoachFilter === "ALL" || item.sportId === activeCoachFilter);
+
+    const coachTbody = document.getElementById("certCoachList");
+    if (coachTbody) {
+      coachTbody.innerHTML = visibleCoaches.length
+        ? visibleCoaches
+            .map(
+              ({ item, idx }) => `
+        <tr>
+          <td><input type="checkbox" class="cert-coach-chk" data-idx="${idx}" onchange="updateCoachCertSelectedCount()" /></td>
+          <td><strong>${esc(item.name)}</strong></td>
+          <td>${esc(item.sport.icon)} ${esc(item.sport.name)} <div class="muted" style="font-size:0.74rem;">${esc(item.sport.category || "")}</div></td>
+          <td><span class="badge">${esc(item.award)}</span></td>
+          <td><button type="button" class="btn btn-outline btn-sm" onclick="selectCoachForCert(${idx})">ดู</button></td>
+        </tr>`
+            )
+            .join("")
+        : `<tr><td colspan="5" class="empty-state">ยังไม่มีรายชื่อครูผู้ฝึกสอนในระบบ (สามารถพิมพ์ชื่อในช่องด้านล่างเพื่อออกเกียรติบัตรได้ทันที)</td></tr>`;
+    }
+    if (document.getElementById("certCoachSelectAllChk")) document.getElementById("certCoachSelectAllChk").checked = false;
+    updateCoachCertSelectedCount();
+
+    const curCoachName = (document.getElementById("certCoachCustomName")?.value || "").trim();
+    if (visibleCoaches.length > 0 && !curCoachName) {
+      selectCoachForCert(visibleCoaches[0].idx);
+    } else {
+      syncCoachCertPreviewFromInputs();
+    }
+    return;
+  }
+
   const athList = getActiveCertAthletes();
   const certSpFilter = document.getElementById("certFilterSport");
   if (certSpFilter) {
@@ -9490,8 +9659,46 @@ window.updateCertSelectedCount = () => {
 };
 
 document.getElementById("certFilterSport")?.addEventListener("change", populateCertOptions);
+document.getElementById("certCoachFilterSport")?.addEventListener("change", populateCertOptions);
+document.getElementById("certCoachSelectAllChk")?.addEventListener("change", (e) => {
+  document.querySelectorAll(".cert-coach-chk").forEach((chk) => { chk.checked = e.target.checked; });
+  updateCoachCertSelectedCount();
+});
+document.getElementById("certCoachCustomName")?.addEventListener("input", syncCoachCertPreviewFromInputs);
+document.getElementById("certCoachCustomSport")?.addEventListener("change", syncCoachCertPreviewFromInputs);
+document.getElementById("certCoachBatchPrintBtn")?.addEventListener("click", () => {
+  if (!["school", "admin"].includes(state.userProfile?.role)) return;
+  const checked = [...document.querySelectorAll(".cert-coach-chk:checked")];
+  if (!checked.length) return showToast("กรุณาติ๊กเลือกครูผู้ฝึกสอนอย่างน้อย 1 รายการ (หรือติ๊กเลือกทั้งหมดด้านบน)", "error");
+
+  const activeSchoolId = getActiveCertSchoolId();
+  const entries = getActiveCertCoachEntries(activeSchoolId);
+  const sc = activeSchoolId ? getSchool(activeSchoolId) : null;
+  const scName = sc ? sc.name : state.userProfile.name || state.user.email;
+  const scShort = sc ? sc.shortName : scName;
+  const container = document.getElementById("certBatchPrintContainer");
+  const cfg = state.certConfig || {};
+
+  container.innerHTML = checked
+    .map((chk) => {
+      const item = entries[Number(chk.dataset.idx)];
+      if (!item) return "";
+      return buildCertBatchItemHtml(cfg, {
+        recipient: item.name,
+        school: scName,
+        award: item.award,
+        sportText: buildCoachCertSportLine(item.sport, scName),
+      });
+    })
+    .join("");
+
+  document.title = `เกียรติบัตรครูผู้ฝึกสอน_${sanitizePdfFileName(scShort)}`;
+  document.body.classList.add("batch-printing");
+  window.print();
+});
 document.getElementById("certAdminSchoolSelect")?.addEventListener("change", (e) => {
   state.adminCertSchoolId = e.target.value || null;
+  if (document.getElementById("certCoachCustomName")) document.getElementById("certCoachCustomName").value = "";
   populateCertOptions();
 });
 document.getElementById("certSelectAllChk")?.addEventListener("change", (e) => {
